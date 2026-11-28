@@ -1,0 +1,80 @@
+#version 450
+
+// Sol-Next v9.3.0 Vulkan 1.1 Compute Shader:
+// High-throughput GPU ROI Crop + Fixed-Point Q8 Bilinear Resize for RGBA8888 Bitmaps.
+// Numerically aligned (<= 1 LSB) with the ARM64 NEON bilinear resize kernel.
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(push_constant) uniform ResizeCropParams {
+    uint src_width;
+    uint src_height;
+    uint src_stride_px;
+    uint dst_width;
+    uint dst_height;
+    uint dst_stride_px;
+    uint crop_l;
+    uint crop_t;
+    uint crop_w;
+    uint crop_h;
+} pc;
+
+layout(std430, set = 0, binding = 0) readonly buffer SrcPixels {
+    uint src_px[];
+};
+
+layout(std430, set = 0, binding = 1) writeonly buffer DstPixels {
+    uint dst_px[];
+};
+
+void main() {
+    uint dx = gl_GlobalInvocationID.x;
+    uint dy = gl_GlobalInvocationID.y;
+    if (dx >= pc.dst_width || dy >= pc.dst_height) {
+        return;
+    }
+
+    float sx_f = ((float(dx) + 0.5) * float(pc.crop_w) / float(pc.dst_width)) - 0.5;
+    float sy_f = ((float(dy) + 0.5) * float(pc.crop_h) / float(pc.dst_height)) - 0.5;
+
+    float max_x = float(pc.crop_w - 1u);
+    float max_y = float(pc.crop_h - 1u);
+    sx_f = clamp(sx_f, 0.0, max_x);
+    sy_f = clamp(sy_f, 0.0, max_y);
+
+    uint rx0 = uint(floor(sx_f));
+    uint ry0 = uint(floor(sy_f));
+    uint rx1 = min(rx0 + 1u, pc.crop_w - 1u);
+    uint ry1 = min(ry0 + 1u, pc.crop_h - 1u);
+
+    uint wx = uint(clamp(floor((sx_f - float(rx0)) * 256.0 + 0.5), 0.0, 256.0));
+    uint wy = uint(clamp(floor((sy_f - float(ry0)) * 256.0 + 0.5), 0.0, 256.0));
+    uint inv_wx = 256u - wx;
+    uint inv_wy = 256u - wy;
+
+    uint w00 = inv_wx * inv_wy;
+    uint w01 = wx * inv_wy;
+    uint w10 = inv_wx * wy;
+    uint w11 = wx * wy;
+
+    uint sx0 = min(pc.crop_l + rx0, pc.src_width - 1u);
+    uint sx1 = min(pc.crop_l + rx1, pc.src_width - 1u);
+    uint sy0 = min(pc.crop_t + ry0, pc.src_height - 1u);
+    uint sy1 = min(pc.crop_t + ry1, pc.src_height - 1u);
+
+    uint p00 = src_px[sy0 * pc.src_stride_px + sx0];
+    uint p01 = src_px[sy0 * pc.src_stride_px + sx1];
+    uint p10 = src_px[sy1 * pc.src_stride_px + sx0];
+    uint p11 = src_px[sy1 * pc.src_stride_px + sx1];
+
+    uint r = (((p00 & 0xFFu) * w00 + (p01 & 0xFFu) * w01 +
+               (p10 & 0xFFu) * w10 + (p11 & 0xFFu) * w11 + 32768u) >> 16u) & 0xFFu;
+    uint g = ((((p00 >> 8u) & 0xFFu) * w00 + ((p01 >> 8u) & 0xFFu) * w01 +
+               ((p10 >> 8u) & 0xFFu) * w10 + ((p11 >> 8u) & 0xFFu) * w11 + 32768u) >> 16u) & 0xFFu;
+    uint b = ((((p00 >> 16u) & 0xFFu) * w00 + ((p01 >> 16u) & 0xFFu) * w01 +
+               ((p10 >> 16u) & 0xFFu) * w10 + ((p11 >> 16u) & 0xFFu) * w11 + 32768u) >> 16u) & 0xFFu;
+    uint a = ((((p00 >> 24u) & 0xFFu) * w00 + ((p01 >> 24u) & 0xFFu) * w01 +
+               ((p10 >> 24u) & 0xFFu) * w10 + ((p11 >> 24u) & 0xFFu) * w11 + 32768u) >> 16u) & 0xFFu;
+
+    dst_px[dy * pc.dst_stride_px + dx] = r | (g << 8u) | (b << 16u) | (a << 24u);
+}

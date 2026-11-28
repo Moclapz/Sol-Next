@@ -1,0 +1,39 @@
+# Gradle & Android build artifacts
+.gradle/
+.kotlin/
+.idea/
+local.properties
+build/
+app/build/
+sol-core/build/
+*.iml
+*.apk
+*.aab
+
+# Rust build artifacts
+target/
+rust/sol-kernel/target/
+rust/sol-builder/target/
+
+# Secrets, signing keystores & sealed private key vaults (NEVER commit!)
+*.jks
+*.keystore
+sol-models.properties
+.env
+.env.local
+rust/sol-kernel/src/vault_blob_sealed.rs
+
+# Optional ~295 MB offline voice ONNX weights (exceeds GitHub 100 MB file limit;
+# run ./scripts/fetch-voice-models.sh to bundle locally, or download official Release APKs)
+app/src/main/assets/sol_neural_voice/**/*.onnx
+app/src/main/assets/sol_neural_voice/**/*.bin
+app/src/main/assets/sol_neural_voice/**/*.fst
+app/src/main/assets/sol_neural_voice/**/*.txt
+app/src/main/assets/sol_neural_voice/asr/
+app/src/main/assets/sol_neural_voice/tts/
+app/src/main/assets/sol_neural_voice/vad/
+app/src/main/assets/sol_neural_voice/denoise/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db

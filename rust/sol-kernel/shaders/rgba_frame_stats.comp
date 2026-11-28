@@ -1,0 +1,114 @@
+#version 450
+
+// Sol-Next v9.3.0 Vulkan 1.1 Compute Shader:
+// Parallel RGBA8888 Frame Luma, Non-Black Count, Horizontal Edge Energy & Frame-Diff SAD.
+// Uses per-workgroup shared-memory tree reduction (zero global atomics, 100% overflow-free).
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(push_constant) uniform FrameStatsParams {
+    uint width;
+    uint height;
+    uint stride_px;
+    uint has_prev;
+    uint diff_thresh;
+} pc;
+
+layout(std430, set = 0, binding = 0) readonly buffer CurPixels {
+    uint cur_px[];
+};
+
+layout(std430, set = 0, binding = 1) readonly buffer PrevPixels {
+    uint prev_px[];
+};
+
+// Output layout: 5 uint32 words per workgroup:
+//   [0] sum_luma
+//   [1] sum_edge
+//   [2] non_black_count
+//   [3] sum_sad
+//   [4] changed_pixels
+layout(std430, set = 0, binding = 2) writeonly buffer OutWorkgroupStats {
+    uint out_stats[];
+};
+
+shared uint s_luma[256];
+shared uint s_edge[256];
+shared uint s_nonblack[256];
+shared uint s_sad[256];
+shared uint s_changed[256];
+
+uint rgb_luma(uint px) {
+    uint r = px & 0xFFu;
+    uint g = (px >> 8u) & 0xFFu;
+    uint b = (px >> 16u) & 0xFFu;
+    return (r * 77u + g * 150u + b * 29u) >> 8u;
+}
+
+void main() {
+    uint gx = gl_GlobalInvocationID.x;
+    uint gy = gl_GlobalInvocationID.y;
+    uint lid = gl_LocalInvocationID.y * 16u + gl_LocalInvocationID.x;
+
+    uint luma = 0u;
+    uint edge = 0u;
+    uint nonblack = 0u;
+    uint sad = 0u;
+    uint changed = 0u;
+
+    if (gx < pc.width && gy < pc.height) {
+        uint idx = gy * pc.stride_px + gx;
+        uint p = cur_px[idx];
+        luma = rgb_luma(p);
+        nonblack = (luma > 10u) ? 1u : 0u;
+
+        if (gx + 1u < pc.width) {
+            uint p_right = cur_px[idx + 1u];
+            uint luma_r = rgb_luma(p_right);
+            edge = (luma >= luma_r) ? (luma - luma_r) : (luma_r - luma);
+        }
+
+        if (pc.has_prev != 0u) {
+            uint q = prev_px[idx];
+            uint r = p & 0xFFu;
+            uint g = (p >> 8u) & 0xFFu;
+            uint b = (p >> 16u) & 0xFFu;
+            uint pr = q & 0xFFu;
+            uint pg = (q >> 8u) & 0xFFu;
+            uint pb = (q >> 16u) & 0xFFu;
+            uint dr = (r >= pr) ? (r - pr) : (pr - r);
+            uint dg = (g >= pg) ? (g - pg) : (pg - g);
+            uint db = (b >= pb) ? (b - pb) : (pb - b);
+            sad = dr + dg + db;
+            changed = (sad > pc.diff_thresh) ? 1u : 0u;
+        }
+    }
+
+    s_luma[lid] = luma;
+    s_edge[lid] = edge;
+    s_nonblack[lid] = nonblack;
+    s_sad[lid] = sad;
+    s_changed[lid] = changed;
+    barrier();
+
+    for (uint stride = 128u; stride > 0u; stride >>= 1u) {
+        if (lid < stride) {
+            s_luma[lid] += s_luma[lid + stride];
+            s_edge[lid] += s_edge[lid + stride];
+            s_nonblack[lid] += s_nonblack[lid + stride];
+            s_sad[lid] += s_sad[lid + stride];
+            s_changed[lid] += s_changed[lid + stride];
+        }
+        barrier();
+    }
+
+    if (lid == 0u) {
+        uint wg_id = gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x;
+        uint base = wg_id * 5u;
+        out_stats[base + 0u] = s_luma[0];
+        out_stats[base + 1u] = s_edge[0];
+        out_stats[base + 2u] = s_nonblack[0];
+        out_stats[base + 3u] = s_sad[0];
+        out_stats[base + 4u] = s_changed[0];
+    }
+}

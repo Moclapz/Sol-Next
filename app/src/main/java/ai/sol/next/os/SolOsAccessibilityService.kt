@@ -1,0 +1,3512 @@
+/*
+ * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project
+ * Licensed under the Apache License, Version 2.0.
+ */
+
+package ai.sol.next.os
+
+import ai.sol.next.SolNextApp
+import ai.sol.next.core.graph.OsDriverPort
+import ai.sol.next.core.graph.ScreenSnapshot
+import ai.sol.next.kernel.SolNativeKernel
+import ai.sol.next.vision.SolVisionEngine
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.app.SearchManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Path
+import android.graphics.Rect
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.provider.AlarmClock
+import android.provider.MediaStore
+import android.provider.Settings
+import android.view.Display
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.resume
+import kotlin.math.roundToInt
+
+/**
+ * Pure Clean-Slate Android 16 Accessibility + Multi-Display Window Tree + Vision OS Driver.
+ *
+ * Feeds live window/click/scroll events to [ai.sol.next.personal.SolPersonalPerception],
+ * exposes multi-display Accessibility node trees (`windowsOnAllDisplays` on API 30+) for
+ * [ai.sol.next.bg.SolDualDisplayDriver], and serves as the zero-setup fallback OS driver
+ * when the background virtual display shell helper is not yet connected.
+ */
+class SolOsAccessibilityService : AccessibilityService() {
+    private var capsuleOverlay: SolCapsuleOverlay? = null
+    private var touchGuardOverlay: SolTouchGuardOverlay? = null
+    private val indexedNodesByDisplay = ConcurrentHashMap<Int, Map<Int, SolNativeKernel.PrunedUiNode>>()
+    private val groundedHandlesByDisplay = ConcurrentHashMap<Int, Map<Int, LiveElementHandle>>()
+    private val groundedSnapshotSeq = AtomicLong(0L)
+    private val lastPairingScanUptimeMs = AtomicLong(0L)
+    private val pairingScanInFlight = AtomicBoolean(false)
+    private val lastDefaultDisplayTypingUptimeMs = AtomicLong(0L)
+
+    data class LiveElementHandle(
+        val element: ai.sol.next.core.agent.UiElement,
+        val node: AccessibilityNodeInfo?,
+        val boundsPx: Rect,
+        val pkg: String,
+        val capturedAtMs: Long,
+        val windowId: Int = -1,
+        val structuralHash: String = "",
+        val initialChecked: Boolean? = null,
+    )
+
+    data class GroundedHandleClickAttempt(
+        val dispatched: Boolean,
+        val method: String,
+        val label: String,
+        val centerPx: Pair<Int, Int>?,
+        val centerNorm: Pair<Int, Int>?,
+        val stale: Boolean = false,
+        val avoidedOcclusion: Boolean = false,
+        val isToggle: Boolean = false,
+        val preChecked: Boolean? = null,
+    )
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        _connected.value = true
+        // Capsule & TouchGuard are optional (TYPE_ACCESSIBILITY_OVERLAY); never let overlay failures crash the service.
+        capsuleOverlay = runCatching { SolCapsuleOverlay(this).also { it.attach() } }.getOrNull()
+        touchGuardOverlay = runCatching { SolTouchGuardOverlay(this).also { it.attach() } }.getOrNull()
+        runCatching { (application as? SolNextApp)?.personalPerception?.refreshLivePerception() }
+    }
+
+    private val systemSettingsPackage: String by lazy {
+        runCatching {
+            val resolved = packageManager.resolveActivity(Intent(Settings.ACTION_SETTINGS), PackageManager.MATCH_DEFAULT_ONLY)
+            resolved?.activityInfo?.packageName?.takeIf { it.isNotBlank() } ?: "com.android.settings"
+        }.getOrDefault("com.android.settings")
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        val pkg = event.packageName?.toString()?.takeIf { it.isNotBlank() }
+        val appInFg = (application as? SolNextApp)?.session?.appInForeground?.value == true
+        val isOwnBgOverlayEvent = pkg == packageName && !appInFg
+        val isImeEvent = (pkg != null && isSoftKeyboardPackage(pkg)) ||
+            runCatching { event.source?.window?.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }.getOrDefault(false)
+        // Never let StatusBar / NotificationShade, soft keyboards (Gboard/Sogou/WeType/Samsung),
+        // or our own floating capsule overlay corrupt the tracked foreground app!
+        if (pkg != null && pkg != "com.android.systemui" && !isOwnBgOverlayEvent && !isImeEvent &&
+            (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || _foregroundPkg.value.isBlank())
+        ) {
+            _foregroundPkg.value = pkg
+        }
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            pkg != "com.android.systemui" && !isOwnBgOverlayEvent && !isImeEvent
+        ) {
+            val cls = event.className?.toString()?.trim().orEmpty()
+            if (cls.isNotEmpty() && !cls.startsWith("android.widget.") && !cls.startsWith("android.view.")) {
+                _foregroundActivity.value = cls
+            }
+        }
+        // Optimization #3B: Push real-time event-driven UI state notifications (zero blind sleep!)
+        val evType = event.eventType
+        val eventDispId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { event.source?.window?.displayId }.getOrNull() ?: -1
+        } else {
+            Display.DEFAULT_DISPLAY
+        }
+        // Track active user typing on Display 0 (iFlytek/Sogou/WeType/Gboard) so Android 13 background
+        // VirtualDisplay actions can yield briefly mid-keystroke instead of collapsing the user's keyboard!
+        val isDisplay0TypingSignal = (eventDispId == Display.DEFAULT_DISPLAY || eventDispId == -1) &&
+            pkg != packageName &&
+            (
+                evType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
+                    evType == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED ||
+                    (isImeEvent && (evType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || evType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED))
+                )
+        if (isDisplay0TypingSignal) {
+            lastDefaultDisplayTypingUptimeMs.set(SystemClock.uptimeMillis())
+        }
+        if (evType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            evType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+            evType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        ) {
+            _uiEvents.tryEmit(
+                UiTreeEvent(
+                    displayId = eventDispId,
+                    pkg = pkg.orEmpty(),
+                    eventType = evType,
+                    timestampMs = SystemClock.uptimeMillis(),
+                ),
+            )
+        }
+        val app = application as? SolNextApp
+        if (app != null && pkg != null && !app.bgHelper.connected.value &&
+            (app.wirelessAdb.state.value.autoWatching || !app.wirelessAdb.state.value.paired) &&
+            isSettingsOrWirelessPackage(pkg)
+        ) {
+            // Scan System Settings (including OEM wireless-settings sub-packages) when wireless ADB
+            // pairing is armed or device is unpaired, throttled >= 350ms off the Main thread!
+            val nowUptime = SystemClock.uptimeMillis()
+            val prevUptime = lastPairingScanUptimeMs.get()
+            if (nowUptime - prevUptime >= 350L &&
+                lastPairingScanUptimeMs.compareAndSet(prevUptime, nowUptime) &&
+                pairingScanInFlight.compareAndSet(false, true)
+            ) {
+                app.appScope.launch(Dispatchers.Default) {
+                    try {
+                        val winRoots = collectDefaultDisplaySettingsRoots(pkg)
+                        val aggregated = ArrayList<String>()
+                        var handled = false
+                        for (wRoot in winRoots) {
+                            val texts = collectWindowTexts(wRoot, maxNodes = 260)
+                            if (texts.isNotEmpty()) {
+                                aggregated.addAll(texts)
+                                if (!handled && app.wirelessAdb.onSettingsWindowTexts(texts)) {
+                                    handled = true
+                                }
+                            }
+                        }
+                        if (!handled && winRoots.size > 1 && aggregated.isNotEmpty()) {
+                            app.wirelessAdb.onSettingsWindowTexts(aggregated)
+                        }
+                    } catch (_: Throwable) {
+                        // Best-effort pairing auto-reader
+                    } finally {
+                        pairingScanInFlight.set(false)
+                    }
+                }
+            }
+        }
+        // Yield 100% Accessibility Binder & SQLite bandwidth to active agent execution!
+        if (app?.session?.liveTurn?.value == null) {
+            runCatching {
+                app?.personalPerception?.onAccessibilityEvent(event) {
+                    rootOnDisplay(Display.DEFAULT_DISPLAY) ?: rootInActiveWindow
+                }
+            }
+        }
+    }
+
+    private fun isSettingsOrWirelessPackage(pkg: String): Boolean {
+        if (pkg == systemSettingsPackage || pkg == "com.android.settings") return true
+        val low = pkg.lowercase()
+        return low == "com.miui.securitycenter" ||
+            low == "com.oplus.wirelesssettings" ||
+            low == "com.coloros.wirelesssettings" ||
+            low == "com.android.development" ||
+            ("settings" in low && !low.startsWith(packageName.lowercase()))
+    }
+
+    private fun collectDefaultDisplaySettingsRoots(settingsPkg: String): List<AccessibilityNodeInfo> {
+        val out = mutableListOf<AccessibilityNodeInfo>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val byDisplay = runCatching { windowsOnAllDisplays.get(Display.DEFAULT_DISPLAY) }.getOrNull().orEmpty()
+            // Sort topmost focused/active modal dialogs FIRST so "Pair with pairing code" dialog
+            // is parsed cleanly before the background Wireless Debugging page (which has another port)!
+            val sorted = byDisplay.sortedWith(
+                compareByDescending<AccessibilityWindowInfo> { it.isFocused }
+                    .thenByDescending { it.isActive }
+                    .thenByDescending { it.layer },
+            )
+            for (w in sorted) {
+                val r = runCatching { w.root }.getOrNull() ?: continue
+                val rPkg = r.packageName?.toString().orEmpty()
+                if (rPkg == settingsPkg || isSettingsOrWirelessPackage(rPkg)) {
+                    out += r
+                } else {
+                    safeRecycleNode(r)
+                }
+            }
+        }
+        if (out.isEmpty()) {
+            val r = rootInActiveWindow
+            if (r != null) {
+                val rPkg = r.packageName?.toString().orEmpty()
+                if (rPkg == settingsPkg || isSettingsOrWirelessPackage(rPkg)) out += r else safeRecycleNode(r)
+            }
+        }
+        return out
+    }
+
+    private fun collectWindowTexts(root: AccessibilityNodeInfo, maxNodes: Int): List<String> {
+        val out = mutableListOf<String>()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var seen = 0
+        try {
+            while (queue.isNotEmpty() && seen++ < maxNodes) {
+                val n = queue.removeFirst()
+                try {
+                    if (!n.isPassword) {
+                        val txt = n.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        if (txt != null) out.add(txt)
+                        val desc = n.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() && it != txt }
+                        if (desc != null) out.add(desc)
+                    }
+                    for (i in 0 until n.childCount) {
+                        n.getChild(i)?.let(queue::addLast)
+                    }
+                } finally {
+                    safeRecycleNode(n)
+                }
+            }
+        } finally {
+            while (queue.isNotEmpty()) {
+                safeRecycleNode(queue.removeFirst())
+            }
+        }
+        return out
+    }
+
+    @Suppress("DEPRECATION")
+    private fun safeRecycleNode(node: AccessibilityNodeInfo?) {
+        if (node != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            runCatching { node.recycle() }
+        }
+    }
+
+    override fun onInterrupt() {}
+
+    override fun onKeyEvent(event: android.view.KeyEvent?): Boolean {
+        val solApp = application as? SolNextApp
+        if (solApp != null && solApp.playbackStopGuard.handleHardwareKeyEvent(event)) {
+            return true
+        }
+        return super.onKeyEvent(event)
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        runCatching { capsuleOverlay?.onDisplayConfigChanged() }
+    }
+
+    override fun onDestroy() {
+        runCatching { capsuleOverlay?.detach() }
+        capsuleOverlay = null
+        runCatching { touchGuardOverlay?.detach() }
+        touchGuardOverlay = null
+        if (instance === this) instance = null
+        _connected.value = false
+        super.onDestroy()
+    }
+
+    private fun isSoftKeyboardPackage(pkg: String): Boolean {
+        val low = pkg.lowercase()
+        return "inputmethod" in low ||
+            "keyboard" in low ||
+            "iflytek" in low ||
+            "xunfei" in low ||
+            "sogou" in low ||
+            "qqpinyin" in low ||
+            "honeyboard" in low ||
+            "gboard" in low ||
+            "swiftkey" in low ||
+            "wetype" in low ||
+            "com.baidu.input" in low ||
+            low.endsWith(".ime")
+    }
+
+    /** Fast (< 0.2ms) live check whether a soft keyboard (e.g. iFlytek/Gboard/Sogou) is currently open on Display 0. */
+    fun isDefaultDisplayImeVisible(): Boolean = isImeVisibleOnDisplay(Display.DEFAULT_DISPLAY)
+
+    /** Fast (< 0.2ms) live check whether an OEM ROM leaked an IME window onto a secondary VirtualDisplay. */
+    fun isVirtualDisplayImeVisible(displayId: Int): Boolean =
+        displayId > Display.DEFAULT_DISPLAY && isImeVisibleOnDisplay(displayId)
+
+    private fun isImeVisibleOnDisplay(displayId: Int): Boolean {
+        val winList: List<AccessibilityWindowInfo> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { windowsOnAllDisplays.get(displayId) }.getOrNull().orEmpty()
+        } else if (displayId == Display.DEFAULT_DISPLAY) {
+            runCatching { windows }.getOrNull().orEmpty()
+        } else {
+            emptyList()
+        }
+        for (w in winList) {
+            if (w.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) return true
+            val r = runCatching { w.root }.getOrNull()
+            if (r != null) {
+                val p = r.packageName?.toString().orEmpty()
+                safeRecycleNode(r)
+                if (p.isNotEmpty() && isSoftKeyboardPackage(p)) return true
+            }
+        }
+        return false
+    }
+
+    /** Uptime timestamp of the last observed user text/IME typing event on Display 0 (outside Sol Next). */
+    fun lastDefaultDisplayTypingAtMs(): Long = lastDefaultDisplayTypingUptimeMs.get()
+
+    /** True when Display 0 is currently showing a 3rd-party app (WeChat, Browser, Notes, etc.), NOT Sol Next. */
+    fun isDefaultDisplayThirdPartyApp(): Boolean {
+        val fg = foregroundPackageOnDefaultDisplay().orEmpty()
+        return fg.isNotBlank() && fg != packageName && fg != "com.android.systemui"
+    }
+
+    /** Returns ALL visible application/dialog window roots on [displayId], ordered top-most / modal-first. */
+    fun allAppRootsOnDisplay(displayId: Int): List<AccessibilityNodeInfo> {
+        val out = mutableListOf<AccessibilityNodeInfo>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val byDisplay = runCatching { windowsOnAllDisplays.get(displayId) }.getOrNull()
+            if (!byDisplay.isNullOrEmpty()) {
+                data class WinCandidate(
+                    val win: AccessibilityWindowInfo,
+                    val root: AccessibilityNodeInfo,
+                    val pkg: String,
+                    val bounds: Rect,
+                )
+                val (dw, dh) = displaySizeFor(displayId)
+                val rawCandidates = ArrayList<WinCandidate>(byDisplay.size)
+                var maxAppLayer = Int.MIN_VALUE
+                for (w in byDisplay) {
+                    if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION &&
+                        w.type != AccessibilityWindowInfo.TYPE_SYSTEM
+                    ) {
+                        continue
+                    }
+                    val r = runCatching { w.root }.getOrNull() ?: continue
+                    val pkg = r.packageName?.toString().orEmpty()
+                    if (isSoftKeyboardPackage(pkg)) {
+                        safeRecycleNode(r)
+                        continue
+                    }
+                    val b = Rect()
+                    runCatching { w.getBoundsInScreen(b) }
+                    if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION && pkg != "com.android.systemui") {
+                        if (w.layer > maxAppLayer) maxAppLayer = w.layer
+                    }
+                    rawCandidates += WinCandidate(w, r, pkg, b)
+                }
+                // Sort primarily by explicit focus, then WindowManager Z-order `layer` so modals, AlertDialogs,
+                // BottomSheets, and runtime PermissionController dialogs ALWAYS sort above base Activity windows
+                // even on non-focused VirtualDisplays (`FLAG_STEAL_TOP_FOCUS_DISABLED` where isFocused == false)!
+                val sorted = rawCandidates.sortedByDescending { c ->
+                    (if (c.win.isFocused) 100_000 else 0) +
+                        c.win.layer * 1_000 +
+                        (if (c.win.type == AccessibilityWindowInfo.TYPE_APPLICATION) 400 else 0) +
+                        (if (c.win.isActive) 200 else 0)
+                }
+                val hasAppWindow = maxAppLayer != Int.MIN_VALUE
+                for (c in sorted) {
+                    if (c.pkg == "com.android.systemui") {
+                        // Never treat StatusBar / NavigationBar / Taskbar / NotificationShade / Keyguard / Volume as an app window!
+                        // Allow genuine centered SystemUI confirmation/projection/USB dialogs when focused or above the app layer on VD.
+                        val title = c.win.title?.toString().orEmpty().lowercase()
+                        val isSystemBarOrShade = "status" in title || "nav" in title || "taskbar" in title ||
+                            "shade" in title || "notification" in title || "keyguard" in title || "volume" in title ||
+                            "pip" in title || "wallpaper" in title ||
+                            "状态栏" in title || "导航栏" in title || "通知" in title || "锁屏" in title ||
+                            c.bounds.height() < (dh / 4).coerceAtLeast(220) ||
+                            c.bounds.width() < (dw / 2).coerceAtLeast(300)
+                        val allowedDialog = !isSystemBarOrShade && (
+                            c.win.isFocused ||
+                                !hasAppWindow ||
+                                (displayId > Display.DEFAULT_DISPLAY && c.win.layer > maxAppLayer)
+                            )
+                        if (allowedDialog) {
+                            out += c.root
+                        } else {
+                            safeRecycleNode(c.root)
+                        }
+                    } else if (c.win.type == AccessibilityWindowInfo.TYPE_SYSTEM &&
+                        (c.bounds.width() < 140 || c.bounds.height() < 100)
+                    ) {
+                        // Exclude thin OEM floating sidebars / edge handles (e.g. HyperOS/ColorOS smart sidebar)
+                        safeRecycleNode(c.root)
+                    } else {
+                        out += c.root
+                    }
+                }
+            }
+        }
+        if (out.isEmpty() && displayId == Display.DEFAULT_DISPLAY) {
+            rootInActiveWindow?.takeIf {
+                val p = it.packageName?.toString().orEmpty()
+                p.isNotBlank() && p != "com.android.systemui" && !isSoftKeyboardPackage(p)
+            }?.let(out::add)
+        }
+        // Never let a residual own-package window outrank a live target app on background VirtualDisplays or when Sol Next is backgrounded!
+        val appInFg = (application as? SolNextApp)?.session?.appInForeground?.value == true
+        if ((displayId > Display.DEFAULT_DISPLAY || !appInFg) && out.size > 1 && out.first().packageName?.toString() == packageName) {
+            val otherIdx = out.indexOfFirst {
+                val p = it.packageName?.toString().orEmpty()
+                p.isNotBlank() && p != packageName && p != "com.android.systemui" && !isSoftKeyboardPackage(p)
+            }
+            if (otherIdx > 0) {
+                val realTop = out.removeAt(otherIdx)
+                out.add(0, realTop)
+            }
+        }
+        return out
+    }
+
+    /** Returns the primary active application window root on [displayId] (supports VirtualDisplays on API 30+). */
+    fun rootOnDisplay(displayId: Int): AccessibilityNodeInfo? =
+        allAppRootsOnDisplay(displayId).firstOrNull()
+
+    fun foregroundPackageOnDefaultDisplay(): String? {
+        val appInFg = (application as? SolNextApp)?.session?.appInForeground?.value == true
+        val roots = allAppRootsOnDisplay(Display.DEFAULT_DISPLAY)
+        val rootPkg = roots.firstOrNull { r ->
+            val p = r.packageName?.toString().orEmpty()
+            p.isNotBlank() && p != "com.android.systemui" && !isSoftKeyboardPackage(p) && (appInFg || p != packageName)
+        }?.packageName?.toString()
+            ?: roots.firstOrNull()?.packageName?.toString()?.takeIf {
+                it.isNotBlank() && it != "com.android.systemui" && !isSoftKeyboardPackage(it)
+            }
+        val tracked = _foregroundPkg.value.takeIf {
+            it.isNotBlank() && it != "com.android.systemui" && !isSoftKeyboardPackage(it)
+        }
+        if (!appInFg && rootPkg == packageName && tracked != null && tracked != packageName) {
+            return tracked
+        }
+        return rootPkg ?: tracked
+    }
+
+    /** Exact 1:1 physical screen dimensions (including system bars) so normalized coords never drift from getBoundsInScreen(). */
+    private fun realDisplaySize(): Pair<Int, Int> {
+        val dm = getSystemService(android.hardware.display.DisplayManager::class.java)
+        val main = dm?.getDisplay(Display.DEFAULT_DISPLAY)
+        if (main != null) {
+            val m = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION")
+            main.getRealMetrics(m)
+            if (m.widthPixels > 0 && m.heightPixels > 0) {
+                return m.widthPixels to m.heightPixels
+            }
+        }
+        val fallback = resources.displayMetrics
+        return fallback.widthPixels.coerceAtLeast(1) to fallback.heightPixels.coerceAtLeast(1)
+    }
+
+    fun dumpUiGraph(): String {
+        val (w, h) = realDisplaySize()
+        val root = rootOnDisplay(Display.DEFAULT_DISPLAY) ?: return "当前无活动窗口"
+        return formatNodeTree(root, w, h, Display.DEFAULT_DISPLAY)
+    }
+
+    fun dumpUiGraphForDisplay(displayId: Int, widthPx: Int, heightPx: Int): String? {
+        val root = rootOnDisplay(displayId) ?: return null
+        return formatNodeTree(root, widthPx.coerceAtLeast(1), heightPx.coerceAtLeast(1), displayId)
+    }
+
+    private fun formatNodeTree(root: AccessibilityNodeInfo, w: Int, h: Int, displayId: Int): String {
+        val rawTsv = StringBuilder(6144)
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        // Include top-most dialog/overlay windows on the same display so modals/bottom-sheets are NEVER invisible!
+        val roots = allAppRootsOnDisplay(displayId).take(3).ifEmpty { listOf(root) }
+        roots.forEach(queue::addLast)
+        var seen = 0
+        val rect = Rect()
+        while (queue.isNotEmpty() && seen < 720) {
+            val node = queue.removeFirst()
+            seen++
+            val cls = node.className?.toString()?.replace('\t', ' ')?.replace('\n', ' ').orEmpty()
+            val visible = node.isVisibleToUser
+            val password = node.isPassword
+            val txt = if (password) "" else node.text?.toString()?.replace('\t', ' ')?.replace('\n', ' ')?.trim().orEmpty()
+            val desc = if (password) "" else node.contentDescription?.toString()?.replace('\t', ' ')?.replace('\n', ' ')?.trim().orEmpty()
+            val hint = if (!password && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                node.hintText?.toString()?.replace('\t', ' ')?.replace('\n', ' ')?.trim().orEmpty()
+            } else ""
+            val viewId = node.viewIdResourceName?.replace('\t', ' ')?.replace('\n', ' ')?.trim().orEmpty()
+            node.getBoundsInScreen(rect)
+            val area = if (!rect.isEmpty) rect.width().coerceAtLeast(0) * rect.height().coerceAtLeast(0) else 0
+            val spanW = (w - 1).coerceAtLeast(1).toDouble()
+            val spanH = (h - 1).coerceAtLeast(1).toDouble()
+            val cx = if (area > 0) ((rect.centerX().toDouble() / spanW) * 999.0).roundToInt().coerceIn(0, 999) else -1
+            val cy = if (area > 0) ((rect.centerY().toDouble() / spanH) * 999.0).roundToInt().coerceIn(0, 999) else -1
+            rawTsv.append(cls).append('\t')
+                .append(txt).append('\t')
+                .append(desc).append('\t')
+                .append(hint).append('\t')
+                .append(viewId).append('\t')
+                .append(if (node.isClickable) '1' else '0').append('\t')
+                .append(if (node.isEditable) '1' else '0').append('\t')
+                .append(if (node.isCheckable) '1' else '0').append('\t')
+                .append(if (isNodeCheckedCompat(node)) '1' else '0').append('\t')
+                .append(if (node.isScrollable) '1' else '0').append('\t')
+                .append(if (node.isSelected) '1' else '0').append('\t')
+                .append(if (visible) '1' else '0').append('\t')
+                .append(if (password) '1' else '0').append('\t')
+                .append(cx).append('\t')
+                .append(cy).append('\t')
+                .append(area).append('\n')
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let(queue::addLast)
+            }
+        }
+
+        // Optimization #2A: Rust v3.10 extreme UI tree pruning + short numeric indices [1], [2]...
+        // Keep up to 72 high-signal nodes so bottom action bars (发送/下单/购物车) and top results are never clipped!
+        val pruned = SolNativeKernel.pruneUiTreeTsv(rawTsv.toString(), maxNodes = 72)
+        indexedNodesByDisplay[displayId] = pruned.nodes.associateBy { it.index }
+        _lastPruneStats.value = PruneTelemetry(
+            rawNodes = pruned.rawNodes,
+            keptNodes = pruned.keptNodes,
+            rawChars = pruned.rawChars,
+            compactChars = pruned.compactChars,
+            savedPct = pruned.savedPct,
+            elapsedUs = pruned.elapsedUs,
+        )
+
+        val out = StringBuilder(pruned.compactChars + 96)
+        out.append("d=").append(displayId)
+            .append(" pkg=").append(root.packageName ?: _foregroundPkg.value)
+            .append(' ').append(w).append('x').append(h)
+            .append(" (Rust剪枝 ").append(pruned.rawNodes).append("->").append(pruned.keptNodes)
+            .append(" -").append(pruned.savedPct).append('%')
+            .append(' ').append(pruned.elapsedUs).append("us)")
+        for (n in pruned.nodes) {
+            out.append('\n')
+                .append('[').append(n.index).append(']')
+                .append(n.tag)
+                .append('"').append(n.label).append('"')
+            if (n.selected) out.append('*')
+            out.append('@').append(n.cx).append(',').append(n.cy)
+        }
+        return out.toString()
+    }
+
+    /**
+     * Sol Next 8.0 Live-Bound Grounded UI Snapshot:
+     * Walks up to 3 top visible windows (excluding SystemUI bars), captures up to 80 rich semantic
+     * [ai.sol.next.core.agent.UiElement]s with exact `[left,top,right,bottom]` bounds, icon inference,
+     * toggle/focus/selection states, and binds EVERY `#id` directly to its live [AccessibilityNodeInfo]
+     * reference + pixel [Rect] so repeated list items NEVER misclick Item #1!
+     */
+    fun captureGroundedUiSnapshot(
+        displayId: Int = Display.DEFAULT_DISPLAY,
+        mode: String = "main_display",
+        explicitWidth: Int? = null,
+        explicitHeight: Int? = null,
+    ): ai.sol.next.core.agent.UiSnapshot? {
+        val roots = allAppRootsOnDisplay(displayId).take(3)
+        if (roots.isEmpty()) return null
+        val (dw, dh) = if (explicitWidth != null && explicitHeight != null && explicitWidth > 0 && explicitHeight > 0) {
+            explicitWidth to explicitHeight
+        } else {
+            displaySizeFor(displayId)
+        }
+        val spanW = (dw - 1).coerceAtLeast(1).toDouble()
+        val spanH = (dh - 1).coerceAtLeast(1).toDouble()
+        val topPkg = roots.first().packageName?.toString()?.takeIf { it.isNotBlank() } ?: _foregroundPkg.value
+        val nowMs = SystemClock.uptimeMillis()
+
+        data class RawCand(
+            val node: AccessibilityNodeInfo,
+            val role: String,
+            val label: String,
+            val hint: String,
+            val value: String,
+            val resId: String,
+            val cls: String,
+            val rectPx: Rect,
+            val bounds: ai.sol.next.core.agent.UiBounds,
+            val clickable: Boolean,
+            val longClickable: Boolean,
+            val editable: Boolean,
+            val scrollable: Boolean,
+            val checkable: Boolean,
+            val checked: Boolean,
+            val selected: Boolean,
+            val focused: Boolean,
+            val enabled: Boolean,
+            val priority: Int,
+        )
+
+        val candidates = ArrayList<RawCand>(110)
+        val passwordRectsNorm = ArrayList<Rect>(4)
+        val visitedNodes = ArrayList<AccessibilityNodeInfo>(256)
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        val rootSet = HashSet<AccessibilityNodeInfo>(roots.size * 2).apply { addAll(roots) }
+        roots.forEach(queue::addLast)
+        var visited = 0
+        var focusedNode: AccessibilityNodeInfo? = null
+        val rect = Rect()
+
+        while (queue.isNotEmpty() && visited < 1_200) {
+            val node = queue.removeFirst()
+            visitedNodes += node
+            visited++
+            val isRoot = node in rootSet
+            node.getBoundsInScreen(rect)
+            // Prune completely off-screen subtrees (e.g. WeChat LauncherUI's 3 off-screen CustomViewPager tabs!)
+            // BEFORE enqueuing children so the active tab / ChattingUI never hits the traversal cap.
+            val offScreenContainer = !isRoot && !rect.isEmpty &&
+                (rect.right <= 0 || rect.left >= dw || rect.bottom <= 0 || rect.top >= dh)
+            if (offScreenContainer) continue
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let(queue::addLast)
+            }
+            if (!node.isVisibleToUser) continue
+            val isPwd = node.isPassword
+            if (rect.isEmpty || rect.width() < 6 || rect.height() < 6) continue
+            if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= dw || rect.top >= dh) continue
+
+            val clampedL = rect.left.coerceIn(0, dw)
+            val clampedT = rect.top.coerceIn(0, dh)
+            val clampedR = rect.right.coerceIn(clampedL, dw)
+            val clampedB = rect.bottom.coerceIn(clampedT, dh)
+            if (clampedR - clampedL < 6 || clampedB - clampedT < 6) continue
+
+            val nl = ((clampedL / spanW) * 999.0).roundToInt().coerceIn(0, 999)
+            val nt = ((clampedT / spanH) * 999.0).roundToInt().coerceIn(0, 999)
+            val nr = ((clampedR / spanW) * 999.0).roundToInt().coerceIn(nl, 999)
+            val nb = ((clampedB / spanH) * 999.0).roundToInt().coerceIn(nt, 999)
+            val bounds = ai.sol.next.core.agent.UiBounds(nl, nt, nr, nb)
+            if (isPwd && nr > nl && nb > nt) {
+                passwordRectsNorm += Rect(nl, nt, nr, nb)
+            }
+
+            val cls = node.className?.toString().orEmpty()
+            val rawTxt = if (isPwd) "" else node.text?.toString()?.replace('\n', ' ')?.trim().orEmpty()
+            val desc = if (isPwd) "" else node.contentDescription?.toString()?.replace('\n', ' ')?.trim().orEmpty()
+            val hint = if (!isPwd && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                node.hintText?.toString()?.replace('\n', ' ')?.trim().orEmpty()
+            } else ""
+            val showingHint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && node.isShowingHintText
+            val value = if (node.isEditable && !showingHint) rawTxt else ""
+            val resId = node.viewIdResourceName?.substringAfterLast('/')?.trim().orEmpty()
+
+            val clickable = node.isClickable
+            val longClickable = node.isLongClickable
+            val editable = node.isEditable
+            val scrollable = node.isScrollable
+            val checkable = node.isCheckable
+            val checked = isNodeCheckedCompat(node)
+            val selected = node.isSelected
+            val focused = node.isFocused
+            val enabled = node.isEnabled
+            if (editable && focused && focusedNode == null) {
+                focusedNode = node
+            }
+
+            // Collect label from text -> desc -> hint -> child text (for clickable containers) -> resourceId icon inference!
+            var label = when {
+                rawTxt.isNotEmpty() && !(editable && showingHint) -> rawTxt
+                desc.isNotEmpty() -> desc
+                hint.isNotEmpty() -> hint
+                else -> ""
+            }
+            if (label.isEmpty() && (clickable || checkable || longClickable) && node.childCount in 1..12) {
+                label = collectConciseChildText(node)
+            }
+            if (label.isEmpty() && (clickable || longClickable || checkable || editable)) {
+                label = ai.sol.next.core.agent.UiSnapshot.inferIconLabel(resId, cls, bounds)
+            }
+
+            val interactive = clickable || longClickable || editable || checkable || scrollable
+            val areaPct = ((clampedR - clampedL).toLong() * (clampedB - clampedT).toLong() * 100L) /
+                (dw.toLong() * dh.toLong()).coerceAtLeast(1L)
+
+            // Filter out empty full-screen structural layouts that aren't scrollable containers
+            if (!interactive && label.isBlank()) continue
+            if (scrollable && !clickable && !editable && label.isBlank() && areaPct < 15L) continue
+            if (clickable && label.isBlank() && areaPct > 55L) continue
+
+            val role = ai.sol.next.core.agent.UiSnapshot.inferRole(
+                className = cls,
+                clickable = clickable,
+                editable = editable,
+                checkable = checkable,
+                scrollable = scrollable,
+                label = label,
+                bounds = bounds,
+            )
+            val priority = when {
+                editable -> 100
+                checkable -> 95
+                clickable && label.isNotBlank() -> 90
+                clickable -> 75
+                scrollable -> 65
+                label.isNotBlank() -> 55
+                else -> 10
+            }
+            candidates += RawCand(
+                node = node,
+                role = role,
+                label = label.take(56),
+                hint = hint.take(36),
+                value = value.take(64),
+                resId = resId,
+                cls = cls,
+                rectPx = Rect(clampedL, clampedT, clampedR, clampedB),
+                bounds = bounds,
+                clickable = clickable,
+                longClickable = longClickable,
+                editable = editable,
+                scrollable = scrollable,
+                checkable = checkable,
+                checked = checked,
+                selected = selected,
+                focused = focused,
+                enabled = enabled,
+                priority = priority,
+            )
+        }
+
+        // Spatial deduplication: keep the highest-priority node when parent+child share nearly identical label & bounds
+        val deduped = ArrayList<RawCand>(80)
+        for (cand in candidates) {
+            val dupIdx = deduped.indexOfFirst { existing ->
+                val samePos = existing.bounds.centerDistanceTo(cand.bounds) <= 22 &&
+                    kotlin.math.abs(existing.bounds.width - cand.bounds.width) <= 80 &&
+                    kotlin.math.abs(existing.bounds.height - cand.bounds.height) <= 50
+                val sameLabel = existing.label.equals(cand.label, ignoreCase = true) && cand.label.isNotBlank()
+                samePos && (sameLabel || (existing.role == cand.role && !cand.scrollable && !existing.scrollable))
+            }
+            if (dupIdx >= 0) {
+                if (cand.priority > deduped[dupIdx].priority ||
+                    (cand.priority == deduped[dupIdx].priority && cand.bounds.area < deduped[dupIdx].bounds.area)
+                ) {
+                    deduped[dupIdx] = cand
+                }
+            } else {
+                deduped += cand
+            }
+        }
+
+        // Keep up to 80 highest-signal elements, ordered naturally top-to-bottom, left-to-right!
+        val kept = if (deduped.size > 80) {
+            val interactiveTop = deduped.sortedByDescending { it.priority }.take(80)
+            interactiveTop.sortedWith(compareBy<RawCand> { it.bounds.top / 24 }.thenBy { it.bounds.left })
+        } else {
+            deduped.sortedWith(compareBy<RawCand> { it.bounds.top / 24 }.thenBy { it.bounds.left })
+        }
+
+        val (_, act, hash) = readActivityAndHierarchyHash(displayId)
+        val handles = HashMap<Int, LiveElementHandle>(kept.size * 2)
+        val uiElements = ArrayList<ai.sol.next.core.agent.UiElement>(kept.size)
+        val scrollIds = ArrayList<Int>(6)
+        var focusedElementId: Int? = null
+
+        kept.forEachIndexed { idx, c ->
+            val id = idx + 1
+            val el = ai.sol.next.core.agent.UiElement(
+                id = id,
+                role = c.role,
+                label = c.label,
+                hint = c.hint,
+                value = c.value,
+                resourceId = c.resId,
+                className = c.cls.substringAfterLast('.'),
+                bounds = c.bounds,
+                clickable = c.clickable,
+                longClickable = c.longClickable,
+                editable = c.editable,
+                scrollable = c.scrollable,
+                checkable = c.checkable,
+                checked = c.checked,
+                selected = c.selected,
+                focused = c.focused,
+                enabled = c.enabled,
+            )
+            uiElements += el
+            handles[id] = LiveElementHandle(
+                element = el,
+                node = c.node,
+                boundsPx = c.rectPx,
+                pkg = topPkg,
+                capturedAtMs = nowMs,
+                windowId = c.node.windowId,
+                structuralHash = hash,
+                initialChecked = readNodeOrChildChecked(c.node),
+            )
+            if (c.scrollable) scrollIds += id
+            if (c.editable && c.focused) focusedElementId = id
+        }
+
+        val previousHandles = groundedHandlesByDisplay.put(displayId, handles)
+        updatePasswordRectsNorm(passwordRectsNorm)
+        // Recycle unused & previous AccessibilityNodeInfo instances on API < 33 to prevent Binder node-pool exhaustion.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            val retained = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<AccessibilityNodeInfo, Boolean>())
+            handles.values.forEach { h -> h.node?.let(retained::add) }
+            visitedNodes.forEach { n -> if (n !in retained) safeRecycleNode(n) }
+            while (queue.isNotEmpty()) {
+                val n = queue.removeFirst()
+                if (n !in retained) safeRecycleNode(n)
+            }
+            previousHandles?.values?.forEach { h ->
+                val oldNode = h.node
+                if (oldNode != null && oldNode !in retained) safeRecycleNode(oldNode)
+            }
+        }
+
+        val liveFocused = readFocusedInputReadback(displayId)
+        val focusedSnap = if (liveFocused.available) {
+            val fHint = focusedElementId?.let { id -> uiElements.firstOrNull { it.id == id }?.hint }.orEmpty()
+            ai.sol.next.core.agent.FocusedInputSnapshot(
+                elementId = focusedElementId,
+                text = liveFocused.text,
+                hint = fHint,
+                isPassword = liveFocused.isPassword,
+            )
+        } else null
+
+        return ai.sol.next.core.agent.UiSnapshot(
+            snapshotId = groundedSnapshotSeq.incrementAndGet(),
+            displayId = displayId,
+            mode = mode,
+            pkg = topPkg,
+            activity = act,
+            widthPx = dw,
+            heightPx = dh,
+            elements = uiElements,
+            focusedInput = focusedSnap,
+            scrollableIds = scrollIds,
+            captureMs = (SystemClock.uptimeMillis() - nowMs).coerceAtLeast(1L),
+            structuralHash = hash,
+            rawNodeCount = visited,
+        )
+    }
+
+    /** Registers OCR-augmented `#id` handles alongside A11y handles so clicking OCR `#id` hits exact center! */
+    fun registerAugmentedOcrHandles(
+        displayId: Int,
+        elements: List<ai.sol.next.core.agent.UiElement>,
+        widthPx: Int,
+        heightPx: Int,
+        pkg: String,
+        structuralHash: String = "",
+    ) {
+        val current = groundedHandlesByDisplay[displayId]?.toMutableMap() ?: HashMap()
+        val nowMs = SystemClock.uptimeMillis()
+        val effectiveHash = structuralHash.ifBlank { readActivityAndHierarchyHash(displayId).third }
+        for (el in elements) {
+            if (!el.fromOcr || current.containsKey(el.id)) continue
+            val l = ((el.bounds.left / 999f) * (widthPx - 1)).roundToInt()
+            val t = ((el.bounds.top / 999f) * (heightPx - 1)).roundToInt()
+            val r = ((el.bounds.right / 999f) * (widthPx - 1)).roundToInt()
+            val b = ((el.bounds.bottom / 999f) * (heightPx - 1)).roundToInt()
+            current[el.id] = LiveElementHandle(
+                element = el,
+                node = null,
+                boundsPx = Rect(l, t, r, b),
+                pkg = pkg,
+                capturedAtMs = nowMs,
+                structuralHash = effectiveHash,
+            )
+        }
+        groundedHandlesByDisplay[displayId] = current
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isNodeCheckedCompat(node: AccessibilityNodeInfo): Boolean {
+        if (Build.VERSION.SDK_INT >= 36) {
+            return node.checked == AccessibilityNodeInfo.CHECKED_STATE_TRUE || node.isChecked
+        }
+        return node.isChecked
+    }
+
+    private fun readNodeOrChildChecked(node: AccessibilityNodeInfo?): Boolean? {
+        if (node == null) return null
+        if (node.isCheckable) return isNodeCheckedCompat(node)
+        val q = ArrayDeque<AccessibilityNodeInfo>()
+        for (i in 0 until node.childCount.coerceAtMost(6)) {
+            node.getChild(i)?.let(q::addLast)
+        }
+        var seen = 0
+        var found: Boolean? = null
+        while (q.isNotEmpty() && seen < 10) {
+            val ch = q.removeFirst()
+            seen++
+            if (ch.isCheckable) {
+                val chChecked = isNodeCheckedCompat(ch)
+                if (found != null && found != chChecked) return null
+                found = chChecked
+            }
+            for (i in 0 until ch.childCount.coerceAtMost(4)) {
+                ch.getChild(i)?.let(q::addLast)
+            }
+        }
+        return found
+    }
+
+    /** Returns true if handle `#id` (or its child Switch/CheckBox) has deterministically flipped its checked state. */
+    fun hasGroundedHandleCheckFlipped(displayId: Int, id: Int, preChecked: Boolean?): Boolean {
+        if (preChecked == null) return false
+        val node = groundedHandlesByDisplay[displayId]?.get(id)?.node ?: return false
+        runCatching { node.refresh() }
+        val post = readNodeOrChildChecked(node) ?: return false
+        return post != preChecked
+    }
+
+    fun peekGroundedHandle(displayId: Int, id: Int): LiveElementHandle? =
+        groundedHandlesByDisplay[displayId]?.get(id)
+
+    private fun collectConciseChildText(parent: AccessibilityNodeInfo): String {
+        val parts = ArrayList<String>(4)
+        val q = ArrayDeque<AccessibilityNodeInfo>()
+        for (i in 0 until parent.childCount.coerceAtMost(10)) {
+            parent.getChild(i)?.let(q::addLast)
+        }
+        var seen = 0
+        while (q.isNotEmpty() && seen < 28 && parts.size < 4) {
+            val n = q.removeFirst()
+            seen++
+            if (n.isPassword || !n.isVisibleToUser) continue
+            val t = n.text?.toString()?.replace('\n', ' ')?.trim().orEmpty()
+                .ifEmpty { n.contentDescription?.toString()?.replace('\n', ' ')?.trim().orEmpty() }
+            if (t.isNotEmpty() && t.length <= 40 && parts.none { it.equals(t, ignoreCase = true) }) {
+                parts += t
+            }
+            for (i in 0 until n.childCount.coerceAtMost(6)) {
+                n.getChild(i)?.let(q::addLast)
+            }
+        }
+        return parts.joinToString(" ").take(64)
+    }
+
+    /**
+     * Resolves a snapshot `#id` to its exact live [AccessibilityNodeInfo] + live pixel [Rect].
+     *
+     * Sol Next v9.1.0 **Zero-Misclick Precision Resolver**:
+     *  1. Verifies live `refresh()` bounds (`drift <= 84px`, OR dynamic layout-shift tracking up to `380px`
+     *     when the node's own text/desc/resId still matches — smoothly survives soft keyboard / toast / ad push!).
+     *  2. On refresh miss, searches visible windows for the closest live matching `(resourceId / label)` node
+     *     (NEVER falls back blindly to Item #1!).
+     *  3. **Hard Stale-Tap Block**: if a native A11y handle vanished completely (page navigated / popup covered),
+     *     or an OCR handle's foreground package changed, returns an **empty `Rect()`** so the driver REFUSES to
+     *     blind-tap stale pixels on whatever random button is now underneath!
+     */
+    private fun resolveLiveGroundedHandle(
+        displayId: Int,
+        id: Int,
+    ): Triple<AccessibilityNodeInfo?, Rect, LiveElementHandle>? {
+        val handle = groundedHandlesByDisplay[displayId]?.get(id) ?: return null
+        val (dw, dh) = displaySizeFor(displayId)
+        val roots = allAppRootsOnDisplay(displayId)
+        val topRoot = roots.firstOrNull()
+        val topWinBounds = Rect().also { b ->
+            if (topRoot != null) {
+                val gotWin = runCatching { topRoot.window?.getBoundsInScreen(b) }.getOrNull() != null
+                if (!gotWin || b.isEmpty) runCatching { topRoot.getBoundsInScreen(b) }
+            }
+        }
+        val liveNode = handle.node
+        if (liveNode != null) {
+            val refreshed = runCatching { liveNode.refresh() }.getOrDefault(false)
+            if (refreshed && liveNode.isVisibleToUser) {
+                val r = Rect()
+                liveNode.getBoundsInScreen(r)
+                val coveredByNewModal = handle.windowId != -1 &&
+                    topRoot != null &&
+                    topRoot.windowId != -1 &&
+                    topRoot.windowId != handle.windowId &&
+                    !topWinBounds.isEmpty &&
+                    Rect.intersects(topWinBounds, r)
+                if (coveredByNewModal) {
+                    return Triple(null, Rect(), handle)
+                }
+                val onScreen = !r.isEmpty && r.right > 0 && r.bottom > 0 && r.left < dw && r.top < dh
+                val drift = kotlin.math.abs(r.centerX() - handle.boundsPx.centerX()) +
+                    kotlin.math.abs(r.centerY() - handle.boundsPx.centerY())
+                val curTxt = liveNode.text?.toString()?.trim().orEmpty()
+                val curDesc = liveNode.contentDescription?.toString()?.trim().orEmpty()
+                val curRid = liveNode.viewIdResourceName?.substringAfterLast('/').orEmpty()
+                val isStatefulControl = handle.element.editable || handle.element.checkable ||
+                    handle.element.role in setOf("switch", "check")
+                if (onScreen && drift <= 84) {
+                    // Guard against recycled RecyclerView/LazyColumn nodes whose text mutated to an unrelated item!
+                    val origLabel = handle.element.label
+                    val curLabel = curTxt.ifEmpty { curDesc }
+                    val mutatedRecycled = !isStatefulControl &&
+                        origLabel.length >= 2 &&
+                        curLabel.isNotEmpty() &&
+                        !curLabel.equals(origLabel, ignoreCase = true) &&
+                        !curLabel.contains(origLabel, ignoreCase = true) &&
+                        !origLabel.contains(curLabel, ignoreCase = true) &&
+                        (handle.element.resourceId.isBlank() || curRid != handle.element.resourceId)
+                    if (!mutatedRecycled) {
+                        return Triple(liveNode, r, handle)
+                    }
+                }
+                if (onScreen && drift <= 380) {
+                    val identityKept = (handle.element.label.isNotBlank() &&
+                        (curTxt.equals(handle.element.label, true) || curDesc.equals(handle.element.label, true))) ||
+                        (handle.element.resourceId.isNotBlank() && curRid == handle.element.resourceId)
+                    if (identityKept) {
+                        return Triple(liveNode, r, handle)
+                    }
+                }
+            }
+            // Re-locate by closest live screen Rect + matching resId/label (supports vertical layout shift up to 380px!)
+            var best: Pair<AccessibilityNodeInfo, Rect>? = null
+            var bestDist = Int.MAX_VALUE
+            var labelMatchCount = 0
+            val r = Rect()
+            val q = ArrayDeque<AccessibilityNodeInfo>()
+            roots.take(2).forEach(q::addLast)
+            var seen = 0
+            while (q.isNotEmpty() && seen < 650) {
+                val n = q.removeFirst()
+                seen++
+                for (i in 0 until n.childCount) n.getChild(i)?.let(q::addLast)
+                if (!n.isVisibleToUser) continue
+                if (topRoot != null && topRoot.windowId != -1 && n.windowId != -1 && n.windowId != topRoot.windowId && !topWinBounds.isEmpty) {
+                    n.getBoundsInScreen(r)
+                    if (Rect.intersects(topWinBounds, r)) continue
+                }
+                val rid = n.viewIdResourceName?.substringAfterLast('/').orEmpty()
+                val txt = n.text?.toString()?.trim().orEmpty()
+                val desc = n.contentDescription?.toString()?.trim().orEmpty()
+                val sameId = handle.element.resourceId.isNotBlank() && rid == handle.element.resourceId
+                val sameLabel = handle.element.label.isNotBlank() &&
+                    (txt.equals(handle.element.label, true) || desc.equals(handle.element.label, true))
+                if (!sameId && !sameLabel) continue
+                n.getBoundsInScreen(r)
+                if (r.isEmpty || r.right <= 0 || r.bottom <= 0 || r.left >= dw || r.top >= dh) continue
+                val dist = kotlin.math.abs(r.centerX() - handle.boundsPx.centerX()) +
+                    kotlin.math.abs(r.centerY() - handle.boundsPx.centerY())
+                val maxAllowedDist = if (sameLabel) 380 else 150
+                if (dist <= maxAllowedDist) {
+                    if (sameLabel) labelMatchCount++
+                    if (dist < bestDist) {
+                        bestDist = dist
+                        best = n to Rect(r)
+                    }
+                }
+            }
+            if (best != null && (bestDist <= 160 || labelMatchCount == 1)) {
+                return Triple(best.first, best.second, handle)
+            }
+            // Native handle vanished or page already changed -> signal STALE (empty Rect) to prevent blind misclicks!
+            return Triple(null, Rect(), handle)
+        }
+        // OCR / Visual handle: verify foreground package, freshness (<= 20s), AND structural hierarchy hash
+        // so in-app page navigation or newly popped modal dialogs NEVER blind-tap stale OCR coordinates!
+        val curTopPkg = topRoot?.packageName?.toString().orEmpty()
+        if (handle.pkg.isNotBlank() && curTopPkg.isNotBlank() && !curTopPkg.equals(handle.pkg, ignoreCase = true)) {
+            return Triple(null, Rect(), handle)
+        }
+        if (SystemClock.uptimeMillis() - handle.capturedAtMs > 20_000L) {
+            return Triple(null, Rect(), handle)
+        }
+        if (handle.structuralHash.isNotBlank()) {
+            val liveHash = readActivityAndHierarchyHash(displayId, bypassCache = true).third
+            if (liveHash.isNotBlank() && liveHash != handle.structuralHash) {
+                return Triple(null, Rect(), handle)
+            }
+        }
+        return Triple(null, Rect(handle.boundsPx), handle)
+    }
+
+    /** Executes native `ACTION_CLICK`/`ACTION_LONG_CLICK` on exact `#id` handle and computes occlusion-safe pixel center! */
+    fun attemptGroundedHandleClick(
+        displayId: Int,
+        id: Int,
+        longPress: Boolean = false,
+        preferEditable: Boolean = false,
+    ): GroundedHandleClickAttempt? {
+        val resolved = resolveLiveGroundedHandle(displayId, id) ?: return null
+        val (node, liveRect, handle) = resolved
+        val label = "#$id ${handle.element.displayName.take(24)}".trim()
+        if (liveRect.isEmpty) {
+            return GroundedHandleClickAttempt(
+                dispatched = false,
+                method = "stale_handle_blocked",
+                label = label,
+                centerPx = null,
+                centerNorm = null,
+                stale = true,
+            )
+        }
+        val (dw, dh) = displaySizeFor(displayId)
+        // Compute occlusion-aware interior safe tap point avoiding sibling clickable controls / delete buttons / edges!
+        val siblingOccluders = groundedHandlesByDisplay[displayId]?.values
+            ?.asSequence()
+            ?.filter { other ->
+                other.element.id != id &&
+                    !other.boundsPx.isEmpty &&
+                    (other.element.clickable || other.element.checkable || other.element.editable || other.element.longClickable)
+            }
+            ?.map {
+                ai.sol.next.core.agent.SolPrecisionGroundingEngine.IntBox(
+                    it.boundsPx.left,
+                    it.boundsPx.top,
+                    it.boundsPx.right,
+                    it.boundsPx.bottom,
+                )
+            }
+            ?.toList()
+            .orEmpty()
+        val safePt = ai.sol.next.core.agent.SolPrecisionGroundingEngine.computeSafeTapPoint(
+            target = ai.sol.next.core.agent.SolPrecisionGroundingEngine.IntBox(
+                liveRect.left,
+                liveRect.top,
+                liveRect.right,
+                liveRect.bottom,
+            ),
+            occluders = siblingOccluders,
+            screenW = dw,
+            screenH = dh,
+        )
+        val cxPx = safePt.x.coerceIn(2, (dw - 2).coerceAtLeast(2))
+        val cyPx = safePt.y.coerceIn(2, (dh - 2).coerceAtLeast(2))
+        val cxNorm = ((cxPx.toDouble() / (dw - 1).coerceAtLeast(1)) * 999.0).roundToInt().coerceIn(0, 999)
+        val cyNorm = ((cyPx.toDouble() / (dh - 1).coerceAtLeast(1)) * 999.0).roundToInt().coerceIn(0, 999)
+
+        val preChecked = readNodeOrChildChecked(node)
+        val isToggle = handle.element.checkable || handle.element.role in setOf("switch", "check") || preChecked != null
+
+        if (node != null) {
+            // On secondary VirtualDisplays, avoid unnecessary ACTION_FOCUS before ACTION_CLICK so Display 0's IME never collapses!
+            if (preferEditable && node.isEditable && displayId == Display.DEFAULT_DISPLAY) {
+                node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            }
+            val action = if (longPress) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
+            val maxHops = if (displayId != Display.DEFAULT_DISPLAY) 7 else 5
+            var cur: AccessibilityNodeInfo? = node
+            var hops = 0
+            while (cur != null && hops < maxHops) {
+                if (isActionClickCapable(cur, longPress) && cur.performAction(action)) {
+                    return GroundedHandleClickAttempt(
+                        dispatched = true,
+                        method = if (longPress) "a11y_handle_long_click" else "a11y_handle_click",
+                        label = label,
+                        centerPx = cxPx to cyPx,
+                        centerNorm = cxNorm to cyNorm,
+                        avoidedOcclusion = safePt.avoidedOcclusion,
+                        isToggle = isToggle,
+                        preChecked = preChecked,
+                    )
+                }
+                cur = cur.parent
+                hops++
+            }
+            // Android 13 (API <= 33) VirtualDisplays lack OWN_FOCUS / STEAL_TOP_FOCUS_DISABLED:
+            // attempt pure ACTION_CLICK on handles marked clickable before falling back to MotionEvent coordinates
+            // (SolDualDisplayDriver verifies post-click UI change and escalates to coordinates if no-op).
+            if (displayId != Display.DEFAULT_DISPLAY &&
+                Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU &&
+                !longPress &&
+                handle.element.clickable &&
+                node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            ) {
+                return GroundedHandleClickAttempt(
+                    dispatched = true,
+                    method = "a11y_handle_click_api33",
+                    label = label,
+                    centerPx = cxPx to cyPx,
+                    centerNorm = cxNorm to cyNorm,
+                    avoidedOcclusion = safePt.avoidedOcclusion,
+                    isToggle = isToggle,
+                    preChecked = preChecked,
+                )
+            }
+        }
+        return GroundedHandleClickAttempt(
+            dispatched = false,
+            method = if (handle.element.fromOcr) "ocr_handle_coord" else "handle_coord_fallback",
+            label = label,
+            centerPx = cxPx to cyPx,
+            centerNorm = cxNorm to cyNorm,
+            avoidedOcclusion = safePt.avoidedOcclusion,
+            isToggle = isToggle,
+            preChecked = preChecked,
+        )
+    }
+
+    /**
+     * Scrolls an exact scrollable handle `#id` (or best axis-matched scrollable container) natively!
+     * Skips horizontal ViewPager/HorizontalScrollView when scrolling vertically (`down`/`up`) so list scrolls
+     * NEVER accidentally swipe tabs horizontally, and prefers directional `ACTION_SCROLL_DOWN/UP/LEFT/RIGHT`
+     * (accurate on RecyclerView, Jetpack Compose LazyColumn, and WebView) before `ACTION_SCROLL_FORWARD/BACKWARD`.
+     */
+    fun performGroundedScrollOnDisplay(
+        displayId: Int,
+        direction: String,
+        id: Int? = null,
+    ): Boolean {
+        val dir = direction.trim().lowercase()
+        val vertical = dir == "down" || dir == "up"
+        val directionalActionId = when (dir) {
+            "down" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id
+            "up" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id
+            "right" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id
+            "left" -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id
+            else -> AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id
+        }
+        val fallbackAction = if (dir == "down" || dir == "right") {
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        } else {
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        }
+
+        fun tryScrollNode(n: AccessibilityNodeInfo): Boolean {
+            if (!n.isScrollable || !n.isVisibleToUser) return false
+            val actions = n.actionList.map { it.id }.toSet()
+            if (directionalActionId in actions && n.performAction(directionalActionId)) {
+                return true
+            }
+            val hasAnyDirAction = actions.any {
+                it == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id ||
+                    it == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id ||
+                    it == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id ||
+                    it == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id
+            }
+            val hasAxisAction = if (vertical) {
+                AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id in actions ||
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id in actions
+            } else {
+                AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id in actions ||
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id in actions
+            }
+            if (hasAnyDirAction && !hasAxisAction) return false
+            return fallbackAction in actions && n.performAction(fallbackAction)
+        }
+
+        if (id != null) {
+            val resolved = resolveLiveGroundedHandle(displayId, id)
+            var cur = resolved?.first
+            var hops = 0
+            while (cur != null && hops < 5) {
+                if (tryScrollNode(cur)) return true
+                cur = cur.parent
+                hops++
+            }
+        }
+        val (_, dh) = displaySizeFor(displayId)
+        val minVertHeight = (dh / 5).coerceAtLeast(140)
+        val roots = allAppRootsOnDisplay(displayId)
+        val q = ArrayDeque<AccessibilityNodeInfo>()
+        roots.take(2).forEach(q::addLast)
+        var bestScroll: AccessibilityNodeInfo? = null
+        var bestScore = -1L
+        val r = Rect()
+        var seen = 0
+        while (q.isNotEmpty() && seen < 480) {
+            val n = q.removeFirst()
+            seen++
+            for (i in 0 until n.childCount) n.getChild(i)?.let(q::addLast)
+            if (!n.isScrollable || !n.isVisibleToUser) continue
+            val cls = n.className?.toString()?.lowercase().orEmpty()
+            val isHorizontalWidget = "viewpager" in cls || "horizontalscroll" in cls
+            if (vertical && isHorizontalWidget) continue
+            n.getBoundsInScreen(r)
+            if (r.isEmpty || (vertical && r.height() < minVertHeight)) continue
+            val actions = n.actionList.map { it.id }.toSet()
+            val hasRequestedDir = directionalActionId in actions
+            val hasFallback = fallbackAction in actions
+            if (!hasRequestedDir && !hasFallback) continue
+            val area = r.width().toLong().coerceAtLeast(0L) * r.height().toLong().coerceAtLeast(0L)
+            val bonus = if (hasRequestedDir) 10_000_000L else 0L
+            if (area + bonus > bestScore) {
+                bestScore = area + bonus
+                bestScroll = n
+            }
+        }
+        return bestScroll?.let(::tryScrollNode) == true
+    }
+
+    /** Raw 0.0px precision tap on [displayId] (zero normalized quantization drift!). */
+    suspend fun performTapPx(px: Int, py: Int, displayId: Int = Display.DEFAULT_DISPLAY): Boolean {
+        val (w, h) = displaySizeFor(displayId)
+        val fx = px.toFloat().coerceIn(1f, (w - 1).coerceAtLeast(1).toFloat())
+        val fy = py.toFloat().coerceIn(1f, (h - 1).coerceAtLeast(1).toFloat())
+        val path = Path().apply { moveTo(fx, fy) }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 48L)
+        return dispatchAsync(newGestureBuilder(displayId).addStroke(stroke).build())
+    }
+
+    private fun parseNodeIndex(query: String): Int? {
+        val clean = query.trim()
+        val m = INDEX_QUERY_REGEX.matchEntire(clean) ?: return null
+        return m.groupValues[1].toIntOrNull()?.takeIf { it > 0 }
+    }
+
+    private fun resolveIndexedNode(
+        displayId: Int,
+        roots: List<AccessibilityNodeInfo>,
+        query: String,
+        preferEditable: Boolean = false,
+    ): Pair<AccessibilityNodeInfo?, SolNativeKernel.PrunedUiNode?> {
+        val idx = parseNodeIndex(query) ?: return null to null
+        val cached = indexedNodesByDisplay[displayId]?.get(idx) ?: return null to null
+        val (dw, dh) = displaySizeFor(displayId)
+        val live = findBestMatchingAcrossRoots(roots, cached.resId.ifEmpty { cached.label }, preferEditable, dw, dh)
+            ?: if (cached.resId.isNotEmpty() && cached.label.isNotEmpty()) {
+                findBestMatchingAcrossRoots(roots, cached.label, preferEditable, dw, dh)
+            } else null
+        return live to cached
+    }
+
+    private fun isActionClickCapable(node: AccessibilityNodeInfo, longPress: Boolean): Boolean {
+        val targetId = if (longPress) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
+        return if (longPress) {
+            node.isLongClickable || node.actionList.any { it.id == targetId }
+        } else {
+            node.isClickable || node.actionList.any { it.id == targetId }
+        }
+    }
+
+    /**
+     * Direct native Accessibility Node Tree click on [displayId] (supports Android 11-16 Virtual Displays!).
+     * Searches all visible application/dialog windows on [displayId] with strict on-screen bounds scoring.
+     */
+    fun performClickTextOnDisplay(
+        displayId: Int,
+        query: String,
+        preferEditable: Boolean = false,
+    ): String? {
+        val q = query.trim()
+        if (q.isEmpty()) return null
+        val roots = allAppRootsOnDisplay(displayId)
+        if (roots.isEmpty()) return null
+        val (dw, dh) = displaySizeFor(displayId)
+        val (indexedLive, cached) = resolveIndexedNode(displayId, roots, q, preferEditable)
+        val target = indexedLive ?: findBestMatchingAcrossRoots(roots, q, preferEditable, dw, dh) ?: return null
+        // Only focus before click on Display 0; on VirtualDisplays avoid stealing Display-0 IME focus!
+        if (preferEditable && target.isEditable && displayId == Display.DEFAULT_DISPLAY) {
+            target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        }
+        val maxHops = if (displayId != Display.DEFAULT_DISPLAY) 7 else 6
+        var cur: AccessibilityNodeInfo? = target
+        var hops = 0
+        while (cur != null && hops < maxHops) {
+            if (isActionClickCapable(cur, longPress = false) && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                val labelHint = cached?.let { "[${it.index}]${it.label}" } ?: q
+                return "已通过系统控件树直接点击「$labelHint」"
+            }
+            cur = cur.parent
+            hops++
+        }
+        return null
+    }
+
+    /** Pure zero-MotionEvent Accessibility ACTION_CLICK across candidate queries (never dispatches GestureDescription). */
+    fun performPureClickTextCandidatesOnDisplay(
+        displayId: Int,
+        candidates: List<String>,
+        preferEditable: Boolean = false,
+    ): String? {
+        for (q in candidates) {
+            val hit = performClickTextOnDisplay(displayId, q, preferEditable = preferEditable)
+            if (hit != null) return hit
+        }
+        return null
+    }
+
+    /**
+     * Pure zero-MotionEvent coordinate hit-test click on [displayId]:
+     * Finds the tightest visible node containing `(xNorm, yNorm)` whose self or ancestor supports
+     * `ACTION_CLICK` / `ACTION_LONG_CLICK` and fires it natively — avoiding `InputDispatcher` focus
+     * theft and Display-0 IME (iFlytek/Sogou/etc.) collapse on Android 13 VirtualDisplays!
+     */
+    fun performPureActionClickAtCoordOnDisplay(
+        displayId: Int,
+        xNorm: Int,
+        yNorm: Int,
+        longPress: Boolean = false,
+    ): String? {
+        val roots = allAppRootsOnDisplay(displayId)
+        if (roots.isEmpty()) return null
+        val (dw, dh) = displaySizeFor(displayId)
+        val px = ((xNorm.coerceIn(0, 999) * (dw - 1)) / 999f).roundToInt().coerceIn(0, (dw - 1).coerceAtLeast(0))
+        val py = ((yNorm.coerceIn(0, 999) * (dh - 1)) / 999f).roundToInt().coerceIn(0, (dh - 1).coerceAtLeast(0))
+        val screenArea = dw.toLong().coerceAtLeast(1L) * dh.toLong().coerceAtLeast(1L)
+        val maxClickableArea = (screenArea * 75L) / 100L
+        val action = if (longPress) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
+
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        roots.take(2).forEach(queue::addLast)
+        val rect = Rect()
+        var seen = 0
+        var bestTarget: AccessibilityNodeInfo? = null
+        var bestArea = Long.MAX_VALUE
+        while (queue.isNotEmpty() && seen < 650) {
+            val node = queue.removeFirst()
+            seen++
+            if (!node.isVisibleToUser) continue
+            node.getBoundsInScreen(rect)
+            if (rect.isEmpty || !rect.contains(px, py)) continue
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let(queue::addLast)
+            }
+            val area = rect.width().toLong().coerceAtLeast(1L) * rect.height().toLong().coerceAtLeast(1L)
+            if (isActionClickCapable(node, longPress) && area in 100L..maxClickableArea && area < bestArea) {
+                bestArea = area
+                bestTarget = node
+            }
+        }
+        val target = bestTarget ?: return null
+        if (target.performAction(action)) {
+            val lbl = target.text?.toString()?.trim().orEmpty()
+                .ifEmpty { target.contentDescription?.toString()?.trim().orEmpty() }
+                .ifEmpty { target.viewIdResourceName?.substringAfterLast('/').orEmpty() }
+                .ifEmpty { "($xNorm,$yNorm)" }
+            return "已免触控控件树精准点击「${lbl.take(28)}」"
+        }
+        return null
+    }
+
+    /**
+     * Pure zero-MotionEvent, zero-KeyEvent Back click on [displayId]:
+     * Locates the top-left Back / Navigate-up / 返回 control and invokes `ACTION_CLICK` directly
+     * so Android 13 VirtualDisplays never fire `KeyEvent.KEYCODE_BACK` through `InputDispatcher`
+     * when a native toolbar back button exists!
+     */
+    fun performPureBackClickOnDisplay(displayId: Int, widthPx: Int, heightPx: Int): String? {
+        val root = rootOnDisplay(displayId) ?: return null
+        val maxX = (widthPx * 0.28f).roundToInt().coerceAtLeast(160)
+        val maxY = (heightPx * 0.16f).roundToInt().coerceAtLeast(220)
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var seen = 0
+        val r = Rect()
+        var fallbackIconNode: AccessibilityNodeInfo? = null
+        while (queue.isNotEmpty() && seen < 200) {
+            val node = queue.removeFirst()
+            seen++
+            if (node.isVisibleToUser && isActionClickCapable(node, longPress = false)) {
+                node.getBoundsInScreen(r)
+                if (!r.isEmpty && r.left < maxX && r.top < maxY && r.width() in 24..360 && r.height() in 24..260) {
+                    val label = "${node.text?.toString().orEmpty()} ${node.contentDescription?.toString().orEmpty()} ${node.viewIdResourceName.orEmpty()}".lowercase()
+                    if ("返回" in label || "转到上一层级" in label || "navigate up" in label || "back" in label) {
+                        if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                            return "已免触控点击左上角返回控件"
+                        }
+                    }
+                    if (fallbackIconNode == null && r.centerX() < (widthPx * 0.16f).roundToInt() && node.text.isNullOrBlank()) {
+                        fallbackIconNode = node
+                    }
+                }
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let(queue::addLast)
+            }
+        }
+        if (fallbackIconNode != null && fallbackIconNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            return "已免触控点击左上角返回图标"
+        }
+        return null
+    }
+
+    /** Direct native AccessibilityNodeInfo.ACTION_LONG_CLICK on [displayId] (~3ms, 100% widget precision). */
+    fun performLongClickTextOnDisplay(displayId: Int, query: String): String? {
+        val q = query.trim()
+        if (q.isEmpty()) return null
+        val roots = allAppRootsOnDisplay(displayId)
+        if (roots.isEmpty()) return null
+        val (dw, dh) = displaySizeFor(displayId)
+        val (indexedLive, cached) = resolveIndexedNode(displayId, roots, q)
+        val target = indexedLive ?: findBestMatchingAcrossRoots(roots, q, false, dw, dh) ?: return null
+        var cur: AccessibilityNodeInfo? = target
+        var hops = 0
+        while (cur != null && hops < 6) {
+            if (cur.isLongClickable && cur.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)) {
+                val labelHint = cached?.let { "[${it.index}]${it.label}" } ?: q
+                return "已通过系统控件树原生一步长按「$labelHint」"
+            }
+            cur = cur.parent
+            hops++
+        }
+        return null
+    }
+
+    /** Direct native Accessibility Node Tree scroll on [displayId] without synthetic swipe latency. */
+    fun performScrollOnDisplay(displayId: Int, forward: Boolean): Boolean {
+        val roots = allAppRootsOnDisplay(displayId)
+        if (roots.isEmpty()) return false
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        roots.take(2).forEach(queue::addLast)
+        var seen = 0
+        while (queue.isNotEmpty() && seen < 420) {
+            val node = queue.removeFirst()
+            seen++
+            if (node.isScrollable && node.isVisibleToUser) {
+                val action = if (forward) {
+                    AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                } else {
+                    AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                }
+                if (node.performAction(action)) return true
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let(queue::addLast)
+            }
+        }
+        return false
+    }
+
+    /** Finds a matching text/description/viewId or Rust `[1]`/`#1` index on [displayId] and returns EXACT raw pixel center `(px, py)` clamped inside display bounds. */
+    fun findTextCenterPxOnDisplay(
+        displayId: Int,
+        query: String,
+        preferEditable: Boolean = false,
+    ): Pair<Int, Int>? {
+        val q = query.trim()
+        if (q.isEmpty()) return null
+        val roots = allAppRootsOnDisplay(displayId)
+        if (roots.isEmpty()) return null
+        val (dw, dh) = displaySizeFor(displayId)
+        val (indexedLive, _) = resolveIndexedNode(displayId, roots, q, preferEditable)
+        val best = indexedLive ?: findBestMatchingAcrossRoots(roots, q, preferEditable, dw, dh) ?: return null
+        val r = Rect()
+        best.getBoundsInScreen(r)
+        if (r.isEmpty) return null
+        val cx = r.centerX().coerceIn(2, (dw - 2).coerceAtLeast(2))
+        val cy = r.centerY().coerceIn(2, (dh - 2).coerceAtLeast(2))
+        return cx to cy
+    }
+
+    /** Locates a visible top-left back button/affordance on [displayId] (HyperOS / Android 15-16 back fallback). */
+    fun findBackAffordancePxOnDisplay(displayId: Int, widthPx: Int, heightPx: Int): Pair<Int, Int>? {
+        val root = rootOnDisplay(displayId) ?: return null
+        val maxX = (widthPx * 0.28f).roundToInt().coerceAtLeast(160)
+        val maxY = (heightPx * 0.16f).roundToInt().coerceAtLeast(220)
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var seen = 0
+        val r = Rect()
+        var fallbackIconCenter: Pair<Int, Int>? = null
+        while (queue.isNotEmpty() && seen < 180) {
+            val node = queue.removeFirst()
+            seen++
+            if (node.isVisibleToUser && node.isClickable) {
+                node.getBoundsInScreen(r)
+                if (!r.isEmpty && r.left < maxX && r.top < maxY && r.width() in 24..360 && r.height() in 24..260) {
+                    val label = "${node.text?.toString().orEmpty()} ${node.contentDescription?.toString().orEmpty()} ${node.viewIdResourceName.orEmpty()}".lowercase()
+                    if ("返回" in label || "转到上一层级" in label || "navigate up" in label || "back" in label || "关闭" in label || "close" in label) {
+                        return r.centerX() to r.centerY()
+                    }
+                    if (fallbackIconCenter == null && r.centerX() < (widthPx * 0.16f).roundToInt() && node.text.isNullOrBlank()) {
+                        fallbackIconCenter = r.centerX() to r.centerY()
+                    }
+                }
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let(queue::addLast)
+            }
+        }
+        return fallbackIconCenter
+    }
+
+    /** Finds a matching text/description/viewId or Rust `[1]`/`#1` index on [displayId] and returns normalized `(xNorm, yNorm)`. */
+    fun findTextCenterOnDisplay(
+        displayId: Int,
+        query: String,
+        widthPx: Int,
+        heightPx: Int,
+        preferEditable: Boolean = false,
+    ): Pair<Int, Int>? {
+        val q = query.trim()
+        if (q.isEmpty()) return null
+        val roots = allAppRootsOnDisplay(displayId)
+        if (roots.isEmpty()) return null
+        val (indexedLive, cached) = resolveIndexedNode(displayId, roots, q, preferEditable)
+        val best = indexedLive ?: findBestMatchingAcrossRoots(roots, q, preferEditable, widthPx, heightPx)
+        if (best == null) {
+            return cached?.let { it.cx to it.cy }
+        }
+        val r = Rect()
+        best.getBoundsInScreen(r)
+        if (r.isEmpty || widthPx <= 0 || heightPx <= 0) {
+            return cached?.let { it.cx to it.cy }
+        }
+        val spanW = (widthPx - 1).coerceAtLeast(1).toDouble()
+        val spanH = (heightPx - 1).coerceAtLeast(1).toDouble()
+        val nx = ((r.centerX().toDouble() / spanW) * 999.0).roundToInt().coerceIn(0, 999)
+        val ny = ((r.centerY().toDouble() / spanH) * 999.0).roundToInt().coerceIn(0, 999)
+        return nx to ny
+    }
+
+    /** Finds the active focused (or visible) editable node across ALL application/dialog windows on [displayId]. */
+    private fun findFocusedEditorOnDisplay(displayId: Int): AccessibilityNodeInfo? =
+        allAppRootsOnDisplay(displayId).firstNotNullOfOrNull { root ->
+            root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                ?.takeIf { it.isEditable && it.isVisibleToUser && !it.isPassword }
+        }
+
+    fun isSettingsSearchEditorFocused(displayId: Int): Boolean {
+        val editor = findFocusedEditorOnDisplay(displayId) ?: return false
+        val pkg = editor.packageName?.toString().orEmpty()
+        if (pkg == "com.google.android.settings.intelligence" || pkg == "com.android.settings.intelligence") return true
+        if (pkg != "com.android.settings") return false
+        val hint = editor.hintText?.toString().orEmpty()
+        return hint.contains("Search settings", ignoreCase = true) || hint.contains("搜索设置") ||
+            editor.viewIdResourceName?.contains("search", ignoreCase = true) == true
+    }
+
+    private fun findEditableNodeOnDisplay(displayId: Int): AccessibilityNodeInfo? {
+        findFocusedEditorOnDisplay(displayId)?.let { return it }
+        val roots = allAppRootsOnDisplay(displayId)
+        val (dw, dh) = displaySizeFor(displayId)
+        val rect = Rect()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        roots.take(3).forEach(queue::addLast)
+        var seen = 0
+        while (queue.isNotEmpty() && seen < 520) {
+            val node = queue.removeFirst()
+            seen++
+            if (node.isEditable && node.isVisibleToUser && !node.isPassword) {
+                node.getBoundsInScreen(rect)
+                if (!rect.isEmpty && rect.right > 0 && rect.bottom > 0 && rect.left < dw && rect.top < dh) {
+                    return node
+                }
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let(queue::addLast)
+            }
+        }
+        return null
+    }
+
+    private fun resolveEditableTarget(displayId: Int, preferredHandleId: Int? = null): AccessibilityNodeInfo? {
+        findFocusedEditorOnDisplay(displayId)?.let { return it }
+        if (preferredHandleId != null) {
+            val resolved = resolveLiveGroundedHandle(displayId, preferredHandleId)?.first
+            if (resolved != null && resolved.isEditable && resolved.isVisibleToUser && !resolved.isPassword) {
+                return resolved
+            }
+        }
+        return findUniqueVisibleEditableOnDisplay(displayId)
+    }
+
+    /** Returns the visible editable node ONLY when there is strictly one non-password editor on screen (e.g. WeChat ChattingUI / FTSMainUI). */
+    private fun findUniqueVisibleEditableOnDisplay(displayId: Int): AccessibilityNodeInfo? {
+        val roots = allAppRootsOnDisplay(displayId)
+        val (dw, dh) = displaySizeFor(displayId)
+        val rect = Rect()
+        val rootSet = HashSet<AccessibilityNodeInfo>(roots.size * 2).apply { addAll(roots) }
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        roots.take(3).forEach(queue::addLast)
+        var seen = 0
+        var onlyMatch: AccessibilityNodeInfo? = null
+        while (queue.isNotEmpty() && seen < 900) {
+            val node = queue.removeFirst()
+            seen++
+            val isRoot = node in rootSet
+            node.getBoundsInScreen(rect)
+            if (!isRoot && !rect.isEmpty && (rect.right <= 0 || rect.left >= dw || rect.bottom <= 0 || rect.top >= dh)) {
+                continue
+            }
+            if (node.isEditable && node.isVisibleToUser && !node.isPassword) {
+                if (!rect.isEmpty && rect.right > 0 && rect.bottom > 0 && rect.left < dw && rect.top < dh) {
+                    if (onlyMatch != null) return null
+                    onlyMatch = node
+                }
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let(queue::addLast)
+            }
+        }
+        return onlyMatch
+    }
+
+    data class DirectSetTextOutcome(
+        val targetFoundEditable: Boolean,
+        val verified: Boolean,
+        val readback: String = "",
+        val label: String = "",
+    )
+
+    private fun isGenuineDirectEditable(node: AccessibilityNodeInfo?): Boolean {
+        if (node == null || !node.isEditable || !node.isVisibleToUser || !node.isEnabled || node.isPassword) {
+            return false
+        }
+        // Reject fake search-bar triggers (non-focusable read-only EditText or views lacking ACTION_SET_TEXT)
+        val supportsSetText = node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }
+        return supportsSetText && (node.isFocusable || node.isFocused)
+    }
+
+    private fun readNodeEffectiveText(editor: AccessibilityNodeInfo): String {
+        runCatching { editor.refresh() }
+        val txt = editor.text?.toString().orEmpty()
+        val hint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) editor.hintText?.toString().orEmpty() else ""
+        return if (hint.isNotEmpty() && txt == hint && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && editor.isShowingHintText) {
+            ""
+        } else {
+            txt
+        }
+    }
+
+    private fun findSingleDirectEditableDescendant(
+        container: AccessibilityNodeInfo,
+        maxToolbarHeightPx: Int,
+    ): AccessibilityNodeInfo? {
+        val bounds = Rect()
+        container.getBoundsInScreen(bounds)
+        if (bounds.isEmpty || bounds.height() > maxToolbarHeightPx) return null
+        val q = ArrayDeque<AccessibilityNodeInfo>()
+        for (i in 0 until container.childCount.coerceAtMost(6)) {
+            container.getChild(i)?.let(q::addLast)
+        }
+        var seen = 0
+        var onlyEditable: AccessibilityNodeInfo? = null
+        while (q.isNotEmpty() && seen < 12) {
+            val child = q.removeFirst()
+            seen++
+            if (isGenuineDirectEditable(child)) {
+                if (onlyEditable != null) return null
+                onlyEditable = child
+            }
+            for (i in 0 until child.childCount.coerceAtMost(4)) {
+                child.getChild(i)?.let(q::addLast)
+            }
+        }
+        return onlyEditable
+    }
+
+    /**
+     * Zero-MotionEvent, Zero-ACTION_FOCUS direct `ACTION_SET_TEXT` + live readback verification on [displayId].
+     *
+     * Crucial on Android 13 (`SDK_INT <= 33`) VirtualDisplays (which lack `OWN_FOCUS` / `STEAL_TOP_FOCUS_DISABLED`):
+     * skips `injectTap` completely when the target is already a genuine `isEditable == true` input (never matches
+     * non-editable fake search bars), preventing `InputDispatcher` from stealing `mTopFocusedDisplayId` and
+     * collapsing Display 0's active soft keyboard.
+     */
+    suspend fun tryDirectSetTextOnDisplay(
+        displayId: Int,
+        text: String,
+        clearFirst: Boolean = false,
+        preferredHandleId: Int? = null,
+        query: String? = null,
+    ): DirectSetTextOutcome {
+        if (text.isEmpty()) return DirectSetTextOutcome(targetFoundEditable = false, verified = false)
+        var resolvedLabel = ""
+        val editor: AccessibilityNodeInfo = when {
+            preferredHandleId != null -> {
+                val resolved = resolveLiveGroundedHandle(displayId, preferredHandleId)
+                    ?: return DirectSetTextOutcome(targetFoundEditable = false, verified = false)
+                val (node, liveRect, handle) = resolved
+                resolvedLabel = "#$preferredHandleId ${handle.element.displayName.take(24)}".trim()
+                if (liveRect.isEmpty || !isGenuineDirectEditable(node)) {
+                    return DirectSetTextOutcome(targetFoundEditable = false, verified = false, label = resolvedLabel)
+                }
+                node!!
+            }
+            !query.isNullOrBlank() -> {
+                val q = query.trim()
+                val roots = allAppRootsOnDisplay(displayId)
+                if (roots.isEmpty()) return DirectSetTextOutcome(targetFoundEditable = false, verified = false)
+                val (dw, dh) = displaySizeFor(displayId)
+                val isSettingsQuery = q.equals("Search Settings", ignoreCase = true) || q == "搜索设置"
+                val focusedSettings = if (isSettingsQuery && isSettingsSearchEditorFocused(displayId)) {
+                    findFocusedEditorOnDisplay(displayId)?.takeIf(::isGenuineDirectEditable)
+                } else {
+                    null
+                }
+                val (indexedLive, cached) = resolveIndexedNode(displayId, roots, q, preferEditable = true)
+                val matched = focusedSettings
+                    ?: indexedLive
+                    ?: findBestMatchingAcrossRoots(roots, q, preferEditable = true, dw, dh)
+                    ?: return DirectSetTextOutcome(targetFoundEditable = false, verified = false)
+                resolvedLabel = cached?.let { "[${it.index}]${it.label}" } ?: q
+                when {
+                    isGenuineDirectEditable(matched) -> matched
+                    else -> findSingleDirectEditableDescendant(matched, maxToolbarHeightPx = (dh / 4).coerceAtLeast(220))
+                        ?: return DirectSetTextOutcome(targetFoundEditable = false, verified = false, label = resolvedLabel)
+                }
+            }
+            else -> {
+                val candidate = findFocusedEditorOnDisplay(displayId) ?: findUniqueVisibleEditableOnDisplay(displayId)
+                if (!isGenuineDirectEditable(candidate)) {
+                    return DirectSetTextOutcome(targetFoundEditable = false, verified = false)
+                }
+                resolvedLabel = "当前输入框"
+                candidate!!
+            }
+        }
+
+        val existing = readNodeEffectiveText(editor)
+        if (clearFirst && existing.isNotEmpty()) {
+            val emptyArgs = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
+            }
+            editor.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, emptyArgs)
+        }
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }
+        val dispatched = editor.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        if (!dispatched) {
+            return DirectSetTextOutcome(targetFoundEditable = true, verified = false, label = resolvedLabel)
+        }
+
+        fun matchesExpected(actual: String): Boolean {
+            val normActual = java.text.Normalizer.normalize(actual, java.text.Normalizer.Form.NFC)
+                .replace('\u00A0', ' ')
+                .trim()
+            val normExpected = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC)
+                .replace('\u00A0', ' ')
+                .trim()
+            return normActual == normExpected ||
+                (!clearFirst && existing.isNotEmpty() && normActual.endsWith(normExpected))
+        }
+
+        var actual = readNodeEffectiveText(editor)
+        if (!matchesExpected(actual)) {
+            // Allow Jetpack Compose BasicTextField / async state holders 1 frame (~22ms) to commit semantics text
+            kotlinx.coroutines.delay(22L)
+            actual = readNodeEffectiveText(editor)
+            if (!matchesExpected(actual)) {
+                val fallbackRb = readFocusedInputReadback(
+                    displayId = displayId,
+                    preferredHandleId = preferredHandleId,
+                    allowUniqueEditableFallback = query.isNullOrBlank(),
+                )
+                if (fallbackRb.available && matchesExpected(fallbackRb.text)) {
+                    actual = fallbackRb.text
+                }
+            }
+        }
+        return DirectSetTextOutcome(
+            targetFoundEditable = true,
+            verified = matchesExpected(actual),
+            readback = actual,
+            label = resolvedLabel,
+        )
+    }
+
+    /** Attempts native `ACTION_SET_TEXT` on an editable node residing on [displayId] (focus-free first on virtual displays so Display 0's IME never collapses!). */
+    fun performTypeTextOnDisplay(
+        displayId: Int,
+        text: String,
+        clearFirst: Boolean = false,
+        preferredHandleId: Int? = null,
+    ): Boolean {
+        val editor = resolveEditableTarget(displayId, preferredHandleId) ?: return false
+        val showingHint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && editor.isShowingHintText
+        val hasExistingContent = !showingHint && !editor.text.isNullOrEmpty()
+        val emptyArgs = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
+        }
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }
+        // On background VirtualDisplays (displayId > 0), write directly via ACTION_SET_TEXT WITHOUT calling
+        // ACTION_FOCUS first so Android's single-instance InputMethodManagerService never pulls/collapses Display 0's keyboard!
+        if (displayId != Display.DEFAULT_DISPLAY) {
+            if (clearFirst && hasExistingContent) {
+                editor.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, emptyArgs)
+            }
+            if (editor.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+                return true
+            }
+        }
+        if (displayId == Display.DEFAULT_DISPLAY && !editor.isFocused) {
+            editor.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        }
+        if (clearFirst && hasExistingContent) {
+            editor.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, emptyArgs)
+        }
+        if (editor.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+            return true
+        }
+        // Last-resort fallback on stubborn custom EditTexts when focus-free ACTION_SET_TEXT was rejected
+        // Never fire ACTION_FOCUS on Android 13 VirtualDisplay while the user's Display 0 IME is open!
+        val blockFocusSteal = displayId != Display.DEFAULT_DISPLAY &&
+            Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU &&
+            isDefaultDisplayImeVisible()
+        if (displayId != Display.DEFAULT_DISPLAY && !editor.isFocused && !blockFocusSteal) {
+            editor.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            if (clearFirst && hasExistingContent) {
+                editor.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, emptyArgs)
+            }
+            return editor.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        }
+        return false
+    }
+
+    /** Formal Contract Readback: reads live text & password flag from the currently focused (or explicit/unique) input node. */
+    fun readFocusedInputReadback(
+        displayId: Int,
+        preferredHandleId: Int? = null,
+        allowUniqueEditableFallback: Boolean = false,
+    ): ai.sol.next.core.graph.SolActionContractVerifier.FocusedNodeReadback {
+        val editor = (
+            findFocusedEditorOnDisplay(displayId)
+                ?: preferredHandleId?.let { id ->
+                    resolveLiveGroundedHandle(displayId, id)?.first
+                        ?.takeIf { it.isEditable && it.isVisibleToUser && !it.isPassword }
+                }
+                ?: if (allowUniqueEditableFallback) findUniqueVisibleEditableOnDisplay(displayId) else null
+            ) ?: return ai.sol.next.core.graph.SolActionContractVerifier.FocusedNodeReadback(available = false)
+        runCatching { editor.refresh() }
+        val txt = editor.text?.toString().orEmpty()
+        val hint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) editor.hintText?.toString().orEmpty() else ""
+        val effectiveText = if (hint.isNotEmpty() && txt == hint && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && editor.isShowingHintText) {
+            ""
+        } else {
+            txt
+        }
+        return ai.sol.next.core.graph.SolActionContractVerifier.FocusedNodeReadback(
+            available = true,
+            text = effectiveText,
+            isPassword = editor.isPassword,
+            isEditable = editor.isEditable,
+        )
+    }
+
+    /** Verify a unique visible editable field without forcing focus or popping open the keyboard. */
+    fun readInputMatching(
+        displayId: Int,
+        expectedPackage: String,
+        expectedText: String,
+    ): ai.sol.next.core.graph.SolActionContractVerifier.FocusedNodeReadback {
+        val unavailable = ai.sol.next.core.graph.SolActionContractVerifier.FocusedNodeReadback(available = false)
+        if (expectedText.isEmpty() || expectedPackage.isEmpty()) return unavailable
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        allAppRootsOnDisplay(displayId)
+            .filter { it.packageName?.toString() == expectedPackage }
+            .forEach(queue::addLast)
+        val seen = HashSet<AccessibilityNodeInfo>()
+        val bounds = Rect()
+        val (width, height) = displaySizeFor(displayId)
+        var matchCount = 0
+        while (queue.isNotEmpty() && seen.size < 720) {
+            val node = queue.removeFirst()
+            if (!seen.add(node)) continue
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+            if (node.packageName?.toString() != expectedPackage || !node.isVisibleToUser || !node.isEnabled ||
+                !node.isEditable || node.isPassword ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && node.isShowingHintText) ||
+                node.text?.toString() != expectedText
+            ) continue
+            node.getBoundsInScreen(bounds)
+            if (bounds.isEmpty || bounds.right <= 0 || bounds.bottom <= 0 || bounds.left >= width || bounds.top >= height) continue
+            if (++matchCount > 1) return unavailable
+        }
+        return if (matchCount == 1) {
+            ai.sol.next.core.graph.SolActionContractVerifier.FocusedNodeReadback(
+                available = true,
+                text = expectedText,
+                isPassword = false,
+                isEditable = true,
+            )
+        } else {
+            unavailable
+        }
+    }
+
+    /**
+     * Formal `click(发送)` Post-Condition Helper:
+     * Counts visible text bubbles positioned on the right half of the chat area (`right >= 68%`,
+     * `centerX >= 44%`, `bottom <= 88%`) and returns the bottom-most right bubble text for sent-message confirmation!
+     * Prunes off-screen ViewPager tabs (WeChat LauncherUI) so long chats never truncate before the latest bubble.
+     */
+    fun snapshotRightSideBubbles(displayId: Int): ai.sol.next.core.graph.SolActionContractVerifier.ChatBubbleSnapshot {
+        val roots = allAppRootsOnDisplay(displayId)
+        if (roots.isEmpty()) return ai.sol.next.core.graph.SolActionContractVerifier.ChatBubbleSnapshot()
+        val (dw, dh) = displaySizeFor(displayId)
+        val rightEdgeThreshold = (dw * 0.68f).toInt()
+        val centerThreshold = (dw * 0.44f).toInt()
+        val bottomCutoff = (dh * 0.88f).toInt()
+        val topCutoff = (dh * 0.10f).toInt()
+        val rect = Rect()
+        val topRoots = roots.take(2)
+        val rootSet = HashSet<AccessibilityNodeInfo>(topRoots.size * 2).apply { addAll(topRoots) }
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        topRoots.forEach(queue::addLast)
+        var seen = 0
+        var count = 0
+        var bottomMostY = -1
+        var latestText = ""
+        while (queue.isNotEmpty() && seen < 1_200) {
+            val node = queue.removeFirst()
+            seen++
+            val isRoot = node in rootSet
+            node.getBoundsInScreen(rect)
+            if (!isRoot && !rect.isEmpty && (rect.right <= 0 || rect.left >= dw || rect.bottom <= 0 || rect.top >= dh)) {
+                continue
+            }
+            if (node.isVisibleToUser && !node.isEditable) {
+                val t = node.text?.toString()?.trim().orEmpty()
+                    .ifEmpty { node.contentDescription?.toString()?.trim().orEmpty() }
+                val isSendControlLabel = t.lowercase() in setOf("发送", "send", "发送消息", "发出", "更多功能按钮", "表情")
+                if (t.isNotEmpty() && !isSendControlLabel && t.length <= 4_000) {
+                    if (!rect.isEmpty &&
+                        rect.right >= rightEdgeThreshold &&
+                        rect.centerX() >= centerThreshold &&
+                        rect.top >= topCutoff &&
+                        rect.bottom <= bottomCutoff &&
+                        rect.width() >= 18 &&
+                        rect.height() >= 18
+                    ) {
+                        count++
+                        if (rect.bottom >= bottomMostY) {
+                            bottomMostY = rect.bottom
+                            latestText = t
+                        }
+                    }
+                }
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let(queue::addLast)
+            }
+        }
+        return ai.sol.next.core.graph.SolActionContractVerifier.ChatBubbleSnapshot(
+            rightBubbleCount = count,
+            latestRightBubbleText = latestText,
+        )
+    }
+
+    @Volatile
+    private var cachedHashEntry: Pair<Long, Triple<String, String, String>>? = null
+    @Volatile
+    private var cachedHashDisplayId: Int = -1
+
+    fun invalidateHierarchyHashCache() {
+        cachedHashEntry = null
+    }
+
+    /**
+     * Uncached `< 1.5ms` exact content + state + position 64-bit FNV-1a fingerprint:
+     * Unlike structural skeleton hashes (which strip numbers/positions for JIT skill matching),
+     * this hashes every visible node's label, checked/selected/focused/enabled bitmask, and quantized
+     * bounds (`16px` grid) across up to 120 nodes so switch toggles (including unlabeled switches)
+     * and subtle list scrolls are NEVER misclassified as silent no-ops!
+     */
+    fun captureLiveStateFingerprint(displayId: Int): String {
+        val roots = allAppRootsOnDisplay(displayId)
+        val pkg = roots.firstOrNull()?.packageName?.toString()?.takeIf { it.isNotBlank() } ?: _foregroundPkg.value
+        val act = _foregroundActivity.value
+        if (roots.isEmpty()) return "$pkg|$act|empty"
+        val (dw, dh) = displaySizeFor(displayId)
+        val focusReadback = readFocusedInputReadback(displayId)
+        var h = 0xcbf29ce484222325UL
+        val prime = 0x100000001b3UL
+        fun mixStr(s: String) {
+            for (ch in s) {
+                h = (h xor ch.code.toULong()) * prime
+            }
+            h = (h xor 0x1fUL) * prime
+        }
+        fun mixInt(v: Int) {
+            h = (h xor (v.toLong() and 0xffffffffL).toULong()) * prime
+        }
+        mixStr(pkg)
+        mixStr(act)
+        mixInt(roots.size)
+        mixStr(focusReadback.text.take(96))
+        mixInt(if (focusReadback.available) 1 else 0)
+
+        val topRoots = roots.take(3)
+        val rootSet = HashSet<AccessibilityNodeInfo>(topRoots.size * 2).apply { addAll(topRoots) }
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        topRoots.forEach(queue::addLast)
+        val rect = Rect()
+        var visited = 0
+        var kept = 0
+        while (queue.isNotEmpty() && visited < 640 && kept < 120) {
+            val n = queue.removeFirst()
+            visited++
+            val isRoot = n in rootSet
+            n.getBoundsInScreen(rect)
+            if (!isRoot && !rect.isEmpty && (rect.right <= 0 || rect.left >= dw || rect.bottom <= 0 || rect.top >= dh)) {
+                continue
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let(queue::addLast)
+            if (!n.isVisibleToUser || rect.isEmpty) continue
+            val isPwd = n.isPassword
+            val txt = if (isPwd) {
+                "pwd:${n.text?.length ?: 0}"
+            } else {
+                n.text?.toString()?.trim()?.take(36).orEmpty()
+            }
+            val desc = if (!isPwd && txt.isEmpty()) n.contentDescription?.toString()?.trim()?.take(36).orEmpty() else ""
+            val label = txt.ifEmpty { desc }
+            if (label.isNotEmpty() || n.isCheckable || n.isSelected || n.isFocused || n.isEditable || n.isScrollable) {
+                kept++
+                val flags = (if (isNodeCheckedCompat(n)) 1 else 0) or
+                    (if (n.isSelected) 2 else 0) or
+                    (if (n.isFocused) 4 else 0) or
+                    (if (n.isEnabled) 8 else 0) or
+                    (if (n.isCheckable) 16 else 0)
+                mixStr(n.className?.toString()?.substringAfterLast('.').orEmpty())
+                mixStr(n.viewIdResourceName?.substringAfterLast('/').orEmpty())
+                mixStr(label)
+                mixInt(flags)
+                mixInt(rect.left / 16)
+                mixInt(rect.top / 16)
+                mixInt(rect.right / 16)
+                mixInt(rect.bottom / 16)
+            }
+        }
+        mixInt(kept)
+        return h.toString(16).padStart(16, '0')
+    }
+
+    /**
+     * Computes `< 1ms` `(pkg, activity, 64-bit FNV-1a ViewHierarchy structural hash)` for JIT System-0
+     * state-machine precondition & App-redesign/modal drift verification (0 OCR, 0 screenshots!).
+     * Cached for 140ms per display unless [bypassCache] is true.
+     */
+    fun readActivityAndHierarchyHash(displayId: Int, bypassCache: Boolean = false): Triple<String, String, String> {
+        val now = android.os.SystemClock.uptimeMillis()
+        val cached = cachedHashEntry
+        if (!bypassCache && cached != null && cachedHashDisplayId == displayId && (now - cached.first) <= 140L) {
+            return cached.second
+        }
+        val roots = allAppRootsOnDisplay(displayId)
+        val pkg = roots.firstOrNull()?.packageName?.toString()?.takeIf { it.isNotBlank() } ?: _foregroundPkg.value
+        val act = _foregroundActivity.value
+        if (roots.isEmpty()) return Triple(pkg, act, "")
+        val lines = ArrayList<String>(48)
+        val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+        queue.addLast(roots.first() to 0)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 220 && lines.size < 48) {
+            val (n, depth) = queue.removeFirst()
+            visited++
+            if (n.isVisibleToUser && (n.isClickable || n.isEditable || !n.viewIdResourceName.isNullOrBlank())) {
+                val cls = n.className?.toString()?.substringAfterLast('.').orEmpty()
+                val rid = n.viewIdResourceName?.substringAfterLast('/').orEmpty()
+                val flags = buildString {
+                    if (n.isClickable) append('C')
+                    if (n.isEditable) append('I')
+                    if (n.isScrollable) append('S')
+                }
+                lines += "d$depth:$cls#$rid[$flags]"
+            }
+            for (i in 0 until n.childCount) {
+                n.getChild(i)?.let { queue.addLast(it to (depth + 1)) }
+            }
+        }
+        val hash = ai.sol.next.core.rsi.RsiSkillCompiler.computeViewHierarchyHash(pkg, act, lines)
+        val res = Triple(pkg, act, hash)
+        cachedHashDisplayId = displayId
+        cachedHashEntry = now to res
+        return res
+    }
+
+    /** Direct `< 2ms` state-machine click by exact `resourceId` or `relativeTopology` (`Parent>Child[idx]`). */
+    fun performClickByResourceIdOrTopology(displayId: Int, resourceId: String, relativeTopology: String = ""): Boolean {
+        val rid = resourceId.trim()
+        val roots = allAppRootsOnDisplay(displayId)
+        if (roots.isEmpty()) return false
+        if (rid.isNotEmpty()) {
+            for (r in roots) {
+                val hits = runCatching { r.findAccessibilityNodeInfosByViewId(rid) }.getOrNull().orEmpty()
+                val target = hits.firstOrNull { it.isVisibleToUser && (it.isClickable || it.isEditable) }
+                    ?: hits.firstOrNull { it.isVisibleToUser }
+                if (target != null) {
+                    var cur: AccessibilityNodeInfo? = target
+                    repeat(4) {
+                        val c = cur ?: return@repeat
+                        if (c.isClickable && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                        cur = c.parent
+                    }
+                    if (target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                }
+            }
+        }
+        val topo = relativeTopology.trim()
+        if (topo.isNotEmpty()) {
+            val shortRid = topo.substringAfter('#', "").trim()
+            if (shortRid.isNotEmpty()) {
+                val queue = ArrayDeque<AccessibilityNodeInfo>()
+                roots.take(2).forEach(queue::addLast)
+                var seen = 0
+                while (queue.isNotEmpty() && seen < 360) {
+                    val n = queue.removeFirst()
+                    seen++
+                    if (n.isVisibleToUser && n.viewIdResourceName?.endsWith("/$shortRid") == true) {
+                        if (n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                    }
+                    for (i in 0 until n.childCount) n.getChild(i)?.let(queue::addLast)
+                }
+            }
+        }
+        return false
+    }
+
+    private val clipboardLock = Any()
+    @Volatile
+    private var savedUserClip: android.content.ClipData? = null
+    @Volatile
+    private var hasSavedUserClip: Boolean = false
+    private val clipboardPasteSeq = AtomicLong(0L)
+
+    /** Tier-3 of 50ms type escalation: ClipboardManager + native `ACTION_PASTE` (clobber-proof backup/restore & zero Display-0 IME focus theft). */
+    fun performClipboardPasteOnDisplay(
+        displayId: Int,
+        text: String,
+        clearFirst: Boolean = false,
+        preferredHandleId: Int? = null,
+    ): Boolean {
+        val editor = resolveEditableTarget(displayId, preferredHandleId) ?: findEditableNodeOnDisplay(displayId) ?: return false
+        return runCatching {
+            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return false
+            val pasteToken: Long
+            synchronized(clipboardLock) {
+                // Only snapshot the user's clipboard when an earlier sol_input paste isn't still in flight!
+                if (!hasSavedUserClip && cm.primaryClipDescription?.label?.toString() != SOL_CLIP_LABEL) {
+                    savedUserClip = runCatching { cm.primaryClip }.getOrNull()
+                    hasSavedUserClip = true
+                }
+                pasteToken = clipboardPasteSeq.incrementAndGet()
+                val clip = android.content.ClipData.newPlainText(SOL_CLIP_LABEL, text)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    clip.description.extras = android.os.PersistableBundle().apply {
+                        putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                    }
+                }
+                cm.setPrimaryClip(clip)
+            }
+            // On background VirtualDisplay (displayId > 0), paste WITHOUT stealing Display 0 IME focus first!
+            if (displayId == Display.DEFAULT_DISPLAY && !editor.isFocused) {
+                editor.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            }
+            if (clearFirst) {
+                val showingHint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && editor.isShowingHintText
+                val curLen = if (showingHint) 0 else (editor.text?.length ?: 0)
+                if (curLen > 0) {
+                    val emptyArgs = Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
+                    }
+                    val cleared = editor.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, emptyArgs)
+                    runCatching { editor.refresh() }
+                    val remShowingHint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && editor.isShowingHintText
+                    val remLen = if (remShowingHint) 0 else (editor.text?.length ?: 0)
+                    if (!cleared || remLen > 0) {
+                        val selArgs = Bundle().apply {
+                            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
+                            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, remLen.coerceAtLeast(curLen))
+                        }
+                        editor.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selArgs)
+                    }
+                }
+            }
+            var pasted = editor.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            val blockFocusSteal = displayId != Display.DEFAULT_DISPLAY &&
+                Build.VERSION.SDK_INT <= Build.VERSION_CODES.TIRAMISU &&
+                isDefaultDisplayImeVisible()
+            if (!pasted && displayId != Display.DEFAULT_DISPLAY && !blockFocusSteal) {
+                editor.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                pasted = editor.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            }
+            // Restore the user's exact original clipboard (or clear if originally empty) once paste settles!
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                {
+                    synchronized(clipboardLock) {
+                        if (clipboardPasteSeq.get() == pasteToken && hasSavedUserClip) {
+                            runCatching {
+                                if (cm.primaryClipDescription?.label?.toString() == SOL_CLIP_LABEL) {
+                                    val orig = savedUserClip
+                                    if (orig != null && orig.itemCount > 0) {
+                                        cm.setPrimaryClip(orig)
+                                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                        cm.clearPrimaryClip()
+                                    }
+                                }
+                            }
+                            savedUserClip = null
+                            hasSavedUserClip = false
+                        }
+                    }
+                },
+                380L,
+            )
+            pasted
+        }.getOrDefault(false)
+    }
+
+    /** Submits the active editable field natively via `ACTION_IME_ENTER` (API 30+, Zero-ADB HarmonyOS compatible!). */
+    fun performImeSubmitOnDisplay(displayId: Int, preferredHandleId: Int? = null): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        val editor = resolveEditableTarget(displayId, preferredHandleId) ?: findEditableNodeOnDisplay(displayId) ?: return false
+        return runCatching {
+            editor.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+        }.getOrDefault(false)
+    }
+
+    private fun newGestureBuilder(displayId: Int = Display.DEFAULT_DISPLAY): GestureDescription.Builder {
+        val b = GestureDescription.Builder()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && displayId > Display.DEFAULT_DISPLAY) {
+            runCatching { b.setDisplayId(displayId) }
+        }
+        return b
+    }
+
+    private fun displaySizeFor(displayId: Int): Pair<Int, Int> {
+        if (displayId > Display.DEFAULT_DISPLAY) {
+            val dm = getSystemService(android.hardware.display.DisplayManager::class.java)
+            val d = dm?.getDisplay(displayId)
+            val registered = registeredVirtualDisplaySizes[displayId]
+            if (d != null) {
+                val m = android.util.DisplayMetrics()
+                @Suppress("DEPRECATION")
+                d.getRealMetrics(m)
+                val rot = d.rotation
+                val dmLandscape = rot == android.view.Surface.ROTATION_90 || rot == android.view.Surface.ROTATION_270
+                if (registered != null && registered.first > 0 && registered.second > 0) {
+                    val regLandscape = registered.first > registered.second
+                    return if (dmLandscape != regLandscape) {
+                        registered.second to registered.first
+                    } else {
+                        registered
+                    }
+                }
+                if (m.widthPixels > 0 && m.heightPixels > 0) {
+                    val w = m.widthPixels
+                    val h = m.heightPixels
+                    return if (dmLandscape && w < h) h to w else if (!dmLandscape && w > h && rot == android.view.Surface.ROTATION_0) w to h else w to h
+                }
+            }
+            if (registered != null && registered.first > 0 && registered.second > 0) {
+                return registered
+            }
+            val localVs = (application as? SolNextApp)?.localVirtualScreen
+            if (localVs != null && localVs.activeIndependentDisplayId() == displayId) {
+                val st = localVs.state.value
+                if (st.width > 0 && st.height > 0) return st.width to st.height
+            }
+        }
+        return realDisplaySize()
+    }
+
+    suspend fun performTapNorm(xNorm: Int, yNorm: Int, displayId: Int = Display.DEFAULT_DISPLAY): String {
+        val (w, h) = displaySizeFor(displayId)
+        val px = (xNorm.coerceIn(0, 999) * (w - 1) / 999f).coerceAtLeast(1f)
+        val py = (yNorm.coerceIn(0, 999) * (h - 1) / 999f).coerceAtLeast(1f)
+        val path = Path().apply { moveTo(px, py) }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 48L)
+        val desc = newGestureBuilder(displayId).addStroke(stroke).build()
+        val ok = dispatchAsync(desc)
+        val tag = if (displayId > Display.DEFAULT_DISPLAY) "（后台独立虚拟屏#$displayId）" else ""
+        return if (ok) "已点击 ($xNorm, $yNorm)$tag" else "手势分发被系统取消"
+    }
+
+    suspend fun performLongPressNorm(
+        xNorm: Int,
+        yNorm: Int,
+        durationMs: Long = 750L,
+        displayId: Int = Display.DEFAULT_DISPLAY,
+    ): String {
+        val (w, h) = displaySizeFor(displayId)
+        val px = (xNorm.coerceIn(0, 999) * (w - 1) / 999f).coerceIn(1f, (w - 1).toFloat())
+        val py = (yNorm.coerceIn(0, 999) * (h - 1) / 999f).coerceIn(1f, (h - 1).toFloat())
+        val ok = performLongPressPx(px, py, durationMs, displayId)
+        return if (ok) "已精准长按 ($xNorm, $yNorm) ${durationMs.coerceIn(450L, 5_000L)}ms" else "长按手势被系统取消"
+    }
+
+    suspend fun performLongPressPx(
+        px: Float,
+        py: Float,
+        durationMs: Long = 750L,
+        displayId: Int = Display.DEFAULT_DISPLAY,
+    ): Boolean {
+        val path = Path().apply { moveTo(px, py) }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs.coerceIn(450L, 5_000L))
+        return dispatchAsync(newGestureBuilder(displayId).addStroke(stroke).build())
+    }
+
+    suspend fun performLongPressText(
+        query: String,
+        durationMs: Long = 750L,
+        nativeFirst: Boolean = true,
+        displayId: Int = Display.DEFAULT_DISPLAY,
+    ): String {
+        val q = query.trim()
+        if (q.isEmpty()) return "未找到长按目标：关键词为空"
+        if (nativeFirst && durationMs <= 950L) {
+            performLongClickTextOnDisplay(displayId, q)?.let { return it }
+        }
+        val px = findTextCenterPxOnDisplay(displayId, q)
+            ?: return "未找到包含「$q」的可长按元素"
+        val ok = performLongPressPx(px.first.toFloat(), px.second.toFloat(), durationMs, displayId)
+        return if (ok) "已精准长按「$q」@px(${px.first},${px.second}) ${durationMs.coerceIn(450L, 5_000L)}ms" else "长按「$q」被系统取消"
+    }
+
+    /**
+     * One-shot 3-phase continuous hardware drag on [displayId] using chained `willContinue=true`
+     * StrokeDescriptions: Hold -> Minimum-Jerk Carry -> Zero-Velocity Settle (0.0 px/s release bounce!).
+     */
+    suspend fun performDragPx(
+        x1: Float,
+        y1: Float,
+        x2: Float,
+        y2: Float,
+        holdMs: Long = 0L,
+        moveMs: Long = 420L,
+        settleMs: Long = 120L,
+        displayId: Int = Display.DEFAULT_DISPLAY,
+    ): Boolean {
+        val (w, h) = displaySizeFor(displayId)
+        val maxX = (w - 1).coerceAtLeast(1).toFloat()
+        val maxY = (h - 1).coerceAtLeast(1).toFloat()
+        val sx = x1.coerceIn(1f, maxX)
+        val sy = y1.coerceIn(1f, maxY)
+        val ex = x2.coerceIn(1f, maxX)
+        val ey = y2.coerceIn(1f, maxY)
+        val clampedHold = holdMs.coerceIn(0L, 3_500L)
+        val clampedMove = moveMs.coerceIn(140L, 3_500L)
+        val clampedSettle = settleMs.coerceIn(60L, 450L)
+
+        val movePath = Path().apply {
+            moveTo(sx, sy)
+            val steps = 16
+            for (k in 1..steps) {
+                val u = k.toFloat() / steps
+                val s = u * u * u * (10f + u * (-15f + 6f * u))
+                lineTo((sx + (ex - sx) * s).coerceIn(1f, maxX), (sy + (ey - sy) * s).coerceIn(1f, maxY))
+            }
+        }
+        val settlePath = Path().apply {
+            moveTo(ex, ey)
+            lineTo((ex + 0.5f).coerceAtMost(maxX), ey)
+        }
+        val runDrag: suspend () -> Boolean = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (clampedHold > 0L) {
+                    val holdPath = Path().apply { moveTo(sx, sy) }
+                    val holdStroke = GestureDescription.StrokeDescription(holdPath, 0L, clampedHold, true)
+                    if (!dispatchAsync(newGestureBuilder(displayId).addStroke(holdStroke).build(), skipOverlayHide = true)) {
+                        false
+                    } else {
+                        val moveStroke = holdStroke.continueStroke(movePath, 0L, clampedMove, true)
+                        if (!dispatchAsync(newGestureBuilder(displayId).addStroke(moveStroke).build(), skipOverlayHide = true)) {
+                            false
+                        } else {
+                            val finalSettle = moveStroke.continueStroke(settlePath, 0L, clampedSettle, false)
+                            dispatchAsync(newGestureBuilder(displayId).addStroke(finalSettle).build(), skipOverlayHide = true)
+                        }
+                    }
+                } else {
+                    val moveStroke = GestureDescription.StrokeDescription(movePath, 0L, clampedMove, true)
+                    if (!dispatchAsync(newGestureBuilder(displayId).addStroke(moveStroke).build(), skipOverlayHide = true)) {
+                        false
+                    } else {
+                        val finalSettle = moveStroke.continueStroke(settlePath, 0L, clampedSettle, false)
+                        dispatchAsync(newGestureBuilder(displayId).addStroke(finalSettle).build(), skipOverlayHide = true)
+                    }
+                }
+            } else {
+                val single = GestureDescription.StrokeDescription(movePath, 0L, clampedMove)
+                dispatchAsync(newGestureBuilder(displayId).addStroke(single).build(), skipOverlayHide = true)
+            }
+        }
+        val overlay = if (displayId == Display.DEFAULT_DISPLAY) capsuleOverlay else null
+        return if (overlay != null) overlay.passThroughForGesture { runDrag() } else runDrag()
+    }
+
+    suspend fun performDragNorm(
+        x1: Int,
+        y1: Int,
+        x2: Int,
+        y2: Int,
+        holdMs: Long = 0L,
+        moveMs: Long = 420L,
+        settleMs: Long = 120L,
+        displayId: Int = Display.DEFAULT_DISPLAY,
+    ): String {
+        val (w, h) = displaySizeFor(displayId)
+        val fx1 = (x1.coerceIn(0, 999) * (w - 1) / 999f).coerceIn(1f, (w - 1).toFloat())
+        val fy1 = (y1.coerceIn(0, 999) * (h - 1) / 999f).coerceIn(1f, (h - 1).toFloat())
+        val fx2 = (x2.coerceIn(0, 999) * (w - 1) / 999f).coerceIn(1f, (w - 1).toFloat())
+        val fy2 = (y2.coerceIn(0, 999) * (h - 1) / 999f).coerceIn(1f, (h - 1).toFloat())
+        val ok = performDragPx(fx1, fy1, fx2, fy2, holdMs, moveMs, settleMs, displayId)
+        return if (ok) "已一步精准拖动 ($x1,$y1)->($x2,$y2) (hold=${holdMs}ms settle=${settleMs}ms)" else "拖动被系统取消"
+    }
+
+    suspend fun performSwipeNorm(
+        x1: Int,
+        y1: Int,
+        x2: Int,
+        y2: Int,
+        durationMs: Long,
+        displayId: Int = Display.DEFAULT_DISPLAY,
+    ): String {
+        val (w, h) = displaySizeFor(displayId)
+        val fx1 = (x1.coerceIn(0, 999) * (w - 1) / 999f).coerceIn(1f, (w - 1).toFloat())
+        val fy1 = (y1.coerceIn(0, 999) * (h - 1) / 999f).coerceIn(1f, (h - 1).toFloat())
+        val fx2 = (x2.coerceIn(0, 999) * (w - 1) / 999f).coerceIn(1f, (w - 1).toFloat())
+        val fy2 = (y2.coerceIn(0, 999) * (h - 1) / 999f).coerceIn(1f, (h - 1).toFloat())
+
+        val curved = SolNativeKernel.generateHumanSwipe(
+            x1 = fx1,
+            y1 = fy1,
+            x2 = fx2,
+            y2 = fy2,
+            steps = 14,
+            arcRatio = 0.035f,
+            maxX = (w - 1).toFloat(),
+            maxY = (h - 1).toFloat(),
+        )
+        val path = Path()
+        if (curved != null && curved.size >= 4) {
+            path.moveTo(curved[0].coerceIn(1f, w - 1f), curved[1].coerceIn(1f, h - 1f))
+            var idx = 2
+            while (idx + 1 < curved.size) {
+                path.lineTo(curved[idx].coerceIn(1f, w - 1f), curved[idx + 1].coerceIn(1f, h - 1f))
+                idx += 2
+            }
+        } else {
+            path.moveTo(fx1, fy1)
+            path.lineTo(fx2, fy2)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs.coerceIn(90L, 1200L))
+        val ok = dispatchAsync(newGestureBuilder(displayId).addStroke(stroke).build())
+        val mode = if (curved != null) "Rust弧线" else "直线"
+        return if (ok) "已滑动($mode) ($x1,$y1)->($x2,$y2)" else "滑动被取消"
+    }
+
+    /** Zero-ADB 2-finger pinch via native Accessibility GestureDescription (full HarmonyOS multi-display support!). */
+    suspend fun performPinchNorm(
+        cxNorm: Int,
+        cyNorm: Int,
+        scale: Float,
+        durationMs: Long = 320L,
+        displayId: Int = Display.DEFAULT_DISPLAY,
+    ): String {
+        val (w, h) = displaySizeFor(displayId)
+        val cx = (cxNorm.coerceIn(50, 950) * (w - 1) / 999f)
+        val cy = (cyNorm.coerceIn(50, 950) * (h - 1) / 999f)
+        val spanBase = minOf(w, h) * 0.19f
+        val startSpan = if (scale >= 1f) spanBase * 0.58f else spanBase * 1.65f
+        val effectiveScale = if (scale >= 1f) (scale * 1.40f).coerceAtMost(4.0f) else (scale * 0.72f).coerceAtLeast(0.20f)
+        val endSpan = (startSpan * effectiveScale).coerceIn(28f, minOf(w, h) * 0.46f)
+        val dur = durationMs.coerceIn(140L, 2_000L)
+        val p1 = Path().apply {
+            moveTo((cx - startSpan).coerceIn(2f, w - 2f), cy.coerceIn(2f, h - 2f))
+            lineTo((cx - endSpan).coerceIn(2f, w - 2f), cy.coerceIn(2f, h - 2f))
+        }
+        val p2 = Path().apply {
+            moveTo((cx + startSpan).coerceIn(2f, w - 2f), cy.coerceIn(2f, h - 2f))
+            lineTo((cx + endSpan).coerceIn(2f, w - 2f), cy.coerceIn(2f, h - 2f))
+        }
+        val gesture = newGestureBuilder(displayId)
+            .addStroke(GestureDescription.StrokeDescription(p1, 0L, dur))
+            .addStroke(GestureDescription.StrokeDescription(p2, 0L, dur))
+            .build()
+        val ok = dispatchAsync(gesture)
+        val dir = if (scale >= 1f) "放大 ${"%.2f".format(scale)}x" else "缩小 ${"%.2f".format(scale)}x"
+        return if (ok) "已通过无障碍双指缩放（中心 $cxNorm,$cyNorm · $dir）" else "双指缩放被系统取消"
+    }
+
+    /** Zero-ADB concurrent multi-touch (up to 4 fingers) via native Accessibility GestureDescription. */
+    suspend fun performMultiTouchNorm(
+        tracks: List<ai.sol.next.core.graph.MultiTouchTrack>,
+        displayId: Int = Display.DEFAULT_DISPLAY,
+    ): String {
+        if (tracks.isEmpty()) return "多指轨迹为空"
+        val (w, h) = displaySizeFor(displayId)
+        val builder = newGestureBuilder(displayId)
+        var added = 0
+        for (t in tracks.take(4)) {
+            val sx = (t.x1.coerceIn(0, 999) * (w - 1) / 999f).coerceIn(1f, w - 1f)
+            val sy = (t.y1.coerceIn(0, 999) * (h - 1) / 999f).coerceIn(1f, h - 1f)
+            val ex = (t.x2.coerceIn(0, 999) * (w - 1) / 999f).coerceIn(1f, w - 1f)
+            val ey = (t.y2.coerceIn(0, 999) * (h - 1) / 999f).coerceIn(1f, h - 1f)
+            val start = t.startMs.coerceIn(0L, 4_000L)
+            val dur = (t.endMs - t.startMs).coerceIn(40L, 4_000L)
+            val path = Path().apply {
+                moveTo(sx, sy)
+                if (sx != ex || sy != ey) lineTo(ex, ey) else lineTo((sx + 0.5f).coerceAtMost(w - 1f), sy)
+            }
+            builder.addStroke(GestureDescription.StrokeDescription(path, start, dur))
+            added++
+        }
+        val ok = if (added > 0) dispatchAsync(builder.build()) else false
+        return if (ok) "已通过无障碍执行 $added 指并发触控（免无线调试满血支持）" else "多指并发触控被系统取消"
+    }
+
+    /** Bilingual candidate click on [displayId] (Zero-ADB HarmonyOS / HyperOS parity!). */
+    suspend fun performClickTextCandidates(
+        candidates: List<String>,
+        displayId: Int = Display.DEFAULT_DISPLAY,
+        preferEditable: Boolean = false,
+    ): String? {
+        for (q in candidates) {
+            val hit = performClickTextOnDisplay(displayId, q, preferEditable = preferEditable)
+            if (hit != null) return hit
+        }
+        val (w, h) = displaySizeFor(displayId)
+        for (q in candidates) {
+            val px = findTextCenterPxOnDisplay(displayId, q, preferEditable = preferEditable)
+            if (px != null && w > 0 && h > 0) {
+                val nx = ((px.first.toFloat() / (w - 1).coerceAtLeast(1)) * 999f).roundToInt().coerceIn(0, 999)
+                val ny = ((px.second.toFloat() / (h - 1).coerceAtLeast(1)) * 999f).roundToInt().coerceIn(0, 999)
+                return performTapNorm(nx, ny, displayId) + " (元素「$q」)"
+            }
+        }
+        return null
+    }
+
+    suspend fun performClickText(
+        query: String,
+        displayId: Int = Display.DEFAULT_DISPLAY,
+        preferEditable: Boolean = false,
+    ): String {
+        val q = query.trim()
+        if (q.isEmpty()) return "未找到目标：点击关键词为空"
+        val roots = allAppRootsOnDisplay(displayId)
+        if (roots.isEmpty()) return "未找到目标：当前无活动窗口"
+        val (w, h) = displaySizeFor(displayId)
+        val (indexedLive, cached) = resolveIndexedNode(displayId, roots, q, preferEditable)
+        val target = indexedLive ?: findBestMatchingAcrossRoots(roots, q, preferEditable, w, h)
+        if (target == null) {
+            if (cached != null) {
+                return performTapNorm(cached.cx, cached.cy, displayId) + " (Rust索引[${cached.index}]「${cached.label}」)"
+            }
+            return "未找到包含「$q」的界面元素"
+        }
+
+        if (preferEditable && target.isEditable && displayId == Display.DEFAULT_DISPLAY) {
+            target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        }
+        var cur: AccessibilityNodeInfo? = target
+        var hops = 0
+        while (cur != null && hops < 5) {
+            if (cur.isClickable && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                val hint = cached?.let { "[${it.index}]${it.label}" } ?: q
+                return "已原生点击「$hint」"
+            }
+            cur = cur.parent
+            hops++
+        }
+        val r = Rect()
+        target.getBoundsInScreen(r)
+        if (!r.isEmpty && w > 0 && h > 0) {
+            val nx = ((r.centerX().toFloat() / (w - 1).coerceAtLeast(1)) * 999f).roundToInt().coerceIn(0, 999)
+            val ny = ((r.centerY().toFloat() / (h - 1).coerceAtLeast(1)) * 999f).roundToInt().coerceIn(0, 999)
+            return performTapNorm(nx, ny, displayId) + " (元素「$q」)"
+        }
+        return "未找到可点击坐标：「$q」"
+    }
+
+    fun performTypeText(
+        text: String,
+        displayId: Int = Display.DEFAULT_DISPLAY,
+        clearFirst: Boolean = false,
+    ): String {
+        val ok = performTypeTextOnDisplay(displayId, text, clearFirst = clearFirst)
+        return if (ok) "已直接填入文本（${text.length}字）" else "未找到可编辑输入框或文本框拒绝写入"
+    }
+
+    private fun hasClickableAncestor(node: AccessibilityNodeInfo): Boolean {
+        if (node.isClickable) return true
+        var p = node.parent
+        var hops = 0
+        while (p != null && hops < 3) {
+            if (p.isClickable) return true
+            p = p.parent
+            hops++
+        }
+        return false
+    }
+
+    private fun findBestMatchingAcrossRoots(
+        roots: List<AccessibilityNodeInfo>,
+        query: String,
+        preferEditable: Boolean,
+        displayW: Int,
+        displayH: Int,
+    ): AccessibilityNodeInfo? {
+        var globalBest: AccessibilityNodeInfo? = null
+        var globalBestScore = -1
+        for ((winIdx, root) in roots.take(4).withIndex()) {
+            val (node, score) = findBestMatchingNodeWithScore(root, query, preferEditable, displayW, displayH)
+            // Top-most focused/dialog window receives +12 tie-breaker so popup buttons beat background screen items!
+            val weighted = if (node != null) score + (if (winIdx == 0) 12 else 0) else -1
+            if (node != null && weighted > globalBestScore) {
+                globalBestScore = weighted
+                globalBest = node
+            }
+        }
+        return globalBest
+    }
+
+    private fun findBestMatchingNodeWithScore(
+        root: AccessibilityNodeInfo,
+        query: String,
+        preferEditable: Boolean,
+        displayW: Int,
+        displayH: Int,
+    ): Pair<AccessibilityNodeInfo?, Int> {
+        val cleanQuery = query.trim().removePrefix("#")
+        if (cleanQuery.isEmpty()) return null to -1
+        val screenArea = if (displayW > 0 && displayH > 0) displayW.toLong() * displayH.toLong() else 0L
+        val rect = Rect()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var bestNode: AccessibilityNodeInfo? = null
+        var bestScore = -1
+        var seen = 0
+        while (queue.isNotEmpty() && seen < 720) {
+            val node = queue.removeFirst()
+            seen++
+            if (node.isPassword || !node.isVisibleToUser) continue
+            val txt = node.text?.toString()?.trim().orEmpty()
+            val desc = node.contentDescription?.toString()?.trim().orEmpty()
+            val hint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) node.hintText?.toString()?.trim().orEmpty() else ""
+            val viewId = node.viewIdResourceName?.substringAfterLast('/')?.trim().orEmpty()
+            val baseScore = when {
+                txt.equals(cleanQuery, ignoreCase = true) || desc.equals(cleanQuery, ignoreCase = true) -> 130
+                viewId.equals(cleanQuery, ignoreCase = true) -> 122
+                hint.equals(cleanQuery, ignoreCase = true) -> if (preferEditable) 126 else 100
+                txt.startsWith(cleanQuery, ignoreCase = true) || desc.startsWith(cleanQuery, ignoreCase = true) -> 98
+                txt.contains(cleanQuery, ignoreCase = true) || desc.contains(cleanQuery, ignoreCase = true) -> {
+                    val matchedLen = if (txt.contains(cleanQuery, ignoreCase = true)) txt.length else desc.length
+                    // Concise label beats long body paragraph containing the keyword!
+                    if (matchedLen <= cleanQuery.length * 2 + 4) 84 else 58
+                }
+                hint.contains(cleanQuery, ignoreCase = true) -> if (preferEditable) 95 else 68
+                viewId.contains(cleanQuery, ignoreCase = true) -> 66
+                else -> {
+                    // Rust native zero-allocation fuzzy widget matcher (< 5 us in libsol_kernel.so)
+                    val cand = txt.ifEmpty { desc }.ifEmpty { hint }
+                    if (cand.length in 2..48) {
+                        val sim = SolNativeKernel.fuzzyScore(cleanQuery, cand)
+                        if (sim >= 0.74) (sim * 82.0).roundToInt() else -1
+                    } else -1
+                }
+            }
+            if (baseScore > 0) {
+                node.getBoundsInScreen(rect)
+                val validBounds = !rect.isEmpty && rect.width() >= 4 && rect.height() >= 4
+                val onScreen = if (validBounds && displayW > 0 && displayH > 0) {
+                    rect.right > 0 && rect.bottom > 0 && rect.left < displayW && rect.top < displayH
+                } else validBounds
+                if (onScreen) {
+                    var score = baseScore
+                    if (node.isClickable) score += 25
+                    else if (hasClickableAncestor(node)) score += 16
+                    if (node.isEnabled) score += 6
+                    if (preferEditable && node.isEditable) score += 38
+                    // Penalize huge container layouts (>60% screen area) so exact buttons win over wrapper frames
+                    if (screenArea > 0L) {
+                        val nodeArea = rect.width().toLong() * rect.height().toLong()
+                        if (nodeArea * 100L > screenArea * 60L) score -= 35
+                    }
+                    if (score > bestScore) {
+                        bestScore = score
+                        bestNode = node
+                    }
+                }
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let(queue::addLast)
+            }
+        }
+        return bestNode to bestScore
+    }
+
+    suspend fun captureScreenSnapshot(): ScreenSnapshot? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val overlay = capsuleOverlay
+        return if (overlay != null) {
+            overlay.hideTemporarilyForCapture { captureScreenRaw() }
+        } else {
+            captureScreenRaw()
+        }
+    }
+
+    /** Captures a raw ARGB_8888 software bitmap of Display 0 for 1:1 Crop-to-Refine & hybrid visual fusion. */
+    suspend fun captureRawBitmap(): Bitmap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val overlay = capsuleOverlay
+        return if (overlay != null) {
+            overlay.hideTemporarilyForCapture { takeRawBitmapInternal() }
+        } else {
+            takeRawBitmapInternal()
+        }
+    }
+
+    @Volatile
+    private var lastScreenshotAtMs: Long = 0L
+
+    private suspend fun takeRawBitmapInternal(): Bitmap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        // Android 11-16 enforces a 1000ms OS cooldown on AccessibilityService.takeScreenshot()
+        // (ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT = 3). Wait out only the remaining cooldown if hit
+        // so post-action visual grounding NEVER returns null and blinds the agent!
+        for (attempt in 0..1) {
+            var errorCodeObserved = 0
+            val bmp = withTimeoutOrNull(3_000L) {
+                suspendCancellableCoroutine<Bitmap?> { cont ->
+                    runCatching {
+                        takeScreenshot(
+                            Display.DEFAULT_DISPLAY,
+                            mainExecutor,
+                            object : TakeScreenshotCallback {
+                                override fun onSuccess(screenshot: ScreenshotResult) {
+                                    lastScreenshotAtMs = SystemClock.uptimeMillis()
+                                    val hw = screenshot.hardwareBuffer
+                                    val cs = screenshot.colorSpace
+                                    val decoded = try {
+                                        val wrapped = Bitmap.wrapHardwareBuffer(hw, cs)
+                                        val soft = wrapped?.copy(Bitmap.Config.ARGB_8888, false)
+                                        wrapped?.recycle()
+                                        soft?.let { normalizeScreenshotOrientation(it) }
+                                    } catch (_: Throwable) {
+                                        null
+                                    } finally {
+                                        runCatching { hw.close() }
+                                    }
+                                    if (cont.isActive) cont.resume(decoded)
+                                }
+
+                                override fun onFailure(errorCode: Int) {
+                                    errorCodeObserved = errorCode
+                                    if (cont.isActive) cont.resume(null)
+                                }
+                            },
+                        )
+                    }.onFailure {
+                        if (cont.isActive) cont.resume(null)
+                    }
+                }
+            }
+            if (bmp != null) return bmp
+            if (attempt == 0 && errorCodeObserved == ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) {
+                val elapsed = SystemClock.uptimeMillis() - lastScreenshotAtMs
+                val waitMs = (1_040L - elapsed).coerceIn(180L, 1_040L)
+                kotlinx.coroutines.delay(waitMs)
+                continue
+            }
+            break
+        }
+        return null
+    }
+
+    /**
+     * Android 11–16 `AccessibilityService.takeScreenshot()` returns the raw physical (unrotated)
+     * `HardwareBuffer` even when Display 0 is rotated to landscape (`ROTATION_90` / `ROTATION_270`),
+     * whereas `dispatchGesture()` & `display.getRealMetrics()` operate in logical upright coordinates.
+     * Checking `(raw.width > raw.height) != (logicalW > logicalH)` guarantees 1:1 upright alignment
+     * while remaining 100% immune to double-rotation on OEM ROMs that already return upright buffers.
+     */
+    private fun normalizeScreenshotOrientation(raw: Bitmap): Bitmap {
+        val dm = getSystemService(android.hardware.display.DisplayManager::class.java)
+        val rot = dm?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: android.view.Surface.ROTATION_0
+        if (rot != android.view.Surface.ROTATION_90 && rot != android.view.Surface.ROTATION_270) {
+            return raw
+        }
+        val (logicalW, logicalH) = realDisplaySize()
+        if ((raw.width > raw.height) == (logicalW > logicalH)) {
+            return raw
+        }
+        val geom = ai.sol.next.bg.SolDisplayGeometry(raw.width, raw.height, rot)
+        val upright = ai.sol.next.bg.renderUprightFrame(raw, geom, maxWidth = geom.width)
+        if (upright !== raw && !raw.isRecycled) raw.recycle()
+        android.util.Log.i("SolOsA11y", "takeScreenshot counter-rotated upright: rot=$rot -> ${upright.width}x${upright.height}")
+        return upright
+    }
+
+    private suspend fun captureScreenRaw(): ScreenSnapshot? {
+        val bitmap = takeRawBitmapInternal() ?: return null
+        return try {
+            SolVisionEngine.analyzeBitmap(bitmap, overlaySomBoxes = true)
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+    private suspend fun dispatchAsync(
+        desc: GestureDescription,
+        skipOverlayHide: Boolean = false,
+    ): Boolean {
+        val isMainDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            desc.displayId == Display.DEFAULT_DISPLAY
+        } else {
+            true
+        }
+        val overlay = if (!skipOverlayHide && isMainDisplay) capsuleOverlay else null
+        val guard = if (isMainDisplay) touchGuardOverlay else null
+        val dispatchRaw: suspend () -> Boolean = {
+            suspendCancellableCoroutine { cont ->
+                val accepted = dispatchGesture(desc, object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        if (cont.isActive) cont.resume(true)
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        if (cont.isActive) cont.resume(false)
+                    }
+                }, null)
+                if (!accepted && cont.isActive) cont.resume(false)
+            }
+        }
+        val wrappedWithGuard: suspend () -> Boolean = {
+            if (guard != null) guard.passThroughForGesture { dispatchRaw() } else dispatchRaw()
+        }
+        return if (overlay != null) overlay.passThroughForGesture { wrappedWithGuard() } else wrappedWithGuard()
+    }
+
+    companion object {
+        private const val SOL_CLIP_LABEL = "sol_input"
+        private val INDEX_QUERY_REGEX = Regex("""^(?:#|\[)(\d+)\]?$""")
+        private val registeredVirtualDisplaySizes = ConcurrentHashMap<Int, Pair<Int, Int>>()
+
+        /** Keeps authoritative VirtualDisplay logical `(width, height)` (including landscape rotation!) synced for A11y bounds math. */
+        fun registerVirtualDisplayGeometry(displayId: Int, widthPx: Int, heightPx: Int) {
+            if (displayId > Display.DEFAULT_DISPLAY && widthPx > 0 && heightPx > 0) {
+                registeredVirtualDisplaySizes[displayId] = widthPx to heightPx
+            }
+        }
+
+        /** Purges cached handles, indexed nodes, and geometry when a VirtualDisplay disconnects or recreates. */
+        fun clearDisplayState(displayId: Int) {
+            if (displayId > Display.DEFAULT_DISPLAY) {
+                registeredVirtualDisplaySizes.remove(displayId)
+            }
+            val svc = instance ?: return
+            svc.indexedNodesByDisplay.remove(displayId)
+            val removed = svc.groundedHandlesByDisplay.remove(displayId)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                removed?.values?.forEach { svc.safeRecycleNode(it.node) }
+            }
+            if (svc.cachedHashDisplayId == displayId) {
+                svc.cachedHashEntry = null
+            }
+        }
+
+        data class UiTreeEvent(
+            val displayId: Int,
+            val pkg: String,
+            val eventType: Int,
+            val timestampMs: Long,
+        )
+
+        data class PruneTelemetry(
+            val rawNodes: Int = 0,
+            val keptNodes: Int = 0,
+            val rawChars: Int = 0,
+            val compactChars: Int = 0,
+            val savedPct: Int = 0,
+            val elapsedUs: Long = 0L,
+        )
+
+        @Volatile
+        var instance: SolOsAccessibilityService? = null
+            private set
+
+        private val _connected = MutableStateFlow(false)
+        val connected: StateFlow<Boolean> = _connected.asStateFlow()
+
+        private val _foregroundPkg = MutableStateFlow("")
+        val foregroundPkg: StateFlow<String> = _foregroundPkg.asStateFlow()
+
+        private val _foregroundActivity = MutableStateFlow("")
+        val foregroundActivity: StateFlow<String> = _foregroundActivity.asStateFlow()
+
+        private val _uiEvents = MutableSharedFlow<UiTreeEvent>(extraBufferCapacity = 64)
+        val uiEvents: SharedFlow<UiTreeEvent> = _uiEvents.asSharedFlow()
+
+        private val _lastPruneStats = MutableStateFlow(PruneTelemetry())
+        val lastPruneStats: StateFlow<PruneTelemetry> = _lastPruneStats.asStateFlow()
+
+        fun recordExternalPruneStats(pruned: SolNativeKernel.PrunedUiTreeResult) {
+            _lastPruneStats.value = PruneTelemetry(
+                rawNodes = pruned.rawNodes,
+                keptNodes = pruned.keptNodes,
+                rawChars = pruned.rawChars,
+                compactChars = pruned.compactChars,
+                savedPct = pruned.savedPct,
+                elapsedUs = pruned.elapsedUs,
+            )
+        }
+
+        fun createPort(context: Context): OsDriverPort = object : OsDriverPort {
+            private val app = context.applicationContext
+
+            override fun isConnected(): Boolean = instance != null
+
+            override fun readUiGraphSummary(): String = instance?.dumpUiGraph() ?: "OS 驱动未连接"
+
+            override suspend fun tap(xNorm: Int, yNorm: Int): String =
+                instance?.performTapNorm(xNorm, yNorm) ?: "OS 驱动未连接"
+
+            override suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String =
+                instance?.performSwipeNorm(x1, y1, x2, y2, durationMs) ?: "OS 驱动未连接"
+
+            override suspend fun clickText(query: String): String =
+                instance?.performClickText(query) ?: "OS 驱动未连接"
+
+            override suspend fun typeText(text: String): String =
+                instance?.performTypeText(text) ?: "OS 驱动未连接"
+
+            override suspend fun captureScreenSnapshot(): ScreenSnapshot? =
+                instance?.captureScreenSnapshot()
+
+            override suspend fun semanticAction(kind: String, target: String): String =
+                executeSemanticIntentOnMain(app, kind, target)
+
+            override suspend fun openApp(query: String): String =
+                openAppOnMain(app, query)
+
+            override suspend fun globalAction(action: String): String {
+                val svc = instance ?: return "OS 驱动未连接"
+                val code = when (action.lowercase()) {
+                    "back" -> GLOBAL_ACTION_BACK
+                    "recents" -> GLOBAL_ACTION_RECENTS
+                    else -> GLOBAL_ACTION_HOME
+                }
+                return if (svc.performGlobalAction(code)) "已执行系统动作：$action" else "系统动作失败：$action"
+            }
+        }
+
+        internal fun executeSemanticIntentOnMain(app: Context, kind: String, target: String): String {
+            val k = kind.trim().lowercase()
+            val t = target.trim()
+            val intent: Intent? = when (k) {
+                "wifi" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+                    } else {
+                        Intent(Settings.ACTION_WIFI_SETTINGS)
+                    }
+                }
+                "bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+                "battery" -> Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
+                "settings" -> Intent(Settings.ACTION_SETTINGS)
+                "alarm" -> {
+                    Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                        val m = Regex("""(\d{1,2})\s*[:：]\s*(\d{1,2})""").find(t)
+                        if (m != null) {
+                            putExtra(AlarmClock.EXTRA_HOUR, m.groupValues[1].toInt().coerceIn(0, 23))
+                            putExtra(AlarmClock.EXTRA_MINUTES, m.groupValues[2].toInt().coerceIn(0, 59))
+                        }
+                        putExtra(AlarmClock.EXTRA_MESSAGE, "Sol Next 闹钟")
+                    }
+                }
+                "timer" -> {
+                    val secs = Regex("""(\d+)""").find(t)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(5, 86400) ?: 60
+                    Intent(AlarmClock.ACTION_SET_TIMER).apply {
+                        putExtra(AlarmClock.EXTRA_LENGTH, secs)
+                        putExtra(AlarmClock.EXTRA_MESSAGE, "Sol Next 倒计时")
+                    }
+                }
+                "url" -> {
+                    val url = when {
+                        t.startsWith("http://") || t.startsWith("https://") -> t
+                        t.isNotEmpty() -> "https://$t"
+                        else -> "https://www.google.com"
+                    }
+                    Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                }
+                "search" -> Intent(Intent.ACTION_WEB_SEARCH).apply {
+                    putExtra(SearchManager.QUERY, t.ifEmpty { "Sol Next" })
+                }
+                "dial" -> Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(t)}"))
+                "camera" -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+                else -> null
+            }
+            if (intent == null) {
+                return "不支持的语义意图：$kind（支持 settings/wifi/bluetooth/battery/alarm/timer/url/search/dial/camera）"
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return runCatching {
+                app.startActivity(intent)
+                "已直达系统语义意图：$k" + if (t.isNotEmpty()) " ($t)" else ""
+            }.getOrElse { e ->
+                if (k == "wifi") {
+                    runCatching {
+                        app.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        "已打开系统 Wi-Fi 设置"
+                    }.getOrElse { "执行失败：${e.message}" }
+                } else {
+                    "执行失败：${e.message}"
+                }
+            }
+        }
+
+        internal fun resolveInstalledPackage(
+            app: Context,
+            query: String,
+            allowPartial: Boolean = true,
+        ): Pair<String, String>? {
+            val raw = query.trim()
+            val q = raw.lowercase()
+            if (q.isEmpty()) return null
+            val pm = app.packageManager
+            pm.getLaunchIntentForPackage(raw)?.let {
+                val label = runCatching {
+                    pm.getApplicationLabel(pm.getApplicationInfo(raw, 0)).toString()
+                }.getOrDefault(raw)
+                return raw to label
+            }
+            // Multi-OEM system app candidates (Google/AOSP, Samsung W26/OneUI, Xiaomi HyperOS, Huawei, OPPO, vivo)
+            val oemEntry = SYSTEM_APP_CANDIDATES[q]
+            if (oemEntry != null) {
+                for (candPkg in oemEntry.first) {
+                    if (pm.getLaunchIntentForPackage(candPkg) != null) {
+                        val label = runCatching {
+                            pm.getApplicationLabel(pm.getApplicationInfo(candPkg, 0)).toString()
+                        }.getOrDefault(raw)
+                        return candPkg to label
+                    }
+                }
+            }
+            // Common Chinese & global app aliases (synced with SolInstantIntentLauncher 140+ catalog)
+            val aliasPkg = APP_ALIASES[q] ?: ai.sol.next.core.graph.SolInstantIntentLauncher.resolvePackageName(raw)
+            if (aliasPkg != null && pm.getLaunchIntentForPackage(aliasPkg) != null) {
+                val label = runCatching {
+                    pm.getApplicationLabel(pm.getApplicationInfo(aliasPkg, 0)).toString()
+                }.getOrDefault(raw)
+                return aliasPkg to label
+            }
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val resolved = pm.queryIntentActivities(launcher, PackageManager.MATCH_ALL)
+            val searchTerms = buildList {
+                add(raw)
+                oemEntry?.second?.forEach { add(it) }
+            }
+            val exact = resolved.filter { ri ->
+                val lbl = ri.loadLabel(pm).toString()
+                val pkg = ri.activityInfo.packageName
+                searchTerms.any { term -> lbl.equals(term, ignoreCase = true) || pkg.equals(term, ignoreCase = true) }
+            }.distinctBy { it.activityInfo.packageName }
+            if (exact.size > 1 || (exact.isEmpty() && !allowPartial)) return null
+            val match = exact.singleOrNull() ?: resolved.firstOrNull { ri ->
+                val label = ri.loadLabel(pm).toString().lowercase()
+                val pkg = ri.activityInfo.packageName.lowercase()
+                searchTerms.any { term ->
+                    val tl = term.lowercase()
+                    label.contains(tl) || pkg.contains(tl)
+                }
+            } ?: return null
+            return match.activityInfo.packageName to match.loadLabel(pm).toString()
+        }
+
+        internal fun openAppOnMain(app: Context, query: String): String {
+            val (pkg, label) = resolveInstalledPackage(app, query) ?: return "未找到匹配「$query」的已安装应用"
+            val intent = if (pkg == "com.android.settings") {
+                // Avoid Android 15 Settings trampoline (`Activity has been started, finishing`); land cleanly on Settings Home!
+                Intent(Settings.ACTION_SETTINGS).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED,
+                    )
+                }
+            } else {
+                (app.packageManager.getLaunchIntentForPackage(pkg) ?: return "无法启动 $pkg").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                }
+            }
+            // Prefer launching from AccessibilityService context for Android 14/15/16 BAL exemption on App A -> App B switches!
+            val launcherCtx: Context = instance ?: app
+            runCatching { launcherCtx.startActivity(intent) }
+                .onFailure { app.startActivity(intent) }
+            return "已打开「$label」($pkg)"
+        }
+
+        internal fun listInstalledAppsSummary(app: Context, maxCount: Int = 40): String {
+            val pm = app.packageManager
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val items = runCatching { pm.queryIntentActivities(launcher, PackageManager.MATCH_ALL) }
+                .getOrDefault(emptyList())
+                .map { ri -> ri.loadLabel(pm).toString().trim() to ri.activityInfo.packageName }
+                .distinctBy { it.second }
+                .sortedBy { it.first }
+                .take(maxCount)
+            if (items.isEmpty()) return "未读取到已安装应用列表"
+            return "已安装应用(${items.size}): " + items.joinToString(" | ") { "${it.first}(${it.second})" }
+        }
+
+        private val SYSTEM_APP_CANDIDATES: Map<String, Pair<List<String>, List<String>>> = run {
+            val calc = listOf(
+                "com.google.android.calculator", "com.sec.android.app.popupcalculator",
+                "com.miui.calculator", "com.huawei.calculator", "com.coloros.calculator",
+                "com.oneplus.calculator", "com.vivo.calculator", "com.android.calculator2",
+            ) to listOf("calculator", "计算器")
+            val clock = listOf(
+                "com.google.android.deskclock", "com.sec.android.app.clockpackage",
+                "com.android.deskclock", "com.huawei.deskclock", "com.coloros.alarmclock",
+                "com.oneplus.deskclock", "com.vivo.alarmclock",
+            ) to listOf("clock", "时钟", "闹钟")
+            val camera = listOf(
+                "com.sec.android.app.camera", "com.google.android.GoogleCamera",
+                "com.android.camera", "com.android.camera2", "com.huawei.camera",
+                "com.oplus.camera", "com.oppo.camera", "com.vivo.camera",
+            ) to listOf("camera", "相机", "照相机")
+            val gallery = listOf(
+                "com.sec.android.gallery3d", "com.google.android.apps.photos",
+                "com.miui.gallery", "com.huawei.photos", "com.coloros.gallery3d",
+                "com.vivo.gallery", "com.android.gallery3d",
+            ) to listOf("photos", "gallery", "相册", "图库")
+            val files = listOf(
+                "com.sec.android.app.myfiles", "com.google.android.apps.nbu.files",
+                "com.google.android.documentsui", "com.android.documentsui",
+                "com.android.fileexplorer", "com.huawei.filemanager", "com.coloros.filemanager",
+            ) to listOf("files", "my files", "文件管理", "文件")
+            val contacts = listOf(
+                "com.samsung.android.app.contacts", "com.google.android.contacts",
+                "com.android.contacts", "com.huawei.contacts",
+            ) to listOf("contacts", "通讯录", "联系人")
+            val calendar = listOf(
+                "com.samsung.android.calendar", "com.google.android.calendar",
+                "com.android.calendar", "com.xiaomi.calendar", "com.huawei.calendar",
+            ) to listOf("calendar", "日历")
+            val sms = listOf(
+                "com.samsung.android.messaging", "com.google.android.apps.messaging",
+                "com.android.mms",
+            ) to listOf("messages", "短信", "信息")
+            val phone = listOf(
+                "com.samsung.android.dialer", "com.google.android.dialer",
+                "com.android.dialer", "com.android.contacts",
+            ) to listOf("phone", "电话", "拨号")
+            val notes = listOf(
+                "com.samsung.android.app.notes", "com.miui.notes",
+                "com.example.android.notepad", "com.google.android.keep",
+                "com.coloros.note", "com.vivo.notes",
+            ) to listOf("notes", "keep", "备忘录", "便签", "笔记")
+            val browser = listOf(
+                "com.android.chrome", "com.sec.android.app.sbrowser",
+                "com.android.browser", "com.heytap.browser", "com.huawei.browser",
+            ) to listOf("chrome", "browser", "浏览器")
+            mapOf(
+                "计算器" to calc, "calculator" to calc,
+                "时钟" to clock, "闹钟" to clock, "clock" to clock,
+                "相机" to camera, "照相机" to camera, "camera" to camera,
+                "相册" to gallery, "图库" to gallery, "photos" to gallery, "gallery" to gallery,
+                "文件" to files, "文件管理" to files, "files" to files,
+                "通讯录" to contacts, "联系人" to contacts, "contacts" to contacts,
+                "日历" to calendar, "calendar" to calendar,
+                "短信" to sms, "信息" to sms, "messages" to sms,
+                "电话" to phone, "拨号" to phone, "phone" to phone,
+                "备忘录" to notes, "便签" to notes, "笔记" to notes, "notes" to notes,
+                "浏览器" to browser, "chrome" to browser, "browser" to browser,
+            )
+        }
+
+        private val APP_ALIASES = mapOf(
+            // System Core
+            "设置" to "com.android.settings",
+            "settings" to "com.android.settings",
+            "系统设置" to "com.android.settings",
+            "手机设置" to "com.android.settings",
+            "浏览器" to "com.android.chrome",
+            "chrome" to "com.android.chrome",
+            "谷歌浏览器" to "com.android.chrome",
+            "相机" to "com.android.camera",
+            "照相机" to "com.android.camera",
+            "camera" to "com.android.camera",
+            "计算器" to "com.android.calculator2",
+            "calculator" to "com.android.calculator2",
+            "时钟" to "com.android.deskclock",
+            "闹钟" to "com.android.deskclock",
+            "clock" to "com.android.deskclock",
+            "相册" to "com.google.android.apps.photos",
+            "图库" to "com.google.android.apps.photos",
+            "photos" to "com.google.android.apps.photos",
+            "gallery" to "com.google.android.apps.photos",
+            "文件" to "com.android.documentsui",
+            "文件管理" to "com.android.documentsui",
+            "files" to "com.android.documentsui",
+
+            // Social & Office
+            "微信" to "com.tencent.mm",
+            "wechat" to "com.tencent.mm",
+            "qq" to "com.tencent.mobileqq",
+            "手机qq" to "com.tencent.mobileqq",
+            "钉钉" to "com.alibaba.android.rimet",
+            "dingtalk" to "com.alibaba.android.rimet",
+            "飞书" to "com.ss.android.lark",
+            "lark" to "com.ss.android.lark",
+            "企业微信" to "com.tencent.wework",
+            "wework" to "com.tencent.wework",
+            "微博" to "com.sina.weibo",
+            "新浪微博" to "com.sina.weibo",
+            "weibo" to "com.sina.weibo",
+            "贴吧" to "com.baidu.tieba",
+            "百度贴吧" to "com.baidu.tieba",
+            "豆瓣" to "com.douban.frodo",
+            "脉脉" to "com.taou.maimai",
+            "探探" to "com.p1.mobile.putong",
+            "soul" to "cn.soulapp.android",
+            "知乎" to "com.zhihu.android",
+            "小红书" to "com.xingin.xhs",
+            "xhs" to "com.xingin.xhs",
+
+            // E-Commerce & Retail
+            "淘宝" to "com.taobao.taobao",
+            "手机淘宝" to "com.taobao.taobao",
+            "taobao" to "com.taobao.taobao",
+            "tb" to "com.taobao.taobao",
+            "天猫" to "com.tmall.wireless",
+            "手机天猫" to "com.tmall.wireless",
+            "京东" to "com.jingdong.app.mall",
+            "jd" to "com.jingdong.app.mall",
+            "京东到家" to "com.jingdong.pdj",
+            "拼多多" to "com.xunmeng.pinduoduo",
+            "pdd" to "com.xunmeng.pinduoduo",
+            "唯品会" to "com.achievo.vipshop",
+            "闲鱼" to "com.taobao.idlefish",
+            "转转" to "com.wuba.zhuanzhuan",
+            "得物" to "com.shizhuang.duapp",
+            "毒" to "com.shizhuang.duapp",
+            "1688" to "com.alibaba.wireless",
+            "阿里巴巴" to "com.alibaba.wireless",
+            "淘特" to "com.taobao.litetao",
+            "淘宝特价版" to "com.taobao.litetao",
+            "苏宁" to "com.suning.mobile.ebuy",
+            "苏宁易购" to "com.suning.mobile.ebuy",
+
+            // Local Life & Food
+            "美团" to "com.sankuai.meituan",
+            "meituan" to "com.sankuai.meituan",
+            "美团外卖" to "com.sankuai.meituan.takeoutnew",
+            "饿了么" to "me.ele",
+            "eleme" to "me.ele",
+            "大众点评" to "com.dianping.v1",
+            "点评" to "com.dianping.v1",
+            "盒马" to "com.taobao.fresh",
+            "盒马鲜生" to "com.taobao.fresh",
+            "叮咚买菜" to "com.yaya.zone",
+            "叮咚" to "com.yaya.zone",
+            "朴朴超市" to "com.pupu.buyer",
+            "朴朴" to "com.pupu.buyer",
+            "山姆" to "cn.walmart.service.app",
+            "山姆会员商店" to "cn.walmart.service.app",
+            "肯德基" to "com.yek.android.kfc.activitys",
+            "麦当劳" to "cn.mcdonalds.mcdonalds",
+            "瑞幸咖啡" to "com.lucky.luckyclient",
+            "瑞幸" to "com.lucky.luckyclient",
+            "星巴克" to "com.starbucks.cn",
+
+            // Video & Short Video
+            "抖音" to "com.ss.android.ugc.aweme",
+            "douyin" to "com.ss.android.ugc.aweme",
+            "抖音极速版" to "com.ss.android.ugc.aweme.lite",
+            "快手" to "com.smile.gifmaker",
+            "kuaishou" to "com.smile.gifmaker",
+            "快手极速版" to "com.kuaishou.nebula",
+            "哔哩哔哩" to "tv.danmaku.bili",
+            "b站" to "tv.danmaku.bili",
+            "bilibili" to "tv.danmaku.bili",
+            "爱奇艺" to "com.qiyi.video",
+            "iqiyi" to "com.qiyi.video",
+            "腾讯视频" to "com.tencent.qqlive",
+            "优酷" to "com.youku.phone",
+            "优酷视频" to "com.youku.phone",
+            "芒果tv" to "com.mgtv.tv",
+            "芒果" to "com.mgtv.tv",
+            "西瓜视频" to "com.ss.android.article.video",
+            "斗鱼" to "air.tv.douyu.android",
+            "虎牙" to "com.duowan.kiwi",
+            "虎牙直播" to "com.duowan.kiwi",
+            "youtube" to "com.google.android.youtube",
+
+            // Music, Audio & Reading
+            "网易云音乐" to "com.netease.cloudmusic",
+            "网易云" to "com.netease.cloudmusic",
+            "qq音乐" to "com.tencent.qqmusic",
+            "酷狗音乐" to "com.kugou.android",
+            "酷狗" to "com.kugou.android",
+            "酷我音乐" to "cn.kuwo.player",
+            "酷我" to "cn.kuwo.player",
+            "咪咕音乐" to "cmccwm.mobilemusic",
+            "喜马拉雅" to "com.ximalaya.ting.android",
+            "微信读书" to "com.tencent.weread",
+            "番茄小说" to "com.dragon.read",
+            "番茄免费小说" to "com.dragon.read",
+            "七猫小说" to "com.kmxs.reader",
+            "七猫免费小说" to "com.kmxs.reader",
+            "蜻蜓fm" to "fm.qingting.qtradio",
+            "得到" to "com.luojilab.player",
+
+            // Maps, Navigation & Travel
+            "高德地图" to "com.autonavi.minimap",
+            "高德" to "com.autonavi.minimap",
+            "百度地图" to "com.baidu.BaiduMap",
+            "腾讯地图" to "com.tencent.map",
+            "滴滴出行" to "com.sdu.didi.psnger",
+            "滴滴" to "com.sdu.didi.psnger",
+            "花小猪打车" to "com.huaxiaozhu.rider",
+            "花小猪" to "com.huaxiaozhu.rider",
+            "哈啰" to "com.hellobike.city",
+            "哈罗单车" to "com.hellobike.city",
+            "t3出行" to "com.t3.passenger",
+            "携程" to "ctrip.android.view",
+            "携程旅行" to "ctrip.android.view",
+            "去哪儿" to "com.Qunar",
+            "去哪儿旅行" to "com.Qunar",
+            "同程旅行" to "com.tongcheng.android",
+            "飞猪" to "com.taobao.trip",
+            "飞猪旅行" to "com.taobao.trip",
+            "铁路12306" to "com.MobileTicket",
+            "12306" to "com.MobileTicket",
+
+            // Finance & Banking
+            "支付宝" to "com.eg.android.AlipayGphone",
+            "alipay" to "com.eg.android.AlipayGphone",
+            "云闪付" to "com.unionpay",
+            "招商银行" to "com.cmbchina.ccd.pluto.cmbActivity",
+            "招行" to "com.cmbchina.ccd.pluto.cmbActivity",
+            "工商银行" to "com.icbc",
+            "中国工商银行" to "com.icbc",
+            "建设银行" to "com.chinamworld.main",
+            "中国建设银行" to "com.chinamworld.main",
+            "农业银行" to "com.android.bankabc",
+            "中国农业银行" to "com.android.bankabc",
+            "中国银行" to "com.boc.bocsoft.mobile.bocmobile",
+            "交通银行" to "com.bankcomm.Bankcomm",
+            "平安口袋银行" to "com.pingan.paces.ccms",
+            "京东金融" to "com.jd.jrapp",
+
+            // Real Estate & Auto
+            "汽车之家" to "com.cubic.autohome",
+            "懂车帝" to "com.ss.android.auto",
+            "易车" to "com.bitauto.news",
+            "贝壳找房" to "com.lianjia.beike",
+            "贝壳" to "com.lianjia.beike",
+            "链家" to "com.homelink.android",
+            "安居客" to "com.anjuke.android.app",
+
+            // News, Content & Search
+            "今日头条" to "com.ss.android.article.news",
+            "头条" to "com.ss.android.article.news",
+            "百度" to "com.baidu.searchbox",
+            "手机百度" to "com.baidu.searchbox",
+            "夸克" to "com.quark.browser",
+            "夸克浏览器" to "com.quark.browser",
+            "uc浏览器" to "com.UCMobile",
+            "腾讯新闻" to "com.tencent.news",
+            "网易新闻" to "com.netease.newsreader.activity",
+
+            // Productivity & Tools
+            "wps" to "cn.wps.moffice_eng",
+            "wps office" to "cn.wps.moffice_eng",
+            "扫描全能王" to "com.intsig.camscanner",
+            "百度网盘" to "com.baidu.netdisk",
+            "阿里云盘" to "com.alicloud.databox",
+            "有道词典" to "com.youdao.dict",
+            "网易有道词典" to "com.youdao.dict",
+            "网易邮箱大师" to "com.netease.mail",
+            "qq邮箱" to "com.tencent.androidqqmail",
+        )
+
+        @Volatile
+        private var lastPasswordRectsNorm: List<Rect> = emptyList()
+        @Volatile
+        private var lastPasswordRectsAtMs: Long = 0L
+
+        internal fun updatePasswordRectsNorm(rects: List<Rect>) {
+            lastPasswordRectsNorm = if (rects.isEmpty()) emptyList() else rects.map { Rect(it) }
+            lastPasswordRectsAtMs = SystemClock.uptimeMillis()
+        }
+
+        /** Normalized (0..999) bounds of visible `isPassword` EditText nodes captured within the last 8s. */
+        fun recentPasswordRectsNorm(): List<Rect> {
+            val rects = lastPasswordRectsNorm
+            if (rects.isEmpty()) return emptyList()
+            val age = SystemClock.uptimeMillis() - lastPasswordRectsAtMs
+            return if (age in 0L..8_000L) rects else emptyList()
+        }
+    }
+}

@@ -1,0 +1,68 @@
+package ai.sol.next.bg;
+
+import android.os.Bundle;
+import android.os.IBinder;
+import android.view.Surface;
+
+interface ISolBgShell {
+    int createDisplay(in Surface surface, int width, int height, int dpi);
+    void destroyDisplay(int displayId);
+    boolean startAppOnDisplay(int displayId, String packageName);
+    boolean startComponentOnDisplay(int displayId, String component);
+    boolean startUriOnDisplay(int displayId, String action, String uri);
+    boolean startIntentOnDisplay(int displayId, String action, String uri, in Bundle extras);
+    boolean injectTap(int displayId, int x, int y);
+    boolean injectStroke(int displayId, in int[] xs, in int[] ys, in long[] times);
+    boolean injectKey(int displayId, int keyCode);
+    boolean injectText(int displayId, String text);
+    String dumpUiXml(int displayId);
+    String topPackageOnDisplay(int displayId);
+    boolean moveTopTaskToDefaultDisplay(int displayId);
+    boolean ping();
+    int[] identity();
+    void destroyAll();
+    String runShellCommand(String command);
+    boolean replaceDisplaySurface(int displayId, in Surface surface);
+    Bundle probeCallAudio(int mode);
+    Bundle openCallAudio(int mode, IBinder owner);
+    void stopCallAudio(IBinder owner);
+    boolean flushCallAudio(IBinder owner);
+    Bundle callAudioStats(IBinder owner);
+    int getDisplayRotation(int displayId);
+    String dumpUiTreeTsv(int displayId, int width, int height);
+    boolean isUiAutomationReady();
+    int[] getDefaultDisplaySpec();
+    int performNodeAction(int displayId, String query, int actionType, String textArg);
+    boolean injectPinch(int displayId, int cx, int cy, int startHalfSpanPx, int endHalfSpanPx, long durationMs);
+    boolean injectMultiTouch(int displayId, in int[] tracksFlat, long totalDurationMs);
+    boolean clearFocusedText(int displayId);
+    boolean startLiveTouch(int displayId, int joyAnchorX, int joyAnchorY, int aimMinX, int aimMaxX, int aimMinY, int aimMaxY);
+    boolean updateLiveTouch(
+        int displayId,
+        boolean joyDown,
+        int joyTargetX,
+        int joyTargetY,
+        boolean aimDown,
+        float aimVxPxPerSec,
+        float aimVyPxPerSec,
+        boolean fireHold,
+        int fireBtnX,
+        int fireBtnY,
+        int pulseTapX,
+        int pulseTapY
+    );
+    void stopLiveTouch(int displayId);
+    oneway void commitTouchFrame(
+        int displayId,
+        int activeMask,
+        int p0x,
+        int p0y,
+        int p1x,
+        int p1y,
+        int p2x,
+        int p2y
+    );
+    void releaseTouchFrame(int displayId);
+    // Post-action evidence for a focused, non-password editor on this display.
+    @nullable String readFocusedInputText(int displayId);
+}

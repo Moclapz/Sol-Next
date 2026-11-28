@@ -1,0 +1,44 @@
+name: Sol Next CI (Kotlin + Rust 2024 + Purity Audit)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  rust-tools-and-kernel:
+    name: Rust 2024 CLI, MCP & Native Library Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test zero-dependency sol-cli & sol-mcp
+        run: cargo test --verbose && cargo build --release --bins
+      - name: Test rust/sol-kernel host logic & runtime shield
+        run: cargo test --manifest-path rust/sol-kernel/Cargo.toml --verbose
+
+  kotlin-core-tests:
+    name: Kotlin Core, Gateway, Guard & Extension SDK Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run :sol-core:test
+        run: ./gradlew :sol-core:test --no-daemon
+
+  security-and-purity-audit:
+    name: Zero-Secret, Zero-Python & Encrypted-Paper Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify zero Python files, zero secret leaks, and no plaintext paper files
+        run: |
+          set -euo pipefail
+          test "$(find . -not -path './.git/*' -name '*.py' | wc -l)" -eq 0
+          ! find . -not -path './.git/*' \( -name '*.jks' -o -name '*.keystore' -o -name 'sol-models.properties' -o -name 'vault_blob_sealed.rs' -o -name '*.pdf' -o -name 'main.tex' -o -name 'PAPER_ZH.md' -o -name 'PAPER_EN.md' \) | grep -q .
+          ! grep -rnE 'sk-[A-Za-z0-9]{24,}' app/src/main sol-core/src/main rust/ src/

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sol Next 研究论文加密阅览室（须联系原作者获取密码）— 重阳 (Chongyang)</title>
+  <meta name="description" content="重阳（Chongyang）Sol Next 配套研究论文 AES-256-GCM 加密阅览室。论文全文采用加密归档保存，欢迎学术同行与读者联系原作者获取阅读密码并在本地浏览器安全解密。" />
+  <meta name="robots" content="index,follow" />
+  <link rel="canonical" href="https://chongyangzhang92-hub.github.io/Sol-Next/paper.html" />
+  <style>
+    :root { --bg:#fbfbf9; --card:#ffffff; --ink:#18181b; --muted:#52525b; --subtle:#71717a; --accent:#1e3a8a; --border:#e4e4e7; --rule-strong:#27272a; --code:#f4f4f5; --warn-bg:#fefce8; --warn-border:#ca8a04; --err:#b91c1c; --ok:#15803d; }
+    @media (prefers-color-scheme:dark) { :root { --bg:#0c0d10; --card:#13151a; --ink:#eceef2; --muted:#a1a1aa; --subtle:#8b8f99; --accent:#8ab4f8; --border:#262932; --rule-strong:#d4d4d8; --code:#1a1d24; --warn-bg:#1c1917; --warn-border:#eab308; --err:#f87171; --ok:#4ade80; } }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Songti SC","Noto Serif SC","Source Han Serif SC",Georgia,"Times New Roman",serif; background:var(--bg); color:var(--ink); line-height:1.85; -webkit-font-smoothing:antialiased; }
+    .sans { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif; }
+    .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+    a { color:var(--accent); text-decoration:none; }
+    a:hover { text-decoration:underline; }
+    .wrap { max-width:860px; margin:0 auto; padding:44px 24px 88px; }
+    .kicker { text-align:center; font-size:12px; letter-spacing:0.1em; text-transform:uppercase; color:var(--subtle); }
+    h1 { text-align:center; font-size:clamp(24px,3.6vw,34px); line-height:1.35; font-weight:600; margin:14px 0 10px; }
+    .sub { text-align:center; font-size:15.5px; font-style:italic; color:var(--muted); margin:0 0 18px; }
+    .author { text-align:center; font-size:14.5px; color:var(--muted); padding-bottom:24px; border-bottom:1.5px solid var(--rule-strong); margin-bottom:28px; }
+    .card { background:var(--card); border:1px solid var(--border); padding:26px 28px; margin:20px 0; }
+    .notice { background:var(--warn-bg); border:1px solid var(--warn-border); border-left:4px solid var(--warn-border); padding:20px 24px; margin:20px 0; font-size:14.5px; }
+    h2 { font-size:17.5px; font-weight:600; margin:0 0 12px; padding-bottom:8px; border-bottom:1px solid var(--border); }
+    .vault-form { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+    input[type="password"] { flex:1 1 260px; padding:10px 14px; font-size:14.5px; border:1px solid var(--border); border-radius:4px; background:var(--bg); color:var(--ink); }
+    .btn { display:inline-flex; align-items:center; justify-content:center; padding:9px 18px; border-radius:4px; font-size:13.5px; font-weight:500; border:1px solid var(--border); background:var(--card); color:var(--ink); cursor:pointer; }
+    .btn-primary { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+    .links { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+    #status { margin-top:12px; font-size:13.5px; }
+    .err { color:var(--err); }
+    .ok { color:var(--ok); }
+    #reader { display:none; }
+    .lang-tabs { display:flex; gap:10px; margin-bottom:16px; }
+    #paperContent { white-space:pre-wrap; word-break:break-word; font-size:15px; line-height:1.88; background:var(--bg); border:1px solid var(--border); padding:24px; max-height:75vh; overflow-y:auto; }
+    footer { text-align:center; margin-top:48px; font-size:12.5px; color:var(--subtle); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="kicker sans">Encrypted Research Monograph Vault · AES-256-GCM · PBKDF2-SHA256 (600,000 Iterations)</div>
+    <h1>Sol Next 配套研究论文加密阅览室</h1>
+    <p class="sub">Encrypted Monograph Portal — Contact Original Author for Decryption Password</p>
+    <div class="author sans">
+      <strong>重阳（Chongyang）</strong> · 独立研究者 · Sol Next 项目原作者 · 2026 年 11 月<br/>
+      论文完整著作权归原作者所有（All Rights Reserved）· 底层技术原理、技术方法与研发路线属归档研究内容
+    </div>
+
+    <section class="card" id="lockCard">
+      <h2 class="sans">🔒 输入原作者授权密码以解密阅读全文（AES-256-GCM 客户端实时解密）</h2>
+      <p class="sans" style="font-size:14.5px;color:var(--muted);">
+        为保护归档研究内容与完整学术著作权，本研究论文的所有查看方式（包括本在线阅览室及仓库加密归档 <code>paper/sol-next-paper.enc.json</code>）均已采用 <strong>AES-256-GCM（PBKDF2-HMAC-SHA256 · 600,000 次迭代）</strong>高强度加密，页面与代码仓中不存在任何明文论文内容。请在联系原作者获取授权密码后于下方输入解密（全部解密仅在您的浏览器内存中完成）：
+      </p>
+      <div class="vault-form sans">
+        <input type="password" id="pw" placeholder="请输入原作者重阳（Chongyang）提供的授权解密密码..." autocomplete="off" />
+        <button class="btn btn-primary" id="unlockBtn" type="button">解密阅读全文</button>
+      </div>
+      <div id="status" class="sans"></div>
+      <div class="links sans">
+        <a class="btn btn-primary" href="https://github.com/chongyangzhang92-hub/Sol-Next/discussions">联系原作者申请查阅密码（GitHub Discussions）</a>
+        <a class="btn" href="https://github.com/chongyangzhang92-hub/Sol-Next/issues">GitHub Issue 申请通道</a>
+        <a class="btn" href="https://github.com/chongyangzhang92-hub">原作者主页</a>
+        <a class="btn" href="./">返回学术官网首页</a>
+      </div>
+    </section>
+
+    <section class="card" id="reader">
+      <h2 class="sans" id="paperTitle">已解密论文全文</h2>
+      <div class="lang-tabs sans">
+        <button class="btn btn-primary" id="btnZh" type="button">中文完整全文</button>
+        <button class="btn" id="btnEn" type="button">English Full Manuscript</button>
+      </div>
+      <div id="paperContent"></div>
+    </section>
+
+    <div class="notice sans">
+      <strong>论文查阅与开源说明</strong><br/>
+      Sol Next 代码采用 <strong>Apache License 2.0</strong> 完全开源，鼓励自由下载、复刻（Fork）、优化、二次开发与传播，希望更多开发者共同参与二次开发（保留原作者 <strong>重阳 / Chongyang</strong> 署名即可）；配套论文采用 <code>AES-256-GCM</code> 加密归档，欢迎联系作者获取阅读密码。感谢所有传播爱与善意的人。
+    </div>
+
+    <section class="card">
+      <h2 class="sans">研究定位与产品优势概要（不涉核心技术原理与方法）</h2>
+      <p>纵观当前市面上的多数手机 AI 智能体方案，在真实日常使用中普遍受困于<strong>执行极为缓慢</strong>与<strong>云端 Token 消耗高昂</strong>两项短板，导致多数同类产品仍停留在「仅可演示、难堪日用」的玩具阶段。Sol Next（<code>v0.1.0-beta</code>，面向 Android 10–16，当前不支持鸿蒙系统）以原生 Rust 2024 + Kotlin 构建，将核心产品力聚焦于<strong>跨应用极速响应、极低云端 Token 消耗、后台独立虚拟屏静默执行、全离线低延迟语音与高危操作强制人工确认</strong>，在真实手机零剪辑测试中仅用 <strong>26.2 秒</strong>完成 20 步复杂跨应用流程（含两次人工安全确认）。</p>
+    </section>
+
+    <footer class="sans">
+      Copyright © 2026 <strong>重阳 (Chongyang)</strong> · Paper All Rights Reserved (AES-256-GCM Encrypted) · Code Apache-2.0 + NOTICE ·
+      <a href="./">学术主页</a> ·
+      <a href="https://github.com/chongyangzhang92-hub/Sol-Next">Sol Next 仓库</a>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      const pwInput = document.getElementById('pw');
+      const btn = document.getElementById('unlockBtn');
+      const statusEl = document.getElementById('status');
+      const readerEl = document.getElementById('reader');
+      const titleEl = document.getElementById('paperTitle');
+      const contentEl = document.getElementById('paperContent');
+      const btnZh = document.getElementById('btnZh');
+      const btnEn = document.getElementById('btnEn');
+      let unlocked = null;
+
+      function b64ToBytes(b64) {
+        const bin = atob(b64);
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+      }
+
+      async function gunzip(bytes) {
+        const ds = new DecompressionStream('gzip');
+        const stream = new Blob([bytes]).stream().pipeThrough(ds);
+        return await new Response(stream).text();
+      }
+
+      function renderLang(lang) {
+        if (!unlocked) return;
+        if (lang === 'zh') {
+          titleEl.textContent = unlocked.title_zh;
+          contentEl.textContent = unlocked.zh_md;
+          btnZh.classList.add('btn-primary');
+          btnEn.classList.remove('btn-primary');
+        } else {
+          titleEl.textContent = unlocked.title_en;
+          contentEl.textContent = unlocked.en_md;
+          btnEn.classList.add('btn-primary');
+          btnZh.classList.remove('btn-primary');
+        }
+      }
+
+      btnZh.addEventListener('click', () => renderLang('zh'));
+      btnEn.addEventListener('click', () => renderLang('en'));
+
+      async function unlock() {
+        const pw = pwInput.value.trim();
+        if (!pw) {
+          statusEl.className = 'sans err';
+          statusEl.textContent = '请输入原作者重阳（Chongyang）提供的授权解密密码。';
+          return;
+        }
+        statusEl.className = 'sans';
+        statusEl.textContent = '正在执行 PBKDF2-SHA256 密钥派生与 AES-256-GCM 校验解密，请稍候…';
+        btn.disabled = true;
+        try {
+          const resp = await fetch('media/paper/sol-next-paper.enc.json', { cache: 'no-store' });
+          if (!resp.ok) throw new Error('无法拉取加密密文包');
+          const vault = await resp.json();
+          const salt = b64ToBytes(vault.salt_b64);
+          const iv = b64ToBytes(vault.iv_b64);
+          const ciphertext = b64ToBytes(vault.ciphertext_b64);
+          const enc = new TextEncoder();
+          const baseKey = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveKey']);
+          const aesKey = await crypto.subtle.deriveKey(
+            { name: 'PBKDF2', salt, iterations: vault.iterations, hash: 'SHA-256' },
+            baseKey,
+            { name: 'AES-GCM', length: 256 },
+            false,
+            ['decrypt']
+          );
+          const plainGz = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, ciphertext);
+          const jsonText = await gunzip(new Uint8Array(plainGz));
+          unlocked = JSON.parse(jsonText);
+          statusEl.className = 'sans ok';
+          statusEl.textContent = '✓ 解密校验通过，感谢对学术交流与作者劳动成果的尊重。';
+          readerEl.style.display = 'block';
+          renderLang('zh');
+        } catch (e) {
+          statusEl.className = 'sans err';
+          statusEl.textContent = '✗ 解密失败：密码不正确。请联系原作者重阳（Chongyang）获取有效授权密码。';
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      btn.addEventListener('click', unlock);
+      pwInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') unlock(); });
+    })();
+  </script>
+</body>
+</html>

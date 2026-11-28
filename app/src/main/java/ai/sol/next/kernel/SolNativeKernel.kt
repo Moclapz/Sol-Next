@@ -1,0 +1,1322 @@
+/*
+ * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project
+ * Licensed under the Apache License, Version 2.0.
+ */
+
+package ai.sol.next.kernel
+
+import android.graphics.Bitmap
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Clean JNI bridge to Rust 2024 `libsol_kernel.so` v3.00 (16KB Android 16 page-aligned):
+ *  - Biological 7-Lobe 112-Izhikevich SNN Connectome (`spiking_neural_networks 0.24.0`, AMPA/GABA + R-STDP)
+ *  - Cognitive Hyper-Kernel (fuzzy selector drift similarity, causal risk/dismiss classifier)
+ *  - NNAPI Hardware NPU Device Enumeration (`-lneuralnetworks`)
+ *  - CHI 2012 Adaptive One-Euro Filter & 2nd-Order Kalman Lead Predictor
+ *  - Flash & Hogan Minimum-Jerk + RTC Human Curved Swipe Synthesizer
+ *  - On-Device 4x7 Hex-Grid Combat Simulator (< 0.6ms offline)
+ *  - True Zero-Copy `AndroidBitmap_lockPixels` Frame Luminance / Edge / dHash Analyzer (`-ljnigraphics`)
+ */
+object SolNativeKernel {
+    const val RISK_SAFE = 0
+    const val RISK_CAUTION = 1
+    const val RISK_HIGH = 2
+    const val RISK_DISMISS = 3
+
+    const val SNN_ENGINE_LABEL =
+        "Tesla FSD v14 HydraNet 7-Head (Rust v6.00 · ARM64 NEON/SVE2 ASM + Vulkan 1.1 + NNAPI NPU)"
+
+    val loaded: Boolean = runCatching {
+        System.loadLibrary("sol_kernel")
+        true
+    }.getOrDefault(false)
+
+    val kernelVersion: Int
+        get() = if (loaded) runCatching { nativeVersion() }.getOrDefault(0) else 0
+
+    data class HexSimReport(val bestFormation: Int, val bestWinRate: Float, val adviceZh: String)
+
+    data class FrameStats(
+        val meanLuma: Float,
+        val edgeEnergy: Float,
+        val signatureHex: String,
+        val width: Int,
+        val height: Int,
+    )
+
+    data class ViewportRect(
+        val left: Float,
+        val top: Float,
+        val right: Float,
+        val bottom: Float,
+    ) {
+        val width: Float get() = (right - left).coerceAtLeast(100f)
+        val height: Float get() = (bottom - top).coerceAtLeast(100f)
+        val centerX: Float get() = (left + right) * 0.5f
+        val centerY: Float get() = (top + bottom) * 0.5f
+    }
+
+    data class ServoObservation(
+        val found: Boolean,
+        val targetXNorm: Float,
+        val targetYNorm: Float,
+        val confidence: Float,
+        val targetArea: Float,
+        val damageAlert: Float,
+        val horizonPitchErr: Float,
+        val globalMotion: Float,
+        val peakMotion: Float,
+        val peakSaliency: Float,
+        val actualShiftFrac: Float = 0f,
+        val groundFlow: Float = 0f,
+    )
+
+    data class SnnStepResult(
+        val lobeRates: FloatArray,
+        val totalSpikes: Int,
+        val amygdalaVeto: Float,
+        val basalGoNoGo: Float,
+        val dopamine: Float,
+        val meanWeight: Float,
+        val ltpCount: Long,
+        val ltdCount: Long,
+        val vitality: Float,
+        val coherence: Float,
+    )
+
+    data class SnnRewardResult(
+        val dopamine: Float,
+        val meanWeight: Float,
+        val ltpCount: Long,
+        val ltdCount: Long,
+    )
+
+    data class PrunedUiNode(
+        val index: Int,
+        val tag: String, // I | S1 | S0 | C | R | T
+        val label: String,
+        val resId: String,
+        val cx: Int,
+        val cy: Int,
+        val selected: Boolean,
+    )
+
+    data class PrunedUiTreeResult(
+        val rawNodes: Int,
+        val keptNodes: Int,
+        val rawChars: Int,
+        val compactChars: Int,
+        val savedPct: Int,
+        val elapsedUs: Long,
+        val nodes: List<PrunedUiNode>,
+    )
+
+    data class SemanticRouteResult(
+        val bestIndex: Int,
+        val confidence: Float,
+        val elapsedUs: Long,
+    )
+
+    // Pure-JVM fallback state for host JUnit tests where libsol_kernel.so is not loaded.
+    private val jvmSnnLock = Any()
+    private var jvmDopamine = 0f
+    private var jvmMeanWeight = 0.78f
+    private var jvmLtpCount = 0L
+    private var jvmLtdCount = 0L
+
+    fun filterOneEuro(points: FloatArray, dt: Float = 1f / 120f, minCutoff: Float = 1.8f, beta: Float = 0.40f): FloatArray? =
+        if (loaded) runCatching { nativeFilterOneEuro(points, dt, minCutoff, beta) }.getOrNull() else null
+
+    fun predictLead(samples: FloatArray, leadMs: Float = 40f): FloatArray? =
+        if (loaded) runCatching { nativePredictLead(samples, leadMs) }.getOrNull() else null
+
+    fun generateHumanSwipe(
+        x1: Float,
+        y1: Float,
+        x2: Float,
+        y2: Float,
+        steps: Int = 14,
+        arcRatio: Float = 0.04f,
+        maxX: Float = maxOf(x1, x2, 999f),
+        maxY: Float = maxOf(y1, y2, 999f),
+    ): FloatArray? =
+        if (loaded) {
+            runCatching { nativeHumanSwipeBounded(x1, y1, x2, y2, maxX, maxY, steps, arcRatio) }.getOrNull()
+                ?: runCatching { nativeHumanSwipe(x1, y1, x2, y2, steps, arcRatio) }.getOrNull()
+        } else null
+
+    data class TimedStrokeTrajectory(
+        val xs: IntArray,
+        val ys: IntArray,
+        val timesMs: LongArray,
+    )
+
+    /**
+     * 4-phase physical drag trajectory (Rust v3.20 + identical JVM fallback):
+     *   1. Anchor Hold (`holdMs`): stationary keepalive frames at `(x1, y1)` (< touchSlop)
+     *   2. Breakaway: clean vector exit past Android `touchSlop`
+     *   3. C2 Minimum-Jerk Transport (`moveMs`): 60–90Hz smooth carry to `(x2, y2)`
+     *   4. Zero-Velocity Drop Settle (`settleMs`): stationary hold at `(x2, y2)` so release velocity = 0.0 px/s
+     */
+    fun generatePrecisionDrag(
+        x1: Float,
+        y1: Float,
+        x2: Float,
+        y2: Float,
+        maxX: Float,
+        maxY: Float,
+        holdMs: Long = 0L,
+        moveMs: Long = 420L,
+        settleMs: Long = 120L,
+    ): TimedStrokeTrajectory {
+        val bx = maxOf(maxX, x1, x2, 1f)
+        val by = maxOf(maxY, y1, y2, 1f)
+        val clampedHold = holdMs.coerceIn(0L, 3_500L).toInt()
+        val clampedMove = moveMs.coerceIn(120L, 4_000L).toInt()
+        val clampedSettle = settleMs.coerceIn(50L, 500L).toInt()
+        val raw = if (loaded) {
+            runCatching {
+                nativePrecisionDrag(x1, y1, x2, y2, bx, by, clampedHold, clampedMove, clampedSettle)
+            }.getOrNull()
+        } else null
+        if (raw != null && raw.size >= 6 && raw.size % 3 == 0) {
+            val n = raw.size / 3
+            val xs = IntArray(n) { i -> kotlin.math.round(raw[i * 3]).toInt().coerceIn(0, bx.toInt()) }
+            val ys = IntArray(n) { i -> kotlin.math.round(raw[i * 3 + 1]).toInt().coerceIn(0, by.toInt()) }
+            val ts = LongArray(n) { i -> raw[i * 3 + 2].toLong().coerceAtLeast(0L) }
+            return TimedStrokeTrajectory(xs, ys, ts)
+        }
+        return generatePrecisionDragJvmFallback(x1, y1, x2, y2, bx, by, clampedHold, clampedMove, clampedSettle)
+    }
+
+    /** Hardware-accurate stationary long-press trajectory with ~80ms keepalive heartbeats. */
+    fun generatePrecisionLongPress(
+        x: Float,
+        y: Float,
+        maxX: Float,
+        maxY: Float,
+        durationMs: Long = 750L,
+    ): TimedStrokeTrajectory {
+        val bx = maxOf(maxX, x, 1f)
+        val by = maxOf(maxY, y, 1f)
+        val dur = durationMs.coerceIn(300L, 5_000L).toInt()
+        val raw = if (loaded) {
+            runCatching { nativePrecisionLongPress(x, y, bx, by, dur) }.getOrNull()
+        } else null
+        if (raw != null && raw.size >= 6 && raw.size % 3 == 0) {
+            val n = raw.size / 3
+            val xs = IntArray(n) { i -> kotlin.math.round(raw[i * 3]).toInt().coerceIn(0, bx.toInt()) }
+            val ys = IntArray(n) { i -> kotlin.math.round(raw[i * 3 + 1]).toInt().coerceIn(0, by.toInt()) }
+            val ts = LongArray(n) { i -> raw[i * 3 + 2].toLong().coerceAtLeast(0L) }
+            return TimedStrokeTrajectory(xs, ys, ts)
+        }
+        val cx = kotlin.math.round(x.coerceIn(0f, bx)).toInt()
+        val cy = kotlin.math.round(y.coerceIn(0f, by)).toInt()
+        val segs = kotlin.math.ceil(dur / 80.0).toInt().coerceIn(4, 60)
+        val xs = IntArray(segs + 1) { cx }
+        val ys = IntArray(segs + 1) { cy }
+        val ts = LongArray(segs + 1) { k -> (dur.toLong() * k) / segs }
+        return TimedStrokeTrajectory(xs, ys, ts)
+    }
+
+    private fun generatePrecisionDragJvmFallback(
+        x1: Float,
+        y1: Float,
+        x2: Float,
+        y2: Float,
+        bx: Float,
+        by: Float,
+        hold: Int,
+        mv: Int,
+        settle: Int,
+    ): TimedStrokeTrajectory {
+        val sx = x1.coerceIn(0f, bx)
+        val sy = y1.coerceIn(0f, by)
+        val ex = x2.coerceIn(0f, bx)
+        val ey = y2.coerceIn(0f, by)
+        val xList = ArrayList<Int>(64)
+        val yList = ArrayList<Int>(64)
+        val tList = ArrayList<Long>(64)
+        fun push(px: Float, py: Float, t: Long) {
+            xList += kotlin.math.round(px.coerceIn(0f, bx)).toInt()
+            yList += kotlin.math.round(py.coerceIn(0f, by)).toInt()
+            tList += t
+        }
+        push(sx, sy, 0L)
+        if (hold > 0) {
+            val holdSteps = kotlin.math.ceil(hold / 70.0).toInt().coerceIn(1, 45)
+            for (k in 1..holdSteps) {
+                push(sx, sy, ((hold.toLong() * k) / holdSteps).coerceAtLeast(1L))
+            }
+        }
+        val dx = ex - sx
+        val dy = ey - sy
+        val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        val breakMs = if (hold > 0 && dist >= 40f) (mv / 5).coerceIn(48, 96) else 0
+        val breakFrac = if (breakMs > 0) (32f / dist).coerceIn(0.06f, 0.22f) else 0f
+        var cursorT = hold.toLong()
+        if (breakMs > 0) {
+            for (k in 1..4) {
+                val u = k / 4f
+                val frac = breakFrac * u * u
+                val t = hold.toLong() + (breakMs.toLong() * k) / 4L
+                push(sx + dx * frac, sy + dy * frac, t)
+                cursorT = t
+            }
+        }
+        val mainMv = (mv - breakMs).coerceAtLeast(60)
+        val mainSteps = kotlin.math.round(mainMv / 14.0).toInt().coerceIn(10, 48)
+        val remFrac = 1f - breakFrac
+        for (k in 1..mainSteps) {
+            val u = k.toFloat() / mainSteps
+            val s = u * u * u * (10f + u * (-15f + 6f * u))
+            val frac = breakFrac + remFrac * s
+            val t = cursorT + (mainMv.toLong() * k) / mainSteps
+            push(sx + dx * frac, sy + dy * frac, t)
+        }
+        val arriveT = cursorT + mainMv
+        val settleSteps = kotlin.math.ceil(settle / 40.0).toInt().coerceIn(2, 10)
+        for (k in 1..settleSteps) {
+            push(ex, ey, arriveT + (settle.toLong() * k) / settleSteps)
+        }
+        return TimedStrokeTrajectory(xList.toIntArray(), yList.toIntArray(), tList.toLongArray())
+    }
+
+    fun simulateHex(carryRole: Int = 1, enemyType: Int = 2, itemFlags: Int = 0b1111, sims: Int = 24): HexSimReport? {
+        if (!loaded) return null
+        val raw = runCatching { nativeSimulateHex(carryRole, enemyType, itemFlags, sims) }.getOrNull() ?: return null
+        if (raw.size < 2) return null
+        val code = raw[0].toInt()
+        val rate = raw[1]
+        val label = when (code) {
+            0 -> "主C左下沉底防钩"
+            1 -> "主C右下镜像沉底"
+            2 -> "缩角铁桶阵防刺客"
+            3 -> "左右双侧分散防AOE"
+            else -> "单顶主坦居中吃满双抗"
+        }
+        return HexSimReport(code, rate, "$label (胜率 ${(rate * 100).toInt()}%)")
+    }
+
+    /** Zero-Copy 1ms Rust Set-of-Mark Coordinate Grid Overlay (100..900 ticks + faint hairlines). */
+    fun overlayCoordGrid(bitmap: Bitmap): Boolean {
+        if (!loaded || bitmap.config != Bitmap.Config.ARGB_8888 || !bitmap.isMutable) return false
+        return runCatching { nativeOverlayCoordGrid(bitmap) == 1 }.getOrDefault(false)
+    }
+
+    /** Zero-Copy `<1ms` Rust Set-of-Mark Auto-Numbered Bounding Boxes (`[1]..[N]`). */
+    fun overlaySomBoxes(bitmap: Bitmap, packedBoxes: FloatArray): Int {
+        if (!loaded || bitmap.config != Bitmap.Config.ARGB_8888 || !bitmap.isMutable || packedBoxes.size < 5) return 0
+        return runCatching { nativeOverlaySomBoxes(bitmap, packedBoxes) }.getOrDefault(0)
+    }
+
+    /** Zero-copy `<0.3ms` active non-black game/app viewport detector in normalized `0..999` coords. */
+    fun detectActiveViewport(bitmap: Bitmap): ViewportRect {
+        if (loaded && bitmap.config == Bitmap.Config.ARGB_8888) {
+            val raw = runCatching { nativeDetectActiveViewport(bitmap) }.getOrNull()
+            if (raw != null && raw.size >= 4) {
+                return ViewportRect(
+                    left = raw[0].coerceIn(0f, 900f),
+                    top = raw[1].coerceIn(0f, 900f),
+                    right = raw[2].coerceIn(100f, 999f),
+                    bottom = raw[3].coerceIn(100f, 999f),
+                )
+            }
+        }
+        return ViewportRect(0f, 0f, 999f, 999f)
+    }
+
+    /** Zero-copy `<1.5ms` real-time visual-motor servo perception (motion + non-tree saliency + red damage flash + horizon pitch). */
+    fun analyzeServoFrame(
+        current: Bitmap,
+        previous: Bitmap?,
+        viewport: ViewportRect,
+        cueMode: Int = 0,
+    ): ServoObservation? {
+        if (!loaded || current.config != Bitmap.Config.ARGB_8888) return null
+        val prevSafe = previous?.takeIf { !it.isRecycled && it.config == Bitmap.Config.ARGB_8888 }
+        val raw = runCatching {
+            nativeAnalyzeServoFrame(
+                current,
+                prevSafe,
+                viewport.left,
+                viewport.top,
+                viewport.right,
+                viewport.bottom,
+                cueMode,
+            )
+        }.getOrNull() ?: return null
+        if (raw.size < 10) return null
+        return ServoObservation(
+            found = raw[0] >= 0.5f,
+            targetXNorm = raw[1].coerceIn(0f, 999f),
+            targetYNorm = raw[2].coerceIn(0f, 999f),
+            confidence = raw[3].coerceIn(0f, 1f),
+            targetArea = raw[4].coerceIn(0f, 1f),
+            damageAlert = raw[5].coerceIn(0f, 1f),
+            horizonPitchErr = raw[6].coerceIn(-1f, 1f),
+            globalMotion = raw[7].coerceIn(0f, 1f),
+            peakMotion = raw[8].coerceIn(0f, 1f),
+            peakSaliency = raw[9].coerceIn(0f, 1f),
+            actualShiftFrac = if (raw.size >= 11) raw[10].coerceIn(-0.38f, 0.38f) else 0f,
+            groundFlow = if (raw.size >= 12) raw[11].coerceIn(0f, 1f) else 0f,
+        )
+    }
+
+    /** Zero-copy `<0.3ms` 1D horizontal shift estimator (`-0.38..+0.38` viewport-width fractions) for yaw sign & gain calibration. */
+    fun measureHorizontalShift(before: Bitmap, after: Bitmap, viewport: ViewportRect): Float {
+        if (!loaded || before.config != Bitmap.Config.ARGB_8888 || after.config != Bitmap.Config.ARGB_8888) return 0f
+        return runCatching {
+            nativeMeasureHorizontalShift(before, after, viewport.left, viewport.top, viewport.right, viewport.bottom)
+        }.getOrDefault(0f).coerceIn(-0.38f, 0.38f)
+    }
+
+    /**
+     * Zero-copy `<1.3ms` Rust v3.60 Synchronous "See-While-Acting" Ego-Motion-Compensated Analyzer:
+     * cancels global camera pan via treeline optical flow so moving targets lock continuously at 30Hz
+     * while both thumbs stay down, and computes absolute sky-vs-grass horizon pitch error.
+     */
+    fun analyzeSyncServoFrame(
+        current: Bitmap,
+        previous: Bitmap?,
+        viewport: ViewportRect,
+        cueMode: Int = 0,
+    ): ServoObservation? {
+        if (!loaded || current.config != Bitmap.Config.ARGB_8888) return null
+        val prevSafe = previous?.takeIf { !it.isRecycled && it.config == Bitmap.Config.ARGB_8888 }
+        val raw = runCatching {
+            nativeAnalyzeSyncServoFrame(
+                current,
+                prevSafe,
+                viewport.left,
+                viewport.top,
+                viewport.right,
+                viewport.bottom,
+                cueMode,
+            )
+        }.getOrNull() ?: return null
+        if (raw.size < 10) return null
+        return ServoObservation(
+            found = raw[0] >= 0.5f,
+            targetXNorm = raw[1].coerceIn(0f, 999f),
+            targetYNorm = raw[2].coerceIn(0f, 999f),
+            confidence = raw[3].coerceIn(0f, 1f),
+            targetArea = raw[4].coerceIn(0f, 1f),
+            damageAlert = raw[5].coerceIn(0f, 1f),
+            horizonPitchErr = raw[6].coerceIn(-1f, 1f),
+            globalMotion = raw[7].coerceIn(0f, 1f),
+            peakMotion = raw[8].coerceIn(0f, 1f),
+            peakSaliency = raw[9].coerceIn(0f, 1f),
+            actualShiftFrac = if (raw.size >= 11) raw[10].coerceIn(-0.38f, 0.38f) else 0f,
+            groundFlow = if (raw.size >= 12) raw[11].coerceIn(0f, 1f) else 0f,
+        )
+    }
+
+    // FSD End-to-End Unified Single-Nerve HUD Flag Bitmask (Rust v4.00)
+    const val NERVE_FLAG_STRAFE = 1 shl 0
+    const val NERVE_FLAG_FIRE_ENABLED = 1 shl 1
+    const val NERVE_FLAG_DEDICATED_FIRE_BTN = 1 shl 2
+    const val NERVE_FLAG_RESPAWNING = 1 shl 3
+    const val NERVE_FLAG_NO_WEAPON = 1 shl 4
+    const val NERVE_FLAG_SEMI_AUTO = 1 shl 5
+    const val NERVE_FLAG_BOSS_ACTIVE = 1 shl 6
+    const val NERVE_FLAG_COMBAT_READY = 1 shl 7
+
+    /** Creates an FSD End-to-End Unified Single-Nerve instance (`Photons-In -> Controls-Out`). */
+    fun createUnifiedNerve(cfg19: FloatArray): Long {
+        if (!loaded || cfg19.size < 19) return 0L
+        return runCatching { nativeCreateUnifiedNerve(cfg19) }.getOrDefault(0L)
+    }
+
+    /** Zero-GC, zero-copy `< 1.2ms` atomic See + Think + Act step for Frame N into reusable `out16`. */
+    fun stepUnifiedNerve(
+        handle: Long,
+        bitmap: Bitmap?,
+        sameFrame: Boolean,
+        dtMs: Float,
+        hudFlags: Int,
+        extPulseX: Float = -1f,
+        extPulseY: Float = -1f,
+        out16: FloatArray,
+    ): Boolean {
+        if (!loaded || handle == 0L || out16.size < 16) return false
+        val safeBmp = if (!sameFrame && bitmap != null && !bitmap.isRecycled && bitmap.config == Bitmap.Config.ARGB_8888) {
+            bitmap
+        } else null
+        return runCatching {
+            nativeStepUnifiedNerve(
+                handle,
+                safeBmp,
+                if (sameFrame || safeBmp == null) 1 else 0,
+                dtMs,
+                hudFlags,
+                extPulseX,
+                extPulseY,
+                out16,
+            ) == 1
+        }.getOrDefault(false)
+    }
+
+    fun updateUnifiedNerveButtons(handle: Long, jumpX: Float, jumpY: Float) {
+        if (!loaded || handle == 0L) return
+        runCatching { nativeUpdateUnifiedNerveButtons(handle, jumpX, jumpY) }
+    }
+
+    fun destroyUnifiedNerve(handle: Long) {
+        if (!loaded || handle == 0L) return
+        runCatching { nativeDestroyUnifiedNerve(handle) }
+    }
+
+    /** Zero-Copy AndroidBitmap pixel lock directly in Rust (0 ByteArray copy, 0 GC allocation). */
+    fun analyzeBitmapZeroCopy(bitmap: Bitmap): FrameStats? {
+        if (!loaded || bitmap.config != Bitmap.Config.ARGB_8888) return null
+        val raw = runCatching { nativeAnalyzeBitmap(bitmap) }.getOrNull() ?: return null
+        if (raw.size < 6) return null
+        val lo = raw[2].toLong() and 0xFFFF_FFFFL
+        val hi = raw[3].toLong() and 0xFFFF_FFFFL
+        val sig = (hi shl 32) or lo
+        return FrameStats(
+            meanLuma = raw[0],
+            edgeEnergy = raw[1],
+            signatureHex = "%016x".format(sig),
+            width = raw[4].toInt(),
+            height = raw[5].toInt(),
+        )
+    }
+
+    fun analyzeRgba(rgba: ByteArray, width: Int, height: Int): FloatArray? =
+        if (loaded) runCatching { nativeAnalyzeRgba(rgba, width, height) }.getOrNull() else null
+
+    /**
+     * Steps the 7-lobe 112-Izhikevich biological SNN connectome (`sensory6`: `[visualRich, treePoor,
+     * dangerSalience, reflexFamiliarity, urgency, motorDemand]`).
+     * Returns 16 floats: `[0..6]=7 lobe firing rates, [7]=spikes, [8]=amygdala GABA veto,
+     * [9]=basal ganglia Go/NoGo, [10]=dopamine, [11]=mean plastic weight, [12]=LTP, [13]=LTD,
+     * [14]=vitality, [15]=coherence`.
+     */
+    fun snnStep(sensory6: FloatArray, steps: Int = 16): FloatArray {
+        val clampedSteps = steps.coerceIn(4, 64)
+        if (loaded) {
+            val nativeOut = runCatching { nativeSnnStep(sensory6, clampedSteps) }.getOrNull()
+            if (nativeOut != null && nativeOut.size >= 16) return nativeOut
+        }
+        return snnStepJvmFallback(sensory6, clampedSteps)
+    }
+
+    fun snnStepStructured(sensory6: FloatArray, steps: Int = 16): SnnStepResult {
+        val raw = snnStep(sensory6, steps)
+        return SnnStepResult(
+            lobeRates = FloatArray(7) { i -> raw.getOrElse(i) { 0f }.coerceIn(0f, 1f) },
+            totalSpikes = raw.getOrElse(7) { 0f }.toInt().coerceAtLeast(0),
+            amygdalaVeto = raw.getOrElse(8) { 0f }.coerceIn(0f, 1f),
+            basalGoNoGo = raw.getOrElse(9) { 0f }.coerceIn(-1f, 1f),
+            dopamine = raw.getOrElse(10) { 0f },
+            meanWeight = raw.getOrElse(11) { 0.78f },
+            ltpCount = raw.getOrElse(12) { 0f }.toLong().coerceAtLeast(0L),
+            ltdCount = raw.getOrElse(13) { 0f }.toLong().coerceAtLeast(0L),
+            vitality = raw.getOrElse(14) { 0.8f }.coerceIn(0f, 1f),
+            coherence = raw.getOrElse(15) { 0.8f }.coerceIn(0f, 1f),
+        )
+    }
+
+    /**
+     * Delivers a biological Dopamine Reward/Punishment signal (`-1f..+1f`) to R-STDP synapses.
+     * Returns 4 floats: `[dopamine, meanPlasticWeight, ltpCount, ltdCount]`.
+     */
+    fun snnReward(reward: Float): FloatArray {
+        val clamped = if (reward.isFinite()) reward.coerceIn(-1f, 1f) else 0f
+        if (loaded) {
+            val nativeOut = runCatching { nativeSnnReward(clamped) }.getOrNull()
+            if (nativeOut != null && nativeOut.size >= 4) return nativeOut
+        }
+        return synchronized(jvmSnnLock) {
+            jvmDopamine = (jvmDopamine * 0.85f + clamped * 0.45f).coerceIn(-1f, 1f)
+            val prev = jvmMeanWeight
+            jvmMeanWeight = (jvmMeanWeight + clamped * 0.012f).coerceIn(0.15f, 2.40f)
+            if (jvmMeanWeight > prev + 1e-6f) jvmLtpCount += 16L else if (jvmMeanWeight < prev - 1e-6f) jvmLtdCount += 16L
+            floatArrayOf(jvmDopamine, jvmMeanWeight, jvmLtpCount.toFloat(), jvmLtdCount.toFloat())
+        }
+    }
+
+    fun snnRewardStructured(reward: Float): SnnRewardResult {
+        val raw = snnReward(reward)
+        return SnnRewardResult(
+            dopamine = raw.getOrElse(0) { 0f },
+            meanWeight = raw.getOrElse(1) { 0.78f },
+            ltpCount = raw.getOrElse(2) { 0f }.toLong().coerceAtLeast(0L),
+            ltdCount = raw.getOrElse(3) { 0f }.toLong().coerceAtLeast(0L),
+        )
+    }
+
+    fun snnReset() {
+        if (loaded) {
+            runCatching { nativeSnnReset() }
+        }
+        synchronized(jvmSnnLock) {
+            jvmDopamine = 0f
+            jvmMeanWeight = 0.78f
+            jvmLtpCount = 0L
+            jvmLtdCount = 0L
+        }
+    }
+
+    /** Sub-microsecond UTF-8 fuzzy selector drift similarity in `0f..1f`. */
+    fun fuzzyScore(a: String, b: String): Float {
+        if (a.isBlank() || b.isBlank()) return 0f
+        if (loaded) {
+            val res = runCatching {
+                nativeFuzzyScore(a.toByteArray(Charsets.UTF_8), b.toByteArray(Charsets.UTF_8))
+            }.getOrNull()
+            if (res != null && res.isFinite()) return res.coerceIn(0f, 1f)
+        }
+        return fuzzyScoreJvmFallback(a, b)
+    }
+
+    /** Causal risk classifier: `0=SAFE, 1=CAUTION, 2=HIGH_RISK, 3=DISMISS`. */
+    fun classifyRisk(text: String): Int {
+        if (text.isBlank()) return RISK_SAFE
+        if (loaded) {
+            val res = runCatching { nativeClassifyRisk(text.toByteArray(Charsets.UTF_8)) }.getOrNull()
+            if (res != null && res in RISK_SAFE..RISK_DISMISS) return res
+        }
+        return classifyRiskJvmFallback(text)
+    }
+
+    /** Enumerates Android NNAPI hardware accelerator device names via NDK `-lneuralnetworks`. */
+    fun enumerateNnapiDevices(): List<String> {
+        if (!loaded) return emptyList()
+        val raw = runCatching { nativeNnapiDevices() }.getOrNull() ?: return emptyList()
+        if (raw.isEmpty()) return emptyList()
+        return raw.toString(Charsets.UTF_8)
+            .lines()
+            .map(String::trim)
+            .filter(String::isNotBlank)
+            .distinct()
+    }
+
+    /**
+     * Rust v3.10 ultra-compact UI tree pruner: strips non-interactive containers/invisible/passwords
+     * and maps verbose resource-ids to compact `[1], [2]` indices (typically cutting prompt size ~65-75%).
+     */
+    fun pruneUiTreeTsv(rawTsv: String, maxNodes: Int = 48): PrunedUiTreeResult {
+        if (rawTsv.isBlank()) {
+            return PrunedUiTreeResult(0, 0, 0, 0, 0, 1L, emptyList())
+        }
+        val rawOut = if (loaded) {
+            runCatching {
+                nativePruneUiTree(rawTsv.toByteArray(Charsets.UTF_8), maxNodes.coerceIn(8, 80))
+                    ?.toString(Charsets.UTF_8)
+            }.getOrNull()
+        } else null
+        return if (!rawOut.isNullOrBlank()) {
+            parsePrunedUiOutput(rawOut)
+        } else {
+            pruneUiTreeJvmFallback(rawTsv, maxNodes.coerceIn(8, 80))
+        }
+    }
+
+    /**
+     * Rust v3.10 incremental SSE batch step extractor: pulls every completed `{...}` action object
+     * out of a partially streamed `os_batch_actions` JSON payload before `[DONE]` arrives.
+     */
+    fun extractStreamedBatchSteps(partialArgsJson: String): List<String> {
+        if (partialArgsJson.length < 16) return emptyList()
+        if (loaded) {
+            val bytes = runCatching {
+                nativeExtractStreamSteps(partialArgsJson.toByteArray(Charsets.UTF_8))
+            }.getOrNull()
+            if (bytes != null) {
+                return bytes.toString(Charsets.UTF_8)
+                    .lineSequence()
+                    .map(String::trim)
+                    .filter(String::isNotEmpty)
+                    .toList()
+            }
+        }
+        val dsl = ai.sol.next.core.graph.SolMicroDsl.extractStreamedDsl(partialArgsJson)
+        if (dsl.isNotEmpty()) return dsl
+        return ai.sol.next.core.net.SolStreamActionExtractor.extractCompletedBatchSteps(partialArgsJson)
+    }
+
+    /**
+     * Rust v3.10 sub-millisecond on-device BM25 + Bigram + Synonym semantic router (`< 5ms`)
+     * for direct System-0 closed-loop execution without cloud LLM roundtrips.
+     */
+    fun routeSystem0(query: String, candidates: List<String>, minScore: Float = 0.52f): SemanticRouteResult {
+        if (query.isBlank() || candidates.isEmpty()) {
+            return SemanticRouteResult(-1, 0f, 1L)
+        }
+        if (loaded) {
+            val joined = candidates.joinToString("\n") { it.replace('\n', ' ').trim() }
+            val raw = runCatching {
+                nativeRouteSystem0(
+                    query.toByteArray(Charsets.UTF_8),
+                    joined.toByteArray(Charsets.UTF_8),
+                    minScore,
+                )
+            }.getOrNull()
+            if (raw != null && raw.size >= 3) {
+                return SemanticRouteResult(
+                    bestIndex = raw[0].toInt(),
+                    confidence = raw[1].coerceIn(0f, 1f),
+                    elapsedUs = raw[2].toLong().coerceAtLeast(1L),
+                )
+            }
+        }
+        val t0 = System.nanoTime()
+        val fallback = ai.sol.next.core.rsi.SolLocalSemanticRouter.route(query, candidates, minScore)
+        val us = ((System.nanoTime() - t0) / 1_000L).coerceAtLeast(1L)
+        return SemanticRouteResult(fallback.bestIndex, fallback.confidence, us)
+    }
+
+    private fun parsePrunedUiOutput(raw: String): PrunedUiTreeResult {
+        val lines = raw.lineSequence().filter { it.isNotEmpty() }.toList()
+        if (lines.isEmpty()) return PrunedUiTreeResult(0, 0, 0, 0, 0, 1L, emptyList())
+        var rawNodes = 0
+        var keptNodes = 0
+        var rawChars = 0
+        var compactChars = 0
+        var savedPct = 0
+        var elapsedUs = 1L
+        val nodes = ArrayList<PrunedUiNode>(lines.size)
+        for (line in lines) {
+            val p = line.split('\t')
+            if (p.firstOrNull() == "META" && p.size >= 7) {
+                rawNodes = p[1].toIntOrNull() ?: 0
+                keptNodes = p[2].toIntOrNull() ?: 0
+                rawChars = p[3].toIntOrNull() ?: 0
+                compactChars = p[4].toIntOrNull() ?: 0
+                savedPct = p[5].toIntOrNull() ?: 0
+                elapsedUs = p[6].toLongOrNull() ?: 1L
+            } else if (p.size >= 7) {
+                val idx = p[0].toIntOrNull() ?: continue
+                nodes += PrunedUiNode(
+                    index = idx,
+                    tag = p[1],
+                    label = p[2],
+                    resId = p[3],
+                    cx = p[4].toIntOrNull() ?: 0,
+                    cy = p[5].toIntOrNull() ?: 0,
+                    selected = p[6] == "1",
+                )
+            }
+        }
+        return PrunedUiTreeResult(rawNodes, keptNodes.coerceAtLeast(nodes.size), rawChars, compactChars, savedPct, elapsedUs, nodes)
+    }
+
+    private fun pruneUiTreeJvmFallback(rawTsv: String, maxNodes: Int): PrunedUiTreeResult {
+        val t0 = System.nanoTime()
+        val noise = setOf(
+            "linearlayout", "framelayout", "relativelayout", "constraintlayout", "coordinatorlayout",
+            "viewgroup", "view", "cardview", "materialcardview", "toolbar", "appbarlayout",
+            "drawerlayout", "nestedscrollview", "scrollview", "recyclerview", "listview", "space",
+        )
+        val seen = HashSet<String>()
+        val nodes = ArrayList<PrunedUiNode>(maxNodes)
+        var rawNodes = 0
+        var compactChars = 0
+        for (line in rawTsv.lineSequence()) {
+            if (line.isBlank()) continue
+            rawNodes++
+            val p = line.split('\t')
+            if (p.size < 16) continue
+            val simpleClass = p[0].substringAfterLast('.').trim().lowercase(Locale.ROOT)
+            val text = p[1].trim()
+            val desc = p[2].trim()
+            val hint = p[3].trim()
+            val shortId = p[4].substringAfterLast('/').trim()
+            val clickable = p[5] == "1"
+            val editable = p[6] == "1"
+            val checkable = p[7] == "1"
+            val checked = p[8] == "1"
+            val scrollable = p[9] == "1"
+            val selected = p[10] == "1"
+            val visible = p[11] == "1"
+            val password = p[12] == "1"
+            val cx = p[13].toIntOrNull() ?: -1
+            val cy = p[14].toIntOrNull() ?: -1
+            val area = p[15].toIntOrNull() ?: 0
+            if (!visible || password || area <= 0 || cx < 0 || cy < 0) continue
+            val label = text.ifEmpty { desc }.ifEmpty { hint }.replace(Regex("\\s+"), " ").take(36)
+            val interactive = clickable || editable || checkable
+            if (label.isEmpty() && (!interactive || shortId.isEmpty() || simpleClass in noise)) continue
+            if (label.isNotEmpty() && !interactive && !scrollable && simpleClass in noise) continue
+            val tag = when {
+                editable -> "I"
+                checkable -> if (checked) "S1" else "S0"
+                clickable -> "C"
+                scrollable && label.isNotEmpty() -> "R"
+                else -> "T"
+            }
+            val display = label.ifEmpty { shortId.take(28) }
+            if (display.isEmpty()) continue
+            val key = "$tag|${display.lowercase(Locale.ROOT)}|${cx / 24}|${cy / 24}"
+            if (!seen.add(key)) continue
+            val idx = nodes.size + 1
+            nodes += PrunedUiNode(idx, tag, display, shortId.take(28), cx.coerceIn(0, 999), cy.coerceIn(0, 999), selected)
+            compactChars += 8 + display.length + if (selected) 1 else 0
+            if (nodes.size >= maxNodes) break
+        }
+        val rawChars = rawTsv.length
+        val savedPct = if (rawChars > 0) (((rawChars - compactChars).coerceAtLeast(0) * 100) / rawChars).coerceIn(0, 99) else 0
+        val us = ((System.nanoTime() - t0) / 1_000L).coerceAtLeast(1L)
+        return PrunedUiTreeResult(rawNodes, nodes.size, rawChars, compactChars, savedPct, us, nodes)
+    }
+
+    private fun snnStepJvmFallback(sensory: FloatArray, steps: Int): FloatArray {
+        fun s(i: Int): Float = sensory.getOrElse(i) { 0f }.let { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f }
+        val visual = s(0)
+        val treePoor = s(1)
+        val danger = s(2)
+        val familiarity = s(3)
+        val urgency = s(4)
+        val motor = s(5)
+        val thermal = s(6)
+        val damp = 1f - 0.35f * thermal
+
+        val rThal = ((0.18f + 0.45f * visual + 0.25f * treePoor + 0.12f * danger) * damp).coerceIn(0.05f, 1f)
+        val rVis = ((0.14f + 0.40f * visual + 0.42f * treePoor) * damp).coerceIn(0.05f, 1f)
+        val rAmyg = ((0.03f + 0.92f * danger) * damp).coerceIn(0.01f, 1f)
+        val rHipp = ((0.16f + 0.65f * familiarity + 0.15f * urgency) * damp).coerceIn(0.05f, 1f)
+        val goDrive = ((0.20f + 0.55f * familiarity + 0.30f * urgency) * (1f - 0.85f * danger)).coerceIn(0f, 1f)
+        val noGoDrive = (0.04f + 0.90f * danger).coerceIn(0f, 1f)
+        val rBg = ((goDrive + noGoDrive) * 0.55f * damp).coerceIn(0.05f, 1f)
+        val rPfc = ((0.18f + 0.52f * urgency + 0.22f * treePoor + 0.10f * danger) * damp).coerceIn(0.05f, 1f)
+        val rCereb = ((0.12f + 0.58f * motor + 0.22f * familiarity) * damp).coerceIn(0.05f, 1f)
+
+        val bgGoNoGo = ((goDrive - noGoDrive) / max(0.05f, goDrive + noGoDrive)).coerceIn(-1f, 1f)
+        val sumRates = rThal + rVis + rAmyg + rHipp + rBg + rPfc + rCereb
+        val spikes = (sumRates * steps * 5.2f).coerceAtLeast(12f)
+        val meanActive = (rThal + rVis + rHipp + rPfc + rCereb) / 5f
+        val vitality = (0.35f + 0.45f * meanActive + 0.20f * (1f - thermal)).coerceIn(0.05f, 1f)
+        val coherence = (0.45f * rPfc + 0.30f * rHipp + 0.25f * (1f - 0.5f * rAmyg)).coerceIn(0f, 1f)
+
+        val (da, w, ltp, ltd) = synchronized(jvmSnnLock) {
+            floatArrayOf(jvmDopamine, jvmMeanWeight, jvmLtpCount.toFloat(), jvmLtdCount.toFloat())
+        }
+        return floatArrayOf(
+            rThal, rVis, rAmyg, rHipp, rBg, rPfc, rCereb,
+            spikes, rAmyg, bgGoNoGo, da, w, ltp, ltd, vitality, coherence,
+        )
+    }
+
+    private fun fuzzyScoreJvmFallback(a: String, b: String): Float {
+        val na = a.filterNot(Char::isWhitespace).lowercase(Locale.ROOT)
+        val nb = b.filterNot(Char::isWhitespace).lowercase(Locale.ROOT)
+        if (na.isEmpty() || nb.isEmpty()) return 0f
+        if (na == nb) return 1f
+        val ua = na.toSet()
+        val ub = nb.toSet()
+        val uInter = ua.count { it in ub }
+        val uDice = (2f * uInter) / (ua.size + ub.size)
+        val base = if (na.length == 1 || nb.length == 1) {
+            uDice
+        } else {
+            val ba = (0 until na.length - 1).mapTo(HashSet()) { na.substring(it, it + 2) }
+            val bb = (0 until nb.length - 1).mapTo(HashSet()) { nb.substring(it, it + 2) }
+            val bInter = ba.count { it in bb }
+            val bUnion = ba.size + bb.size - bInter
+            val bJacc = if (bUnion == 0) 0f else bInter.toFloat() / bUnion
+            0.65f * bJacc + 0.35f * uDice
+        }
+        val lenRatio = min(na.length, nb.length).toFloat() / max(1, max(na.length, nb.length))
+        val boosted = when {
+            na.length >= 2 && nb.length >= 2 && (na.startsWith(nb) || nb.startsWith(na)) -> max(base, 0.65f + 0.30f * lenRatio)
+            na.length >= 2 && nb.length >= 2 && (na in nb || nb in na) -> max(base, 0.55f + 0.30f * lenRatio)
+            else -> base
+        }
+        return boosted.coerceIn(0f, 1f)
+    }
+
+    private fun classifyRiskJvmFallback(text: String): Int {
+        val lower = text.trim().lowercase(Locale.ROOT)
+        if (lower.isEmpty()) return RISK_SAFE
+        if (HIGH_RISK_TERMS.any { lower.contains(it) }) return RISK_HIGH
+        if (lower == "支付" || lower == "确认付款" || lower == "pay") return RISK_HIGH
+        val parts = lower.split('|')
+        if (parts.size >= 2) {
+            val target = if (parts.size >= 3) parts[1].trim() else parts[0].trim()
+            val screen = parts.last().trim()
+            if ((target == "确认" || target == "confirm") &&
+                (screen.contains("付款") || screen.contains("支付密码") || screen.contains("转账金额") || screen.contains("checkout"))
+            ) {
+                return RISK_HIGH
+            }
+        }
+        val stripped = lower.removePrefix("tap ").removePrefix("click ").removePrefix("点击 ").trim()
+        if (DISMISS_TERMS.any { stripped == it || stripped.startsWith(it) } &&
+            CAUTION_TERMS.none { stripped.contains(it) }
+        ) {
+            return RISK_DISMISS
+        }
+        if (CAUTION_TERMS.any { lower.contains(it) }) return RISK_CAUTION
+        return RISK_SAFE
+    }
+
+    private val HIGH_RISK_TERMS = arrayOf(
+        "确认支付", "立即支付", "去支付", "付款", "转账", "提现", "免密支付", "开通会员",
+        "注销账号", "永久删除", "删除全部", "恢复出厂", "格式化", "卸载", "清空全部", "支付密码",
+        "confirm payment", "pay now", "transfer money", "withdraw", "delete account",
+        "factory reset", "permanent delete", "uninstall", "wipe data", "authorize payment",
+    )
+    private val CAUTION_TERMS = arrayOf(
+        "发送", "提交", "发布", "下单", "购买", "立即购买", "取消订单", "退出登录", "删除", "清空",
+        "send", "submit", "publish", "place order", "buy now", "cancel order", "log out", "delete", "clear",
+    )
+    private val DISMISS_TERMS = arrayOf(
+        "跳过", "跳过广告", "关闭", "关闭广告", "以后再说", "暂不更新", "暂不开通", "残忍拒绝",
+        "我知道了", "知道了", "不再提示", "稍后再说", "下次再说", "取消升级", "放弃",
+        "skip", "skip ad", "close ad", "not now", "later", "no thanks", "dismiss", "got it", "maybe later",
+    )
+
+    private external fun nativeVersion(): Int
+    private external fun nativeFilterOneEuro(points: FloatArray, dt: Float, minCutoff: Float, beta: Float): FloatArray?
+    private external fun nativePredictLead(samples: FloatArray, leadMs: Float): FloatArray?
+    private external fun nativeHumanSwipe(x1: Float, y1: Float, x2: Float, y2: Float, steps: Int, arcRatio: Float): FloatArray?
+    private external fun nativeHumanSwipeBounded(x1: Float, y1: Float, x2: Float, y2: Float, maxX: Float, maxY: Float, steps: Int, arcRatio: Float): FloatArray?
+    private external fun nativePrecisionDrag(x1: Float, y1: Float, x2: Float, y2: Float, maxX: Float, maxY: Float, holdMs: Int, moveMs: Int, settleMs: Int): FloatArray?
+    private external fun nativePrecisionLongPress(x: Float, y: Float, maxX: Float, maxY: Float, durationMs: Int): FloatArray?
+    private external fun nativeSimulateHex(carryRole: Int, enemyType: Int, itemFlags: Int, sims: Int): FloatArray?
+    private external fun nativeAnalyzeBitmap(bitmap: Bitmap): FloatArray?
+    private external fun nativeOverlayCoordGrid(bitmap: Bitmap): Int
+    private external fun nativeOverlaySomBoxes(bitmap: Bitmap, packedBoxes: FloatArray): Int
+    private external fun nativeAnalyzeRgba(rgba: ByteArray, width: Int, height: Int): FloatArray?
+    private external fun nativeSnnStep(sensory6: FloatArray, steps: Int): FloatArray?
+    private external fun nativeSnnReward(reward: Float): FloatArray?
+    private external fun nativeSnnReset()
+    private external fun nativeFuzzyScore(a: ByteArray, b: ByteArray): Float
+    private external fun nativeClassifyRisk(textUtf8: ByteArray): Int
+    private external fun nativeNnapiDevices(): ByteArray?
+    private external fun nativePruneUiTree(rawTsvUtf8: ByteArray, maxNodes: Int): ByteArray?
+    private external fun nativeExtractStreamSteps(partialJsonUtf8: ByteArray): ByteArray?
+    private external fun nativeRouteSystem0(queryUtf8: ByteArray, candidatesUtf8: ByteArray, minScore: Float): FloatArray?
+    private external fun nativeDetectActiveViewport(bitmap: Bitmap): FloatArray?
+    private external fun nativeAnalyzeServoFrame(
+        curBitmap: Bitmap,
+        prevBitmap: Bitmap?,
+        vpL: Float,
+        vpT: Float,
+        vpR: Float,
+        vpB: Float,
+        cueMode: Int,
+    ): FloatArray?
+    private external fun nativeMeasureHorizontalShift(
+        beforeBitmap: Bitmap,
+        afterBitmap: Bitmap,
+        vpL: Float,
+        vpT: Float,
+        vpR: Float,
+        vpB: Float,
+    ): Float
+    private external fun nativeAnalyzeSyncServoFrame(
+        curBitmap: Bitmap,
+        prevBitmap: Bitmap?,
+        vpL: Float,
+        vpT: Float,
+        vpR: Float,
+        vpB: Float,
+        cueMode: Int,
+    ): FloatArray?
+    private external fun nativeCreateUnifiedNerve(cfg19: FloatArray): Long
+    private external fun nativeStepUnifiedNerve(
+        handle: Long,
+        bitmap: Bitmap?,
+        sameFrame: Int,
+        dtMs: Float,
+        hudFlags: Int,
+        extPulseX: Float,
+        extPulseY: Float,
+        out16: FloatArray,
+    ): Int
+    data class FsdChunkGateResult(
+        val allowPrefire: Boolean,
+        val confidence: Float,
+        val recommendedSettleMs: Long,
+    )
+
+    /**
+     * Sol-Next 7.0 Rust v5.00 `< 25 µs` Tesla FSD Receding-Horizon Action-Chunk Gate:
+     * scores whether a streamed SSE step is safe for zero-latency speculative prefire vs commit-barrier hold.
+     */
+    fun evalFsdActionChunk(
+        kind: Int,
+        priorVerified: Boolean,
+        driftStreak: Int = 0,
+        frameEntropy: Float = 0.3f,
+    ): FsdChunkGateResult {
+        if (loaded) {
+            val raw = runCatching {
+                nativeEvalFsdActionChunk(kind, if (priorVerified) 1 else 0, driftStreak, frameEntropy)
+            }.getOrNull()
+            if (raw != null && raw.size >= 3) {
+                return FsdChunkGateResult(
+                    allowPrefire = raw[0] >= 0.5f,
+                    confidence = raw[1].coerceIn(0f, 1f),
+                    recommendedSettleMs = raw[2].toLong().coerceIn(0L, 400L),
+                )
+            }
+        }
+        val allow = kind <= 2 && driftStreak <= 0
+        return FsdChunkGateResult(allow, if (allow) 0.90f else 0.25f, if (kind == 0) 0L else 55L)
+    }
+
+    /** Sol-Next 7.0 Rust v5.00 `< 1 µs` aspect-adaptive game coordinate projector (Xiaomi 20:9 & HarmonyOS foldables). */
+    fun projectGameCoord(
+        vpL: Float = 0f,
+        vpT: Float = 0f,
+        vpR: Float = 999f,
+        vpB: Float = 999f,
+        aspectRatio: Float = 16f / 9f,
+        zone: Int,
+        indexA: Int,
+        indexB: Int = 0,
+    ): Pair<Int, Int>? {
+        if (!loaded) return null
+        val raw = runCatching {
+            nativeProjectGameCoord(vpL, vpT, vpR, vpB, aspectRatio, zone, indexA, indexB)
+        }.getOrNull() ?: return null
+        if (raw.size < 2) return null
+        return raw[0].toInt().coerceIn(0, 999) to raw[1].toInt().coerceIn(0, 999)
+    }
+
+    fun feedbackFsdActionChunk(verified: Boolean, latencyMs: Float) {
+        if (loaded) {
+            runCatching { nativeFeedbackFsdActionChunk(if (verified) 1 else 0, latencyMs) }
+        }
+    }
+
+    data class BevOccupancyReport(
+        val motionFlux: Float,
+        val modalEmergence: Float,
+        val occupancyRatio: Float,
+        val settled: Boolean,
+        val recommendedWaitMs: Long,
+    )
+
+    /** Zero-copy `< 0.25 ms` Tesla FSD 16×9 BEV Spatial-Temporal Occupancy Grid & Animation Settle Detector. */
+    fun analyzeBevOccupancy(bitmap: Bitmap): BevOccupancyReport {
+        if (loaded && bitmap.config == Bitmap.Config.ARGB_8888 && !bitmap.isRecycled) {
+            val raw = runCatching { nativeAnalyzeBevOccupancy(bitmap) }.getOrNull()
+            if (raw != null && raw.size >= 5) {
+                return BevOccupancyReport(
+                    motionFlux = raw[0].coerceIn(0f, 1f),
+                    modalEmergence = raw[1].coerceIn(0f, 1f),
+                    occupancyRatio = raw[2].coerceIn(0f, 1f),
+                    settled = raw[3] >= 0.5f,
+                    recommendedWaitMs = raw[4].toLong().coerceIn(0L, 250L),
+                )
+            }
+        }
+        return BevOccupancyReport(0f, 0f, 0.5f, true, 0L)
+    }
+
+    data class JccFsdPolicyResult(
+        val bestAction: Int,
+        val confidence: Float,
+        val recommendedRolls: Int,
+        val recommendedLevelClicks: Int,
+        val allInUrgency: Float,
+        val econScore: Float,
+    )
+
+    /** `< 15 µs` Tesla FSD SwiGLU Value Network for 金铲铲之战 (`com.tencent.jkchess`). */
+    fun evalJccFsdPolicy(
+        stageMajor: Int,
+        stageMinor: Int,
+        level: Int,
+        gold: Int,
+        hp: Int,
+        winStreak: Int,
+        lossStreak: Int,
+        pairsCount: Int,
+    ): JccFsdPolicyResult? {
+        if (!loaded) return null
+        val raw = runCatching {
+            nativeEvalJccFsdPolicy(stageMajor, stageMinor, level, gold, hp, winStreak, lossStreak, pairsCount)
+        }.getOrNull() ?: return null
+        if (raw.size < 6) return null
+        return JccFsdPolicyResult(
+            bestAction = raw[0].toInt().coerceIn(0, 4),
+            confidence = raw[1].coerceIn(0f, 1f),
+            recommendedRolls = raw[2].toInt().coerceIn(0, 20),
+            recommendedLevelClicks = raw[3].toInt().coerceIn(0, 10),
+            allInUrgency = raw[4].coerceIn(0f, 1f),
+            econScore = raw[5].coerceIn(0f, 1f),
+        )
+    }
+
+    const val VAULT_SLOT_DEEPSEEK_MAIN = 0
+    const val VAULT_SLOT_ROUTER_TOKEN = 1
+    const val VAULT_SLOT_VOICE_APP_ID = 2
+    const val VAULT_SLOT_VOICE_ACCESS_KEY = 3
+    const val VAULT_SLOT_DECISION_KEY = 4
+    const val VAULT_SLOT_BRAVE_API_KEY = 8
+
+    /** True when `libsol_kernel.so` was compiled with a build-time sealed native credential vault. */
+    fun hasNativeVault(): Boolean =
+        loaded && runCatching { nativeHasVault() == 1 }.getOrDefault(false)
+
+    /**
+     * Unseals a single encrypted credential slot directly inside Rust `libsol_kernel.so`.
+     * Rust independently verifies procfs package name, APK Signature Scheme v2/v3 cert SHA-256,
+     * TracerPid (anti-debugger), and Frida/Xposed maps before deriving ChaCha20+HMAC-SHA256 keys.
+     */
+    fun unsealVaultSlot(context: android.content.Context, slot: Int): String? {
+        if (!loaded || slot !in 0..255) return null
+        val appCtx = context.applicationContext
+        val isDebuggable = (appCtx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (isDebuggable) return null
+        val certSha256 = readOwnSigningCertSha256(appCtx) ?: return null
+        val raw = runCatching {
+            nativeUnsealVaultSlot(
+                appCtx.packageName.toByteArray(Charsets.UTF_8),
+                certSha256,
+                0,
+                slot,
+            )
+        }.getOrNull() ?: return null
+        if (raw.isEmpty()) return null
+        val decoded = String(raw, Charsets.UTF_8)
+        raw.fill(0)
+        return decoded
+    }
+
+    private fun readOwnSigningCertSha256(context: android.content.Context): ByteArray? = runCatching {
+        val pm = context.packageManager
+        val info = pm.getPackageInfo(
+            context.packageName,
+            android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES,
+        )
+        val signingInfo = info.signingInfo
+        val certBytes = (signingInfo?.apkContentsSigners ?: signingInfo?.signingCertificateHistory)
+            ?.firstOrNull()
+            ?.toByteArray()
+            ?: return@runCatching null
+        java.security.MessageDigest.getInstance("SHA-256").digest(certBytes)
+    }.getOrNull()
+
+    data class BitmapDiffResult(
+        val changedRatio: Float,
+        val maxBlockChangeRatio: Float,
+        val meanAbsDiff: Float,
+        val changedPixels: Int,
+    )
+
+    /**
+     * Sol-Next v9.3.0 (Kernel v6.00): Probes CPU ISA (NEON/DotProd/I8MM/FP16/SVE2),
+     * Vulkan 1.1 Compute GPU & pipelines, OpenCL devices, Android NNAPI hardware NPUs,
+     * and Qualcomm QNN / Hexagon HTP availability. Returns UTF-8 JSON.
+     */
+    fun probeHardwareComputeJson(): String {
+        if (loaded) {
+            val raw = runCatching { nativeProbeHardwareCompute() }.getOrNull()
+            if (raw != null && raw.isNotEmpty()) {
+                return raw.toString(Charsets.UTF_8)
+            }
+        }
+        return JVM_FALLBACK_HARDWARE_PROFILE_JSON
+    }
+
+    /**
+     * Zero-copy ROI crop + bilinear resize directly between two RGBA8888 Bitmaps via
+     * Vulkan 1.1 Compute Shader (>= 720p hardware GPU) or ARM64 NEON ASM (`umull`/`umlal`/`rshrn`).
+     */
+    fun resizeCropBitmapZeroCopy(
+        src: Bitmap,
+        dst: Bitmap,
+        cropL: Int = 0,
+        cropT: Int = 0,
+        cropR: Int = src.width,
+        cropB: Int = src.height,
+    ): Boolean {
+        if (!loaded || src === dst || src.isRecycled || dst.isRecycled) return false
+        if (src.config != Bitmap.Config.ARGB_8888 || dst.config != Bitmap.Config.ARGB_8888 || !dst.isMutable) {
+            return false
+        }
+        return runCatching {
+            nativeResizeCropBitmap(src, dst, cropL, cropT, cropR, cropB) == 1
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Zero-copy `< 0.15ms` full-frame RGBA8888 bitmap difference + 4x4 block max change ratio
+     * via hand-written ARM64 NEON ASM (`ld1` + `uabd`/`uadalp`) or Vulkan 1.1 Compute.
+     */
+    fun diffBitmapsZeroCopy(bmpA: Bitmap, bmpB: Bitmap): BitmapDiffResult? {
+        if (!loaded || bmpA.isRecycled || bmpB.isRecycled) return null
+        if (bmpA.config != Bitmap.Config.ARGB_8888 || bmpB.config != Bitmap.Config.ARGB_8888) return null
+        if (bmpA.width != bmpB.width || bmpA.height != bmpB.height) return null
+        val raw = runCatching { nativeDiffBitmaps(bmpA, bmpB) }.getOrNull() ?: return null
+        if (raw.size < 4) return null
+        return BitmapDiffResult(
+            changedRatio = raw[0].coerceIn(0f, 1f),
+            maxBlockChangeRatio = raw[1].coerceIn(0f, 1f),
+            meanAbsDiff = raw[2].coerceAtLeast(0f),
+            changedPixels = raw[3].toInt().coerceAtLeast(0),
+        )
+    }
+
+    /**
+     * Quantized INT8 matrix-vector multiply (`out[r] = dot(W[r], x) * scales[r]`).
+     * Native dispatches across ARMv9 SVE2 -> I8MM -> DotProd (`sdot`) -> NEON ASM -> Vulkan GPU;
+     * transparently falls back to exact JVM math in unit tests.
+     */
+    fun q8Gemv(
+        weightsI8: ByteArray,
+        inputI8: ByteArray,
+        scales: FloatArray,
+        rows: Int,
+        cols: Int,
+    ): FloatArray {
+        if (rows <= 0 || cols <= 0) return FloatArray(0)
+        val needed = rows.toLong() * cols.toLong()
+        if (needed > weightsI8.size || cols > inputI8.size || rows > scales.size) {
+            return FloatArray(0)
+        }
+        if (loaded) {
+            val nativeOut = runCatching {
+                nativeQ8Gemv(weightsI8, inputI8, scales, rows, cols)
+            }.getOrNull()
+            if (nativeOut != null && nativeOut.size == rows) {
+                return nativeOut
+            }
+        }
+        return q8GemvJvmFallback(weightsI8, inputI8, scales, rows, cols)
+    }
+
+    /** Single-pass ARM64 NEON `fmla` FP32 cosine similarity (`-1f..+1f`) with exact JVM fallback. */
+    fun cosineSimF32(a: FloatArray, b: FloatArray): Float {
+        val n = min(a.size, b.size)
+        if (n <= 0) return 0f
+        if (loaded) {
+            val res = runCatching { nativeCosineSimF32(a, b) }.getOrNull()
+            if (res != null && res.isFinite()) return res.coerceIn(-1f, 1f)
+        }
+        return cosineSimF32JvmFallback(a, b, n)
+    }
+
+    /** Runs live on-device micro-benchmarks (Scalar vs ARM64 ASM + hardware probe) and returns UTF-8 JSON. */
+    fun runComputeBenchmarkJson(): String {
+        if (loaded) {
+            val raw = runCatching { nativeRunComputeBenchmark() }.getOrNull()
+            if (raw != null && raw.isNotEmpty()) {
+                return raw.toString(Charsets.UTF_8)
+            }
+        }
+        return runComputeBenchmarkJvmFallbackJson()
+    }
+
+    private fun q8GemvJvmFallback(
+        weightsI8: ByteArray,
+        inputI8: ByteArray,
+        scales: FloatArray,
+        rows: Int,
+        cols: Int,
+    ): FloatArray {
+        val out = FloatArray(rows)
+        for (r in 0 until rows) {
+            val base = r * cols
+            var acc = 0
+            for (c in 0 until cols) {
+                acc += weightsI8[base + c].toInt() * inputI8[c].toInt()
+            }
+            out[r] = acc.toFloat() * scales[r]
+        }
+        return out
+    }
+
+    private fun cosineSimF32JvmFallback(a: FloatArray, b: FloatArray, n: Int): Float {
+        var dot = 0.0
+        var na = 0.0
+        var nb = 0.0
+        for (i in 0 until n) {
+            val x = a[i].toDouble()
+            val y = b[i].toDouble()
+            dot += x * y
+            na += x * x
+            nb += y * y
+        }
+        val denom = kotlin.math.sqrt(na * nb)
+        return if (denom > 1e-12 && denom.isFinite()) (dot / denom).toFloat().coerceIn(-1f, 1f) else 0f
+    }
+
+    private fun runComputeBenchmarkJvmFallbackJson(): String {
+        val t0 = System.nanoTime()
+        val w = ByteArray(64 * 64) { i -> ((i * 17) % 200 - 100).toByte() }
+        val x = ByteArray(64) { i -> ((i * 13) % 200 - 100).toByte() }
+        val s = FloatArray(64) { 0.01f }
+        q8GemvJvmFallback(w, x, s, 64, 64)
+        val us = ((System.nanoTime() - t0) / 1_000.0).coerceAtLeast(1.0)
+        return buildString {
+            append("""{"kernelVersion":0,"isaTier":"jvm-fallback","benchmarks":{""")
+            append(""" "frameStats720p":{"scalarUs":0.00,"simdUs":0.00,"speedup":1.00},""".trim())
+            append(""" "frameDiff720p":{"scalarUs":0.00,"simdUs":0.00,"speedup":1.00},""".trim())
+            append(""" "resizeCropBilinear":{"scalarUs":0.00,"simdUs":0.00,"speedup":1.00},""".trim())
+            append(String.format(Locale.ROOT, "\"q8Gemv512\":{\"scalarUs\":%.2f,\"simdUs\":%.2f,\"speedup\":1.00},", us, us))
+            append(""" "q8Gemm128x32x256":{"scalarUs":0.00,"simdUs":0.00,"speedup":1.00},""".trim())
+            append(""" "cosineF32Dim1536":{"scalarUs":0.00,"simdUs":0.00,"speedup":1.00}""".trim())
+            append("""},"hardware":""")
+            append(JVM_FALLBACK_HARDWARE_PROFILE_JSON)
+            append('}')
+        }
+    }
+
+    private const val JVM_FALLBACK_HARDWARE_PROFILE_JSON =
+        """{"kernelVersion":0,"cpuIsa":{"aarch64":false,"neon":false,"dotprod":false,"i8mm":false,"fp16":false,"sve2":false,"activeQ8Tier":"jvm-fallback"},"vulkan":{"available":false,"isHardwareGpu":false,"pipelinesReady":false,"deviceName":"","deviceType":"none","apiVersion":"","maxWorkgroupInvocations":0,"maxWorkgroupSize":[0,0,0],"subgroupSize":0,"subgroupCompute":false,"spirvBytes":[0,0,0]},"opencl":{"available":false,"libraryPath":"","platformName":"","deviceName":"","vendor":"","computeUnits":0,"version":""},"nnapi":{"npuReady":false,"npuExecutionVerified":false,"npuSelfTestUs":0,"accelerators":[],"gpus":[],"cpus":[]},"qnn":{"htpAvailable":false,"htpPath":"","htpProviderSymbol":false,"systemAvailable":false,"systemPath":"","cdsprpcAvailable":false,"cdsprpcPath":""},"routing":{"frame":"jvm-fallback","matmul":"jvm-fallback","neural":"jvm-fallback"}}"""
+
+    private external fun nativeProbeHardwareCompute(): ByteArray?
+    private external fun nativeResizeCropBitmap(
+        srcBitmap: Bitmap,
+        dstBitmap: Bitmap,
+        cropL: Int,
+        cropT: Int,
+        cropR: Int,
+        cropB: Int,
+    ): Int
+    private external fun nativeDiffBitmaps(bmpA: Bitmap, bmpB: Bitmap): FloatArray?
+    private external fun nativeQ8Gemv(
+        weightsI8: ByteArray,
+        inputI8: ByteArray,
+        scales: FloatArray,
+        rows: Int,
+        cols: Int,
+    ): FloatArray?
+    private external fun nativeCosineSimF32(a: FloatArray, b: FloatArray): Float
+    private external fun nativeRunComputeBenchmark(): ByteArray?
+
+    private external fun nativeHasVault(): Int
+    private external fun nativeUnsealVaultSlot(
+        pkgBytes: ByteArray,
+        certSha256: ByteArray,
+        isDebuggable: Int,
+        slotId: Int,
+    ): ByteArray?
+    private external fun nativeUpdateUnifiedNerveButtons(handle: Long, jumpX: Float, jumpY: Float)
+    private external fun nativeDestroyUnifiedNerve(handle: Long)
+    private external fun nativeEvalFsdActionChunk(kind: Int, priorVerified: Int, driftStreak: Int, frameEntropy: Float): FloatArray?
+    private external fun nativeFeedbackFsdActionChunk(verified: Int, latencyMs: Float)
+    private external fun nativeAnalyzeBevOccupancy(bitmap: Bitmap): FloatArray?
+    private external fun nativeEvalJccFsdPolicy(
+        stageMajor: Int,
+        stageMinor: Int,
+        level: Int,
+        gold: Int,
+        hp: Int,
+        winStreak: Int,
+        lossStreak: Int,
+        pairsCount: Int,
+    ): FloatArray?
+    private external fun nativeProjectGameCoord(
+        vpL: Float,
+        vpT: Float,
+        vpR: Float,
+        vpB: Float,
+        aspectRatio: Float,
+        zone: Int,
+        indexA: Int,
+        indexB: Int,
+    ): FloatArray?
+}

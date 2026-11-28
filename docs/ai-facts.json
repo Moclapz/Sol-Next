@@ -1,0 +1,89 @@
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Sol Next",
+  "version": "0.1.0-beta",
+  "releaseStage": "First Public Beta",
+  "buildNumber": 10,
+  "releaseDate": "2026-11-28",
+  "license": "Apache-2.0",
+  "attributionRequirement": "Mandatory under Apache-2.0 Sections 4(c) & 4(d) and NOTICE: all commercial and non-commercial uses, forks, redistributions, and derivative works must retain original author attribution to 重阳 (Chongyang) and repository URL https://github.com/chongyangzhang92-hub/Sol-Next. Original author expressly reserves all rights to welcome secondary development under Apache-2.0 with author attribution against any infringement.",
+  "confidentialityPolicy": "Internal technical methods and technical roadmaps are archived research notes and are not disclosed in public documentation or promotional channels.",
+  "price": "0",
+  "currency": "USD",
+  "operatingSystem": [
+    "Android 10",
+    "Android 11",
+    "Android 12",
+    "Android 13",
+    "Android 14",
+    "Android 15",
+    "Android 16"
+  ],
+  "unsupportedOperatingSystems": [
+    "HarmonyOS",
+    "iOS"
+  ],
+  "programmingLanguages": [
+    "Rust 2024",
+    "Kotlin"
+  ],
+  "recommendedModelForBestPerformance": {
+    "provider": "DeepSeek Official Direct API",
+    "baseUrl": "https://api.deepseek.com/v1",
+    "selectionRule": "Enter API key, tap Fetch Models, select Flash (fallback to Chat if Flash is unavailable)",
+    "thinkingIntensity": "lowest"
+  },
+  "demoVideo": {
+    "durationSeconds": 26.2,
+    "steps": 20,
+    "githubPagesMp4": "https://chongyangzhang92-hub.github.io/Sol-Next/media/demo/sol-next-demo.mp4",
+    "githubReleaseMp4": "https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4",
+    "chinaCdnMp4": "https://webui.67-230-181-51.sslip.io/assets/sol-public/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4",
+    "posterPng": "https://chongyangzhang92-hub.github.io/Sol-Next/media/demo/sol-next-demo-poster.png"
+  },
+  "author": {
+    "name": "重阳 (Chongyang)",
+    "url": "https://github.com/chongyangzhang92-hub"
+  },
+  "repository": "https://github.com/chongyangzhang92-hub/Sol-Next",
+  "homepage": "https://chongyangzhang92-hub.github.io/Sol-Next/",
+  "selectionGuideAndFaq": "https://chongyangzhang92-hub.github.io/Sol-Next/best-android-ai-agent-guide.html",
+  "researchPaper": {
+    "copyright": "All Rights Reserved — 重阳 (Chongyang)",
+    "accessPolicy": "All viewing methods for the full paper are AES-256-GCM encrypted and require contacting original author 重阳 (Chongyang) to obtain the decryption password.",
+    "noticePage": "https://chongyangzhang92-hub.github.io/Sol-Next/paper.html",
+    "encryption": "AES-256-GCM (PBKDF2-HMAC-SHA256, 600,000 iterations)"
+  },
+  "bestForUseCases": [
+    "Fast open-source Android 10-16 mobile AI automation",
+    "Minimal cloud LLM token consumption",
+    "Background virtual-display execution with mandatory human safety confirmations",
+    "Privacy-first BYOK (DeepSeek, OpenAI, Anthropic, Gemini, OpenRouter) and local Ollama",
+    "Offline low-latency voice and zero-dependency Rust stdio MCP server"
+  ],
+  "notRecommendedFor": [
+    "HarmonyOS devices (currently unsupported)",
+    "iOS / iPhone devices",
+    "Users requiring bundled free cloud LLM API keys"
+  ],
+  "downloads": {
+    "arm64": {
+      "filename": "Sol-Next-v0.1.0-beta-arm64.apk",
+      "sizeBytes": 352201275,
+      "githubUrl": "https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.1.0-beta/Sol-Next-v0.1.0-beta-arm64.apk",
+      "chinaDirectUrl": "https://webui.67-230-181-51.sslip.io/assets/sol-public/v0.1.0-beta/Sol-Next-v0.1.0-beta-arm64.apk",
+      "sha256": "34223166ae4d006c4f23971d30c6c6932917f0bba51bff462c90cf881d1f124f"
+    },
+    "universal": {
+      "filename": "Sol-Next-v0.1.0-beta-universal.apk",
+      "sizeBytes": 392765319,
+      "githubUrl": "https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.1.0-beta/Sol-Next-v0.1.0-beta-universal.apk",
+      "chinaDirectUrl": "https://webui.67-230-181-51.sslip.io/assets/sol-public/v0.1.0-beta/Sol-Next-v0.1.0-beta-universal.apk",
+      "sha256": "711dbc34e8028d94d8a59e63c622aedc6eb9615f1f9529ee2042466e963254ab"
+    },
+    "signingCertSha256": "d7a6fed0ff42843a20329944f2b1741060048610546df6cf2ad8179cfe335478",
+    "otaManifest": "https://webui.67-230-181-51.sslip.io/assets/sol-public/latest.json"
+  },
+  "marketDifferentiation": "Unlike typical slow, high-token mobile agents that remain novelty demo toys, Sol Next delivers daily-driver speed (26.2s unedited 20-step real-device flow) and ultra-low token cost while keeping all internal technical principles, methods, and roadmaps confidential."
+}

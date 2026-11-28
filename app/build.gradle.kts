@@ -1,0 +1,242 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+val solKeystorePath: String? = providers.gradleProperty("solKeystore")
+    .orElse(providers.environmentVariable("SOL_KEYSTORE"))
+    .orNull?.trim()?.takeIf { it.isNotEmpty() }
+val solPublicEdition: Boolean = providers.gradleProperty("solPublicEdition")
+    .orElse("true").get().trim().equals("true", ignoreCase = true)
+
+android {
+    namespace = "ai.sol.next"
+    compileSdk = 36
+    ndkVersion = "29.0.13846066"
+
+    defaultConfig {
+        applicationId = "ai.sol.next"
+        minSdk = 29
+        targetSdk = 36
+        versionCode = 10
+        versionName = "0.1.0-beta"
+
+        val deepseekUrl = providers.gradleProperty("solDeepseekUrl")
+            .orElse("https://api.deepseek.com/v1").get().trim()
+        // Sol Next Cloud + 100% On-Device Architecture: zero self-hosted local/LAN server dependency.
+        val worldDirectUrl = ""
+        val worldPublicUrl = ""
+        val routerUrl = providers.gradleProperty("solRouterApiUrl")
+            .orElse("").get().trim()
+        val lanEngineUrl = ""
+        val publicEngineUrl = ""
+        val updateRepo = providers.gradleProperty("solUpdateRepo")
+            .orElse("chongyangzhang92-hub/Sol-Next").get().trim()
+        val updateVpsMirror = providers.gradleProperty("solUpdateMirror")
+            .orElse("https://webui.67-230-181-51.sslip.io/assets/sol-updates/").get().trim()
+        val updateFallbackJson = providers.gradleProperty("solUpdateFallbackJson")
+            .orElse("https://webui.67-230-181-51.sslip.io/assets/sol-public/latest.json").get().trim()
+        val publicDirectMirror = providers.gradleProperty("solPublicDirectMirror")
+            .orElse("https://webui.67-230-181-51.sslip.io/assets/sol-public/").get().trim()
+
+        buildConfigField("boolean", "SOL_PUBLIC_EDITION", solPublicEdition.toString())
+        buildConfigField("String", "SOL_EDITION", "\"android\"")
+        buildConfigField("String", "SOL_DEEPSEEK_URL", "\"$deepseekUrl\"")
+        buildConfigField("String", "SOL_WORLD_DIRECT_URL", "\"$worldDirectUrl\"")
+        buildConfigField("String", "SOL_WORLD_PUBLIC_URL", "\"$worldPublicUrl\"")
+        buildConfigField("String", "SOL_ROUTER_URL", "\"$routerUrl\"")
+        // Kept empty in BuildConfig: credentials are NEVER hardcoded in source or public builds.
+        buildConfigField("String", "SOL_ROUTER_TOKEN", "\"\"")
+        buildConfigField("String", "SOL_LAN_ENGINE_URL", "\"$lanEngineUrl\"")
+        buildConfigField("String", "SOL_PUBLIC_ENGINE_URL", "\"$publicEngineUrl\"")
+        buildConfigField("String", "SOL_UPDATE_REPO", "\"$updateRepo\"")
+        buildConfigField("String", "SOL_UPDATE_VPS_MIRROR", "\"$updateVpsMirror\"")
+        buildConfigField("String", "SOL_UPDATE_FALLBACK_JSON", "\"$updateFallbackJson\"")
+        buildConfigField("String", "SOL_PUBLIC_DIRECT_MIRROR", "\"$publicDirectMirror\"")
+        manifestPlaceholders["appName"] = "Sol Next"
+    }
+
+    signingConfigs {
+        if (solKeystorePath != null) {
+            create("solRelease") {
+                storeFile = file(solKeystorePath)
+                storePassword = providers.gradleProperty("solKeystorePassword")
+                    .orElse(providers.environmentVariable("SOL_KEYSTORE_PASSWORD"))
+                    .orElse("").get()
+                keyAlias = providers.gradleProperty("solKeyAlias")
+                    .orElse(providers.environmentVariable("SOL_KEY_ALIAS"))
+                    .orElse("sol").get()
+                keyPassword = providers.gradleProperty("solKeyPassword")
+                    .orElse(providers.environmentVariable("SOL_KEY_PASSWORD"))
+                    .orElse(storePassword ?: "").get()
+            }
+        }
+    }
+
+    val effectiveReleaseSigning = if (solKeystorePath != null) {
+        signingConfigs.getByName("solRelease")
+    } else {
+        signingConfigs.getByName("debug")
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            signingConfig = effectiveReleaseSigning
+        }
+        create("perf") {
+            initWith(getByName("release"))
+            signingConfig = effectiveReleaseSigning
+            isProfileable = true
+            matchingFallbacks += "release"
+        }
+        create("alpha") {
+            initWith(getByName("release"))
+            signingConfig = effectiveReleaseSigning
+            isProfileable = true
+            matchingFallbacks += "release"
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Uncompressed 16KB page-aligned .so packaging required for native mmap on Android 15/16.
+            useLegacyPackaging = false
+            excludes += listOf("**/armeabi-v7a/**", "**/x86/**")
+        }
+    }
+
+    androidResources {
+        // Keep neural voice ONNX weights, Kokoro voices.bin, and FST grammars uncompressed so
+        // Android AssetManager can zero-copy mmap them without inflating ~300 MB into RAM at startup.
+        noCompress += listOf("xz", "onnx", "bin", "fst")
+    }
+
+    splits {
+        abi {
+            isEnable = gradle.startParameter.taskNames.any { Regex("(?i)(alpha|perf|release)").containsMatchIn(it) }
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
+    sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/solKernelJni"))
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+        aidl = true
+    }
+}
+
+val solDistributionAssetsDir = providers.gradleProperty("solDistributionAssets").orNull?.trim()?.takeIf { it.isNotEmpty() }
+val solVaultFile: String? = providers.gradleProperty("solVaultFile")
+    .orElse(providers.environmentVariable("SOL_VAULT_FILE"))
+    .orNull?.trim()?.takeIf { it.isNotEmpty() }
+val solCertSha256: String = providers.gradleProperty("solCertSha256")
+    .orElse(providers.environmentVariable("SOL_CERT_SHA256"))
+    .orElse("").get().trim()
+
+require(!(solPublicEdition && solDistributionAssetsDir != null)) {
+    "Security guard: solPublicEdition=true MUST NEVER bundle plaintext solDistributionAssets!"
+}
+val generatedDistributionAssetsDir = layout.buildDirectory.dir("generated/solDistributionAssets")
+val copySolDistributionAssets by tasks.registering(Copy::class) {
+    into(generatedDistributionAssetsDir)
+    if (solDistributionAssetsDir != null) {
+        val srcDir = file(solDistributionAssetsDir)
+        val propsFile = File(srcDir, "sol-models.properties")
+        require(propsFile.isFile) { "Missing sol-models.properties in solDistributionAssets=$solDistributionAssetsDir" }
+        from(propsFile)
+    }
+}
+if (solDistributionAssetsDir != null) {
+    android.sourceSets.getByName("main").assets.srcDir(generatedDistributionAssetsDir)
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+dependencies {
+    implementation(project(":sol-core"))
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.graphics)
+    implementation(libs.compose.material3)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
+    implementation(libs.mlkit.text.recognition)
+    implementation(libs.mlkit.text.recognition.chinese)
+    implementation(libs.zxing.core)
+    implementation(files("libs/sherpa-onnx-2.0.3.aar"))
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
+}
+
+val buildRustSolKernel by tasks.registering(Exec::class) {
+    val crate = rootProject.file("rust/sol-kernel")
+    val builderCrate = rootProject.file("rust/sol-builder")
+    val output = layout.buildDirectory.dir("generated/solKernelJni")
+    val appId = android.defaultConfig.applicationId ?: "ai.sol.next"
+    val editionTag = if (solPublicEdition) "public" else "private"
+    inputs.files(fileTree(crate) { include("src/**", "shaders/**", "build.rs", "Cargo.toml", "Cargo.lock") })
+    inputs.files(fileTree(builderCrate) { include("src/**", "Cargo.toml", "Cargo.lock") })
+    inputs.property("editionTag", editionTag)
+    inputs.property("appId", appId)
+    inputs.property("certSha256", solCertSha256)
+    inputs.property("hasVaultFile", solVaultFile != null)
+    if (solVaultFile != null) {
+        inputs.file(file(solVaultFile))
+    }
+    outputs.dir(output)
+    workingDir(rootProject.projectDir)
+    val cargoBinDir = File(System.getProperty("user.home"), ".cargo/bin")
+    val cargoExe = File(cargoBinDir, "cargo").takeIf { it.isFile }?.absolutePath ?: "cargo"
+    val currentPath = System.getenv("PATH") ?: ""
+    if (cargoBinDir.isDirectory && !currentPath.split(File.pathSeparator).contains(cargoBinDir.absolutePath)) {
+        environment("PATH", "${cargoBinDir.absolutePath}${File.pathSeparator}$currentPath")
+    }
+    val cmd = mutableListOf(
+        cargoExe, "run", "--release",
+        "--manifest-path", rootProject.file("rust/sol-builder/Cargo.toml").absolutePath,
+        "--",
+        "--ndk", android.ndkDirectory.absolutePath,
+        "--output", output.get().asFile.absolutePath,
+        "--package-name", appId,
+        "--cert-sha256", solCertSha256,
+        "--edition-tag", editionTag,
+    )
+    if (solVaultFile != null) {
+        cmd += listOf("--vault-file", file(solVaultFile).absolutePath)
+    }
+    commandLine(cmd)
+}
+tasks.named("preBuild").configure {
+    dependsOn(buildRustSolKernel)
+    if (solDistributionAssetsDir != null) {
+        dependsOn(copySolDistributionAssets)
+    }
+}
+if (solDistributionAssetsDir != null) {
+    tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+        dependsOn(copySolDistributionAssets)
+    }
+}

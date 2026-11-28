@@ -1,0 +1,946 @@
+/*
+ * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project
+ * Licensed under the Apache License, Version 2.0.
+ */
+
+package ai.sol.next.settings
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * Zero-Config Settings Store for Sol Next.
+ *
+ * Every flagship intelligence & perception capability defaults to ON (`true`) out of the box
+ * (with `voiceAutoSpeak = false` so Sol never speaks unexpectedly in public).
+ */
+class SolSettingsStore internal constructor(
+    private val prefs: SharedPreferences,
+) {
+    constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+    )
+
+    private val _parallelDualMind = MutableStateFlow(prefs.getBoolean(K_PARALLEL_DUAL_MIND, true))
+    val parallelDualMind: StateFlow<Boolean> = _parallelDualMind.asStateFlow()
+
+    private val _speculativeLookahead = MutableStateFlow(prefs.getBoolean(K_SPECULATIVE_LOOKAHEAD, true))
+    val speculativeLookahead: StateFlow<Boolean> = _speculativeLookahead.asStateFlow()
+
+    private val _vlaConvergence = MutableStateFlow(prefs.getBoolean(K_VLA_CONVERGENCE, true))
+    val vlaConvergence: StateFlow<Boolean> = _vlaConvergence.asStateFlow()
+
+    private val _causalShield = MutableStateFlow(false)
+    val causalShield: StateFlow<Boolean> = _causalShield.asStateFlow()
+
+    private val _microRecovery = MutableStateFlow(prefs.getBoolean(K_MICRO_RECOVERY, true))
+    val microRecovery: StateFlow<Boolean> = _microRecovery.asStateFlow()
+
+    private val _backgroundVirtualDisplay = MutableStateFlow(prefs.getBoolean(K_BACKGROUND_VDISPLAY, true))
+    val backgroundVirtualDisplay: StateFlow<Boolean> = _backgroundVirtualDisplay.asStateFlow()
+
+    private val _personalPerceptionAllApps = MutableStateFlow(prefs.getBoolean(K_PERSONAL_ALL_APPS, true))
+    val personalPerceptionAllApps: StateFlow<Boolean> = _personalPerceptionAllApps.asStateFlow()
+
+    private val _personalNotifications = MutableStateFlow(prefs.getBoolean(K_PERSONAL_NOTIFICATIONS, true))
+    val personalNotifications: StateFlow<Boolean> = _personalNotifications.asStateFlow()
+
+    private val _personalHabits = MutableStateFlow(prefs.getBoolean(K_PERSONAL_HABITS, true))
+    val personalHabits: StateFlow<Boolean> = _personalHabits.asStateFlow()
+
+    private val _personalProactiveMessages = MutableStateFlow(prefs.getBoolean(K_PERSONAL_PROACTIVE_MSG, true))
+    val personalProactiveMessages: StateFlow<Boolean> = _personalProactiveMessages.asStateFlow()
+
+    private val _personalProactiveNotifications = MutableStateFlow(prefs.getBoolean(K_PERSONAL_PROACTIVE_NOTIF, true))
+    val personalProactiveNotifications: StateFlow<Boolean> = _personalProactiveNotifications.asStateFlow()
+
+    private val _floatingCapsule = MutableStateFlow(prefs.getBoolean(K_FLOATING_CAPSULE, true))
+    val floatingCapsule: StateFlow<Boolean> = _floatingCapsule.asStateFlow()
+
+    private val _deepseekEffort = MutableStateFlow(prefs.getString(K_DEEPSEEK_EFFORT, "low") ?: "low")
+    val deepseekEffort: StateFlow<String> = _deepseekEffort.asStateFlow()
+
+    private val _voiceAutoSpeak = MutableStateFlow(prefs.getBoolean(K_VOICE_AUTO_SPEAK, false))
+    val voiceAutoSpeak: StateFlow<Boolean> = _voiceAutoSpeak.asStateFlow()
+
+    /**
+     * Task execution voice broadcast policy:
+     * - `"off"`: Never auto-speak during/after phone automation tasks.
+     * - `"headset_bt"`: Default — silent on phone speaker; automatically enabled when earphones or car Bluetooth connect.
+     * - `"always"`: Always speak concise task outcomes aloud.
+     */
+    private val _taskVoiceBroadcastMode = MutableStateFlow(
+        normalizeTaskVoiceBroadcastMode(
+            prefs.getString(
+                K_TASK_VOICE_BROADCAST_MODE,
+                if (prefs.getBoolean(K_VOICE_AUTO_SPEAK, false)) TASK_VOICE_ALWAYS else TASK_VOICE_HEADSET_BT,
+            ),
+        ),
+    )
+    val taskVoiceBroadcastMode: StateFlow<String> = _taskVoiceBroadcastMode.asStateFlow()
+
+    /** Hands-free Notification Voice Readout (`通知语音朗读` for driving, resting, busy hands). */
+    private val _notificationVoiceReadout = MutableStateFlow(prefs.getBoolean(K_NOTIFY_VOICE_READOUT, false))
+    val notificationVoiceReadout: StateFlow<Boolean> = _notificationVoiceReadout.asStateFlow()
+
+    /** Optional: only announce notifications when headphones or car Bluetooth audio is connected. */
+    private val _notificationReadoutHeadsetOnly = MutableStateFlow(prefs.getBoolean(K_NOTIFY_READOUT_HEADSET_ONLY, false))
+    val notificationReadoutHeadsetOnly: StateFlow<Boolean> = _notificationReadoutHeadsetOnly.asStateFlow()
+
+    /** Privacy protection: hide OTP verification codes and sensitive digits when reading notifications aloud (default ON). */
+    private val _notificationReadoutHideOtp = MutableStateFlow(prefs.getBoolean(K_NOTIFY_READOUT_HIDE_OTP, true))
+    val notificationReadoutHideOtp: StateFlow<Boolean> = _notificationReadoutHideOtp.asStateFlow()
+
+    /** Scope filter for notification readout: `"important"` | `"messaging"` | `"all"`. */
+    private val _notificationReadoutScope = MutableStateFlow(
+        normalizeReadoutScope(prefs.getString(K_NOTIFY_READOUT_SCOPE, "important")),
+    )
+    val notificationReadoutScope: StateFlow<String> = _notificationReadoutScope.asStateFlow()
+
+    /** Zero-idle-battery hardware stop gestures & environment/privacy controls for Notification Voice Readout. */
+    private val _notificationReadoutShakeStop = MutableStateFlow(prefs.getBoolean(K_NOTIFY_READOUT_SHAKE_STOP, true))
+    val notificationReadoutShakeStop: StateFlow<Boolean> = _notificationReadoutShakeStop.asStateFlow()
+
+    /** Shake-to-stop sensitivity: `1=轻柔 (10.5 m/s²)`, `2=标准 (13.5 m/s²)`, `3=防误触 (18.0 m/s²)`. */
+    private val _notificationReadoutShakeSensitivity = MutableStateFlow(
+        prefs.getInt(K_NOTIFY_READOUT_SHAKE_SENSITIVITY, 2).coerceIn(1, 3),
+    )
+    val notificationReadoutShakeSensitivity: StateFlow<Int> = _notificationReadoutShakeSensitivity.asStateFlow()
+
+    /** Wave hand over proximity sensor to stop readout instantly (pocket-safe: ignores already-covered state). */
+    private val _notificationReadoutWaveStop = MutableStateFlow(prefs.getBoolean(K_NOTIFY_READOUT_WAVE_STOP, true))
+    val notificationReadoutWaveStop: StateFlow<Boolean> = _notificationReadoutWaveStop.asStateFlow()
+
+    /** Press Volume Up/Down/Mute or headset button anywhere to stop readout immediately. */
+    private val _notificationReadoutVolumeStop = MutableStateFlow(prefs.getBoolean(K_NOTIFY_READOUT_VOLUME_STOP, true))
+    val notificationReadoutVolumeStop: StateFlow<Boolean> = _notificationReadoutVolumeStop.asStateFlow()
+
+    /** Honour Android Do-Not-Disturb & Silent ringer modes (default ON). */
+    private val _notificationReadoutRespectDnd = MutableStateFlow(prefs.getBoolean(K_NOTIFY_READOUT_RESPECT_DND, true))
+    val notificationReadoutRespectDnd: StateFlow<Boolean> = _notificationReadoutRespectDnd.asStateFlow()
+
+    /** Only announce notifications when the screen is off or device is locked. */
+    private val _notificationReadoutScreenOffOnly = MutableStateFlow(prefs.getBoolean(K_NOTIFY_READOUT_SCREEN_OFF_ONLY, false))
+    val notificationReadoutScreenOffOnly: StateFlow<Boolean> = _notificationReadoutScreenOffOnly.asStateFlow()
+
+    /** Private Mode: announce only app name & sender without reading private message body aloud. */
+    private val _notificationReadoutPrivateMode = MutableStateFlow(prefs.getBoolean(K_NOTIFY_READOUT_PRIVATE_MODE, false))
+    val notificationReadoutPrivateMode: StateFlow<Boolean> = _notificationReadoutPrivateMode.asStateFlow()
+
+    /** Media playback behavior during readout: `"duck"` (lower volume) | `"pause"` (pause media) | `"skip"` (skip when playing). */
+    private val _notificationReadoutMediaMode = MutableStateFlow(
+        normalizeReadoutMediaMode(prefs.getString(K_NOTIFY_READOUT_MEDIA_MODE, MEDIA_MODE_DUCK)),
+    )
+    val notificationReadoutMediaMode: StateFlow<String> = _notificationReadoutMediaMode.asStateFlow()
+
+    /** Notification readout speech speed (`0.8f..1.6f`, default `1.08f`). */
+    private val _notificationReadoutSpeed = MutableStateFlow(
+        prefs.getFloat(K_NOTIFY_READOUT_SPEED, 1.08f).coerceIn(0.8f, 1.6f),
+    )
+    val notificationReadoutSpeed: StateFlow<Float> = _notificationReadoutSpeed.asStateFlow()
+
+    /** Notification readout max character cap (`45` short, `90` standard, `180` full). */
+    private val _notificationReadoutMaxChars = MutableStateFlow(
+        normalizeReadoutMaxChars(prefs.getInt(K_NOTIFY_READOUT_MAX_CHARS, 90)),
+    )
+    val notificationReadoutMaxChars: StateFlow<Int> = _notificationReadoutMaxChars.asStateFlow()
+
+    /** Comma/space separated keywords to silently ignore during notification readout (e.g. `广告, 推广, 抽奖`). */
+    private val _notificationReadoutBlockedKeywords = MutableStateFlow(
+        prefs.getString(K_NOTIFY_READOUT_BLOCKED_KEYWORDS, "").orEmpty(),
+    )
+    val notificationReadoutBlockedKeywords: StateFlow<String> = _notificationReadoutBlockedKeywords.asStateFlow()
+
+    private val _themeMode = MutableStateFlow(normalizeThemeMode(prefs.getString(K_THEME_MODE, "light")))
+    val themeMode: StateFlow<String> = _themeMode.asStateFlow()
+
+    /** App UI language (`"auto"` follows phone system language strictly, or any `SolLanguage.code`). */
+    private val _appLanguage = MutableStateFlow(normalizeAppLanguage(prefs.getString(K_APP_LANGUAGE, "auto")))
+    val appLanguage: StateFlow<String> = _appLanguage.asStateFlow()
+
+    /** 24kHz On-Device Kokoro v1.1 Neural Voice speaker preset (`3=自然女声, 5=温柔女声, 58=沉稳男声, 1=英文 Sol`). */
+    private val _neuralVoiceSid = MutableStateFlow(
+        normalizeNeuralVoiceSid(prefs.getInt(K_NEURAL_VOICE_SID, VOICE_SID_ZH_FEMALE_NATURAL)),
+    )
+    val neuralVoiceSid: StateFlow<Int> = _neuralVoiceSid.asStateFlow()
+
+    private val _zeroAnimationTurbo = MutableStateFlow(prefs.getBoolean(K_ZERO_ANIMATION_TURBO, true))
+    val zeroAnimationTurbo: StateFlow<Boolean> = _zeroAnimationTurbo.asStateFlow()
+
+    /** On-device zero-config Privacy Firewall (masks ID/bank-card/API keys locally before cloud calls). */
+    private val _privacyFirewall = MutableStateFlow(prefs.getBoolean(K_PRIVACY_FIREWALL, true))
+    val privacyFirewall: StateFlow<Boolean> = _privacyFirewall.asStateFlow()
+
+    /** Full-Autopilot Geek Mode ("全自动极客狂飙模式"): disables confirmation interruptions for uninterrupted autonomy. */
+    private val _fullAutopilotMode = MutableStateFlow(prefs.getBoolean(K_FULL_AUTOPILOT_MODE, false))
+    val fullAutopilotMode: StateFlow<Boolean> = _fullAutopilotMode.asStateFlow()
+
+    /** Anonymous usage telemetry opt-in (strictly OFF by default — privacy first). */
+    private val _shareUsageData = MutableStateFlow(prefs.getBoolean(K_SHARE_USAGE_DATA, false))
+    val shareUsageData: StateFlow<Boolean> = _shareUsageData.asStateFlow()
+
+    /** Autonomous background OTA check, push notification, and Wi-Fi pre-download (default ON). */
+    private val _autoOtaUpdate = MutableStateFlow(prefs.getBoolean(K_AUTO_OTA_UPDATE, true))
+    val autoOtaUpdate: StateFlow<Boolean> = _autoOtaUpdate.asStateFlow()
+
+    /** True once the user explicitly skipped Step 3 (Wireless Debugging) in first-launch onboarding. */
+    private val _onboardingWirelessSkipped = MutableStateFlow(prefs.getBoolean(K_ONBOARDING_WIRELESS_SKIPPED, false))
+    val onboardingWirelessSkipped: StateFlow<Boolean> = _onboardingWirelessSkipped.asStateFlow()
+
+    /** True once the user has completed or dismissed first-launch permission onboarding at least once.
+     * Prevents aggressive Chinese OEM ROMs (MIUI/HyperOS/ColorOS/OriginOS/HarmonyOS) that kill AccessibilityService
+     * on swipe-away from trapping the user in an endless "开启无障碍" onboarding prompt on every reopen! */
+    private val _onboardingCompletedOnce = MutableStateFlow(prefs.getBoolean(K_ONBOARDING_COMPLETED_ONCE, false))
+    val onboardingCompletedOnce: StateFlow<Boolean> = _onboardingCompletedOnce.asStateFlow()
+
+    /** Strictly true ONLY after the user has genuinely granted all mandatory permissions (Mic+Notif+Calls, Accessibility, Overlay, Battery). Never set by any skip action. */
+    private val _mandatoryPermsVerified = MutableStateFlow(prefs.getBoolean(K_MANDATORY_PERMS_VERIFIED_V2, false))
+    val mandatoryPermsVerified: StateFlow<Boolean> = _mandatoryPermsVerified.asStateFlow()
+
+    /** Keeps screen bright and awake while executing AI tasks (released immediately when idle). */
+    private val _keepScreenOnDuringTask = MutableStateFlow(prefs.getBoolean(K_KEEP_SCREEN_ON_TASK, true))
+    val keepScreenOnDuringTask: StateFlow<Boolean> = _keepScreenOnDuringTask.asStateFlow()
+
+    /** Blocks accidental human touches on Display 0 while AI actively drives a main-screen task. */
+    private val _touchGuardDuringTask = MutableStateFlow(prefs.getBoolean(K_TOUCH_GUARD_TASK, true))
+    val touchGuardDuringTask: StateFlow<Boolean> = _touchGuardDuringTask.asStateFlow()
+
+    /** Safe-by-default sensitive operation & sensitive app allow toggles (all OFF -> always ask user first!). */
+    private val _allowSensitivePayment = MutableStateFlow(prefs.getBoolean(K_ALLOW_SENSITIVE_PAYMENT, false))
+    val allowSensitivePayment: StateFlow<Boolean> = _allowSensitivePayment.asStateFlow()
+
+    private val _allowSensitiveWechat = MutableStateFlow(prefs.getBoolean(K_ALLOW_SENSITIVE_WECHAT, false))
+    val allowSensitiveWechat: StateFlow<Boolean> = _allowSensitiveWechat.asStateFlow()
+
+    private val _allowSensitiveSystemOps = MutableStateFlow(prefs.getBoolean(K_ALLOW_SENSITIVE_SYSTEM, false))
+    val allowSensitiveSystemOps: StateFlow<Boolean> = _allowSensitiveSystemOps.asStateFlow()
+
+    /** User's 1-tap pinned personal automation shortcuts (stored strictly on-device, zero cloud sync). */
+    private val _pinnedShortcuts = MutableStateFlow(loadShortcuts(prefs))
+    val pinnedShortcuts: StateFlow<List<String>> = _pinnedShortcuts.asStateFlow()
+
+    private val apiKeyCipher = ai.sol.next.personal.SolLocalCipher(KEY_CIPHER_ALIAS)
+
+    // BYOK (Bring Your Own Key) user model API configuration — stored strictly encrypted on-device only.
+    private val _customApiBaseUrl = MutableStateFlow(
+        prefs.getString(K_CUSTOM_API_BASE_URL, DEFAULT_BYOK_BASE_URL).orEmpty().ifBlank { DEFAULT_BYOK_BASE_URL },
+    )
+    val customApiBaseUrl: StateFlow<String> = _customApiBaseUrl.asStateFlow()
+
+    private val _customApiKey = MutableStateFlow(loadEncryptedApiKey(prefs))
+    val customApiKey: StateFlow<String> = _customApiKey.asStateFlow()
+
+    private val _customModelId = MutableStateFlow(prefs.getString(K_CUSTOM_MODEL_ID, "").orEmpty())
+    val customModelId: StateFlow<String> = _customModelId.asStateFlow()
+
+    private val _customApiProtocol = MutableStateFlow(
+        ai.sol.next.core.net.SolProviderGateway.normalizeProtocol(prefs.getString(K_CUSTOM_API_PROTOCOL, "auto")),
+    )
+    val customApiProtocol: StateFlow<String> = _customApiProtocol.asStateFlow()
+
+    /** Multi-model custom profiles stored encrypted on-device (supports API Key, Subscription OAuth, Sub2API, and New API!). */
+    data class CustomModelProfile(
+        val id: String,
+        val displayName: String,
+        val baseUrl: String,
+        val modelId: String,
+        val apiKey: String,
+        val effort: String = "low",
+        val authMode: String = "api_key",
+        val subscriptionProvider: String = "",
+        val protocol: String = "auto",
+        val cachedModels: List<String> = emptyList(),
+    )
+
+    private val _customModelProfiles = MutableStateFlow(loadEncryptedModelProfiles(prefs))
+    val customModelProfiles: StateFlow<List<CustomModelProfile>> = _customModelProfiles.asStateFlow()
+
+    private val _activeModelProfileId = MutableStateFlow(
+        prefs.getString(K_ACTIVE_MODEL_PROFILE_ID, null)?.takeIf { it.isNotBlank() }
+            ?: if (_customApiKey.value.isNotBlank()) "legacy_custom" else BUILTIN_DEEPSEEK_FLASH,
+    )
+    val activeModelProfileId: StateFlow<String> = _activeModelProfileId.asStateFlow()
+
+    private fun loadEncryptedModelProfiles(store: SharedPreferences): List<CustomModelProfile> {
+        val enc = store.getString(K_CUSTOM_MODEL_PROFILES_ENC, "").orEmpty()
+        if (enc.isBlank()) return emptyList()
+        val raw = runCatching { apiKeyCipher.decryptStringFromBase64(enc) }.getOrNull().orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = profilesJson.parseToJsonElement(raw).jsonArray
+            buildList {
+                for (i in arr.indices) {
+                    val o = runCatching { arr[i].jsonObject }.getOrNull() ?: continue
+                    val id = (o["id"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                    val name = (o["name"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                    val url = (o["url"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                    val model = (o["model"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                    val key = (o["key"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                    val eff = (o["effort"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifBlank { "low" }
+                    val authMode = (o["authMode"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifBlank { "api_key" }
+                    val subProvider = (o["subProvider"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                    val protocol = ai.sol.next.core.net.SolProviderGateway.normalizeProtocol(
+                        (o["protocol"] as? JsonPrimitive)?.contentOrNull,
+                    )
+                    val cachedModels = runCatching {
+                        o["cachedModels"]?.jsonArray?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                    }.getOrNull().orEmpty().take(60)
+                    if (id.isNotBlank() && name.isNotBlank() && url.isNotBlank()) {
+                        add(CustomModelProfile(id, name, url, model, key, eff, authMode, subProvider, protocol, cachedModels))
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun persistModelProfiles(list: List<CustomModelProfile>) {
+        val arr = buildJsonArray {
+            list.forEach { p ->
+                add(
+                    buildJsonObject {
+                        put("id", p.id)
+                        put("name", p.displayName)
+                        put("url", p.baseUrl)
+                        put("model", p.modelId)
+                        put("key", p.apiKey)
+                        put("effort", p.effort)
+                        put("authMode", p.authMode)
+                        put("subProvider", p.subscriptionProvider)
+                        put("protocol", p.protocol)
+                        if (p.cachedModels.isNotEmpty()) {
+                            put(
+                                "cachedModels",
+                                buildJsonArray {
+                                    p.cachedModels.take(60).forEach { m -> add(JsonPrimitive(m)) }
+                                },
+                            )
+                        }
+                    },
+                )
+            }
+        }
+        val enc = runCatching { apiKeyCipher.encryptStringToBase64(arr.toString()) }.getOrDefault("")
+        prefs.edit().putString(K_CUSTOM_MODEL_PROFILES_ENC, enc).apply()
+        _customModelProfiles.value = list
+    }
+
+    /** Adds a new user-defined custom model profile (API Key, Sub2API, New API, or Subscription OAuth). */
+    fun addCustomModelProfile(
+        displayName: String,
+        baseUrl: String,
+        modelId: String,
+        apiKey: String,
+        effort: String = "low",
+        activateNow: Boolean = true,
+        authMode: String = "api_key",
+        subscriptionProvider: String = "",
+        protocol: String = "auto",
+        cachedModels: List<String> = emptyList(),
+    ): CustomModelProfile {
+        val cleanUrl = ai.sol.next.core.net.SolProviderGateway.normalizeGatewayBaseUrl(baseUrl)
+            .ifBlank { normalizeByokBaseUrl(baseUrl) }
+        val cleanModel = modelId.trim().ifBlank { defaultModelForBaseUrl(cleanUrl) }
+        val cleanName = displayName.trim().ifBlank { cleanModel.take(22) }
+        val cleanKey = normalizeApiKey(apiKey)
+        val cleanEffort = if (effort.equals("high", ignoreCase = true)) "high" else "low"
+        val cleanAuth = if (authMode == "subscription_oauth") "subscription_oauth" else "api_key"
+        val cleanProto = ai.sol.next.core.net.SolProviderGateway.normalizeProtocol(protocol)
+        val cleanModels = (listOf(cleanModel) + cachedModels).map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(60)
+        val profile = CustomModelProfile(
+            id = "custom_${System.currentTimeMillis()}",
+            displayName = cleanName,
+            baseUrl = cleanUrl,
+            modelId = cleanModel,
+            apiKey = cleanKey,
+            effort = cleanEffort,
+            authMode = cleanAuth,
+            subscriptionProvider = subscriptionProvider.trim(),
+            protocol = cleanProto,
+            cachedModels = cleanModels,
+        )
+        val updated = _customModelProfiles.value + profile
+        persistModelProfiles(updated)
+        if (activateNow) {
+            selectModelProfile(profile.id)
+        }
+        return profile
+    }
+
+    /** Updates an existing custom model profile in-place (preserving its ID and cached models). */
+    fun updateCustomModelProfile(
+        profileId: String,
+        displayName: String,
+        baseUrl: String,
+        modelId: String,
+        apiKey: String,
+        effort: String = "low",
+        authMode: String = "api_key",
+        subscriptionProvider: String = "",
+        protocol: String = "auto",
+        cachedModels: List<String>? = null,
+        activateNow: Boolean = true,
+    ): CustomModelProfile? {
+        val existing = _customModelProfiles.value.firstOrNull { it.id == profileId } ?: return null
+        val cleanUrl = ai.sol.next.core.net.SolProviderGateway.normalizeGatewayBaseUrl(baseUrl)
+            .ifBlank { normalizeByokBaseUrl(baseUrl) }
+        val cleanModel = modelId.trim().ifBlank { existing.modelId }
+        val cleanName = displayName.trim().ifBlank { existing.displayName }
+        val cleanKey = normalizeApiKey(apiKey).ifBlank { existing.apiKey }
+        val cleanEffort = if (effort.equals("high", ignoreCase = true)) "high" else "low"
+        val cleanAuth = if (authMode == "subscription_oauth") "subscription_oauth" else "api_key"
+        val cleanProto = ai.sol.next.core.net.SolProviderGateway.normalizeProtocol(protocol)
+        val mergedModels = ((listOf(cleanModel) + (cachedModels ?: existing.cachedModels)))
+            .map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(60)
+        val updatedProfile = existing.copy(
+            displayName = cleanName,
+            baseUrl = cleanUrl,
+            modelId = cleanModel,
+            apiKey = cleanKey,
+            effort = cleanEffort,
+            authMode = cleanAuth,
+            subscriptionProvider = subscriptionProvider.trim(),
+            protocol = cleanProto,
+            cachedModels = mergedModels,
+        )
+        val nextList = _customModelProfiles.value.map { if (it.id == profileId) updatedProfile else it }
+        persistModelProfiles(nextList)
+        if (activateNow || _activeModelProfileId.value == profileId) {
+            selectModelProfile(profileId)
+        }
+        return updatedProfile
+    }
+
+    /**
+     * Model-Name-Only Quick Switch (`只换模型名`): swaps ONLY `modelId` on an existing custom/New API/Sub2API
+     * provider without touching Base URL, API Key, or protocol, and immediately applies it live!
+     */
+    fun quickSwitchModelId(profileId: String, newModelId: String): CustomModelProfile? {
+        val cleanModel = newModelId.trim()
+        if (cleanModel.isEmpty()) return null
+        val existing = _customModelProfiles.value.firstOrNull { it.id == profileId } ?: return null
+        val mergedModels = (listOf(cleanModel) + existing.cachedModels).distinct().take(60)
+        val updated = existing.copy(modelId = cleanModel, cachedModels = mergedModels)
+        val nextList = _customModelProfiles.value.map { if (it.id == profileId) updated else it }
+        persistModelProfiles(nextList)
+        selectModelProfile(profileId)
+        return updated
+    }
+
+    /** Switches active model across BOTH Chat and Task modes (built-in DeepSeek Flash/Pro OR any custom model). */
+    fun selectModelProfile(profileId: String) {
+        when (profileId) {
+            BUILTIN_DEEPSEEK_FLASH -> {
+                clearCustomModelConfig()
+                setCustomApiProtocol("auto")
+                setDeepseekEffort("low")
+                _activeModelProfileId.value = BUILTIN_DEEPSEEK_FLASH
+                prefs.edit().putString(K_ACTIVE_MODEL_PROFILE_ID, BUILTIN_DEEPSEEK_FLASH).apply()
+            }
+            BUILTIN_DEEPSEEK_PRO -> {
+                clearCustomModelConfig()
+                setCustomApiProtocol("auto")
+                setDeepseekEffort("high")
+                _activeModelProfileId.value = BUILTIN_DEEPSEEK_PRO
+                prefs.edit().putString(K_ACTIVE_MODEL_PROFILE_ID, BUILTIN_DEEPSEEK_PRO).apply()
+            }
+            else -> {
+                val target = _customModelProfiles.value.firstOrNull { it.id == profileId } ?: return
+                saveCustomModelConfig(target.baseUrl, target.modelId, target.apiKey)
+                setCustomApiProtocol(target.protocol)
+                setDeepseekEffort(target.effort)
+                _activeModelProfileId.value = target.id
+                prefs.edit().putString(K_ACTIVE_MODEL_PROFILE_ID, target.id).apply()
+            }
+        }
+    }
+
+    fun setCustomApiProtocol(protocol: String) {
+        val norm = ai.sol.next.core.net.SolProviderGateway.normalizeProtocol(protocol)
+        _customApiProtocol.value = norm
+        prefs.edit().putString(K_CUSTOM_API_PROTOCOL, norm).apply()
+    }
+
+    /** Removes a custom model profile; if it was active, safely restores built-in DeepSeek Flash (low effort). */
+    fun deleteCustomModelProfile(profileId: String) {
+        val remaining = _customModelProfiles.value.filterNot { it.id == profileId }
+        persistModelProfiles(remaining)
+        if (_activeModelProfileId.value == profileId) {
+            selectModelProfile(BUILTIN_DEEPSEEK_FLASH)
+        }
+    }
+
+    private fun loadEncryptedApiKey(store: SharedPreferences): String {
+        val enc = store.getString(K_CUSTOM_API_KEY_ENC, "").orEmpty()
+        if (enc.isNotBlank()) {
+            val dec = runCatching { apiKeyCipher.decryptStringFromBase64(enc) }.getOrNull()
+            if (!dec.isNullOrBlank()) {
+                // Scrub any lingering legacy plaintext entry if present.
+                if (store.contains(K_CUSTOM_API_KEY)) {
+                    store.edit().remove(K_CUSTOM_API_KEY).apply()
+                }
+                return dec
+            }
+        }
+        // Seamless one-way migration of any pre-9.0.1 plaintext BYOK key into KeyStore AES-256-GCM.
+        val legacyPlain = store.getString(K_CUSTOM_API_KEY, "").orEmpty().trim()
+        if (legacyPlain.isNotBlank()) {
+            runCatching { apiKeyCipher.encryptStringToBase64(legacyPlain) }.onSuccess { migrated ->
+                store.edit()
+                    .putString(K_CUSTOM_API_KEY_ENC, migrated)
+                    .remove(K_CUSTOM_API_KEY)
+                    .apply()
+            }
+            return legacyPlain
+        }
+        return ""
+    }
+
+    fun saveCustomModelConfig(baseUrl: String, modelId: String, apiKey: String) {
+        val cleanUrl = normalizeByokBaseUrl(baseUrl)
+        val cleanModel = modelId.trim()
+        val cleanKey = normalizeApiKey(apiKey)
+        // Encrypt API key with hardware-backed AES-256-GCM before persisting; NEVER store plaintext key on disk.
+        val editor = prefs.edit()
+            .putString(K_CUSTOM_API_BASE_URL, cleanUrl)
+            .putString(K_CUSTOM_MODEL_ID, cleanModel)
+            .remove(K_CUSTOM_API_KEY)
+        if (cleanKey.isBlank()) {
+            editor.remove(K_CUSTOM_API_KEY_ENC)
+        } else {
+            val encrypted = apiKeyCipher.encryptStringToBase64(cleanKey)
+            editor.putString(K_CUSTOM_API_KEY_ENC, encrypted)
+        }
+        editor.apply()
+        _customApiBaseUrl.value = cleanUrl
+        _customModelId.value = cleanModel
+        _customApiKey.value = cleanKey
+    }
+
+    fun clearCustomModelConfig() {
+        _customApiBaseUrl.value = DEFAULT_BYOK_BASE_URL
+        _customModelId.value = ""
+        _customApiKey.value = ""
+        prefs.edit()
+            .remove(K_CUSTOM_API_BASE_URL)
+            .remove(K_CUSTOM_MODEL_ID)
+            .remove(K_CUSTOM_API_KEY)
+            .remove(K_CUSTOM_API_KEY_ENC)
+            .apply()
+    }
+
+    fun setParallelDualMind(enabled: Boolean) = updateBool(K_PARALLEL_DUAL_MIND, _parallelDualMind, enabled)
+    fun setSpeculativeLookahead(enabled: Boolean) = updateBool(K_SPECULATIVE_LOOKAHEAD, _speculativeLookahead, enabled)
+    fun setVlaConvergence(enabled: Boolean) = updateBool(K_VLA_CONVERGENCE, _vlaConvergence, enabled)
+    fun setCausalShield(enabled: Boolean) = updateBool(K_CAUSAL_SHIELD, _causalShield, enabled)
+    fun setMicroRecovery(enabled: Boolean) = updateBool(K_MICRO_RECOVERY, _microRecovery, enabled)
+    fun setBackgroundVirtualDisplay(enabled: Boolean) = updateBool(K_BACKGROUND_VDISPLAY, _backgroundVirtualDisplay, enabled)
+    fun setPersonalPerceptionAllApps(enabled: Boolean) = updateBool(K_PERSONAL_ALL_APPS, _personalPerceptionAllApps, enabled)
+    fun setPersonalNotifications(enabled: Boolean) = updateBool(K_PERSONAL_NOTIFICATIONS, _personalNotifications, enabled)
+    fun setPersonalHabits(enabled: Boolean) = updateBool(K_PERSONAL_HABITS, _personalHabits, enabled)
+    fun setPersonalProactiveMessages(enabled: Boolean) = updateBool(K_PERSONAL_PROACTIVE_MSG, _personalProactiveMessages, enabled)
+    fun setPersonalProactiveNotifications(enabled: Boolean) = updateBool(K_PERSONAL_PROACTIVE_NOTIF, _personalProactiveNotifications, enabled)
+    fun setFloatingCapsule(enabled: Boolean) = updateBool(K_FLOATING_CAPSULE, _floatingCapsule, enabled)
+    fun setVoiceAutoSpeak(enabled: Boolean) = updateBool(K_VOICE_AUTO_SPEAK, _voiceAutoSpeak, enabled)
+    fun setTaskVoiceBroadcastMode(mode: String) {
+        val clean = normalizeTaskVoiceBroadcastMode(mode)
+        _taskVoiceBroadcastMode.value = clean
+        prefs.edit().putString(K_TASK_VOICE_BROADCAST_MODE, clean).apply()
+    }
+    fun setNotificationVoiceReadout(enabled: Boolean) = updateBool(K_NOTIFY_VOICE_READOUT, _notificationVoiceReadout, enabled)
+    fun setNotificationReadoutHeadsetOnly(enabled: Boolean) = updateBool(K_NOTIFY_READOUT_HEADSET_ONLY, _notificationReadoutHeadsetOnly, enabled)
+    fun setNotificationReadoutHideOtp(enabled: Boolean) = updateBool(K_NOTIFY_READOUT_HIDE_OTP, _notificationReadoutHideOtp, enabled)
+    fun setNotificationReadoutScope(scope: String) {
+        val clean = normalizeReadoutScope(scope)
+        _notificationReadoutScope.value = clean
+        prefs.edit().putString(K_NOTIFY_READOUT_SCOPE, clean).apply()
+    }
+    fun setNotificationReadoutShakeStop(enabled: Boolean) = updateBool(K_NOTIFY_READOUT_SHAKE_STOP, _notificationReadoutShakeStop, enabled)
+    fun setNotificationReadoutShakeSensitivity(level: Int) {
+        val clean = level.coerceIn(1, 3)
+        _notificationReadoutShakeSensitivity.value = clean
+        prefs.edit().putInt(K_NOTIFY_READOUT_SHAKE_SENSITIVITY, clean).apply()
+    }
+    fun setNotificationReadoutWaveStop(enabled: Boolean) = updateBool(K_NOTIFY_READOUT_WAVE_STOP, _notificationReadoutWaveStop, enabled)
+    fun setNotificationReadoutVolumeStop(enabled: Boolean) = updateBool(K_NOTIFY_READOUT_VOLUME_STOP, _notificationReadoutVolumeStop, enabled)
+    fun setNotificationReadoutRespectDnd(enabled: Boolean) = updateBool(K_NOTIFY_READOUT_RESPECT_DND, _notificationReadoutRespectDnd, enabled)
+    fun setNotificationReadoutScreenOffOnly(enabled: Boolean) = updateBool(K_NOTIFY_READOUT_SCREEN_OFF_ONLY, _notificationReadoutScreenOffOnly, enabled)
+    fun setNotificationReadoutPrivateMode(enabled: Boolean) = updateBool(K_NOTIFY_READOUT_PRIVATE_MODE, _notificationReadoutPrivateMode, enabled)
+    fun setNotificationReadoutMediaMode(mode: String) {
+        val clean = normalizeReadoutMediaMode(mode)
+        _notificationReadoutMediaMode.value = clean
+        prefs.edit().putString(K_NOTIFY_READOUT_MEDIA_MODE, clean).apply()
+    }
+    fun setNotificationReadoutSpeed(speed: Float) {
+        val clean = ((speed.coerceIn(0.8f, 1.6f) * 20f).toInt() / 20f).coerceIn(0.8f, 1.6f)
+        _notificationReadoutSpeed.value = clean
+        prefs.edit().putFloat(K_NOTIFY_READOUT_SPEED, clean).apply()
+    }
+    fun setNotificationReadoutMaxChars(maxChars: Int) {
+        val clean = normalizeReadoutMaxChars(maxChars)
+        _notificationReadoutMaxChars.value = clean
+        prefs.edit().putInt(K_NOTIFY_READOUT_MAX_CHARS, clean).apply()
+    }
+    fun setNotificationReadoutBlockedKeywords(raw: String) {
+        val clean = raw.trim().take(240)
+        _notificationReadoutBlockedKeywords.value = clean
+        prefs.edit().putString(K_NOTIFY_READOUT_BLOCKED_KEYWORDS, clean).apply()
+    }
+    fun setZeroAnimationTurbo(enabled: Boolean) = updateBool(K_ZERO_ANIMATION_TURBO, _zeroAnimationTurbo, enabled)
+    fun setPrivacyFirewall(enabled: Boolean) = updateBool(K_PRIVACY_FIREWALL, _privacyFirewall, enabled)
+    fun setFullAutopilotMode(enabled: Boolean) {
+        updateBool(K_FULL_AUTOPILOT_MODE, _fullAutopilotMode, enabled)
+        if (enabled) {
+            setAllowSensitivePayment(true)
+            setAllowSensitiveWechat(true)
+            setAllowSensitiveSystemOps(true)
+        }
+    }
+    fun setShareUsageData(enabled: Boolean) = updateBool(K_SHARE_USAGE_DATA, _shareUsageData, enabled)
+    fun setAutoOtaUpdate(enabled: Boolean) = updateBool(K_AUTO_OTA_UPDATE, _autoOtaUpdate, enabled)
+
+    fun togglePinnedShortcut(prompt: String): Boolean {
+        val clean = prompt.trim().take(160)
+        if (clean.isEmpty()) return false
+        val current = _pinnedShortcuts.value.toMutableList()
+        val added = if (clean in current) {
+            current.remove(clean)
+            false
+        } else {
+            current.add(0, clean)
+            while (current.size > 8) current.removeAt(current.lastIndex)
+            true
+        }
+        _pinnedShortcuts.value = current
+        prefs.edit().putString(K_PINNED_SHORTCUTS, current.joinToString("\n")).apply()
+        return added
+    }
+
+    fun removePinnedShortcut(prompt: String) {
+        val current = _pinnedShortcuts.value.filterNot { it == prompt }
+        _pinnedShortcuts.value = current
+        prefs.edit().putString(K_PINNED_SHORTCUTS, current.joinToString("\n")).apply()
+    }
+
+    fun hasSavedAnimationScales(): Boolean = prefs.contains(K_SAVED_ANIM_SCALES)
+
+    fun saveOriginalAnimationScalesOnce(window: String, transition: String, animator: String) {
+        val wParsed = parseValidPositiveScale(window)
+        val tParsed = parseValidPositiveScale(transition)
+        val aParsed = parseValidPositiveScale(animator)
+        // If scales were already saved and the currently observed scales are all 0 (already in zero-anim mode),
+        // strictly preserve the previously backed-up non-zero scales!
+        if (prefs.contains(K_SAVED_ANIM_SCALES) && wParsed == null && tParsed == null && aParsed == null) {
+            return
+        }
+        val existing = if (prefs.contains(K_SAVED_ANIM_SCALES)) getSavedAnimationScales() else null
+        val w = wParsed?.toString() ?: existing?.first ?: "1.0"
+        val t = tParsed?.toString() ?: existing?.second ?: "1.0"
+        val a = aParsed?.toString() ?: existing?.third ?: "1.0"
+        prefs.edit().putString(K_SAVED_ANIM_SCALES, "$w,$t,$a").apply()
+    }
+
+    fun getSavedAnimationScales(): Triple<String, String, String> {
+        val raw = prefs.getString(K_SAVED_ANIM_SCALES, null) ?: return Triple("1.0", "1.0", "1.0")
+        val p = raw.split(',')
+        if (p.size != 3) return Triple("1.0", "1.0", "1.0")
+        val w = parseValidPositiveScale(p[0])?.toString() ?: "1.0"
+        val t = parseValidPositiveScale(p[1])?.toString() ?: "1.0"
+        val a = parseValidPositiveScale(p[2])?.toString() ?: "1.0"
+        return Triple(w, t, a)
+    }
+
+    private fun parseValidPositiveScale(raw: String): Float? =
+        raw.trim().toFloatOrNull()?.takeIf { it.isFinite() && it in 0.05f..10.0f }
+
+    fun setThemeMode(mode: String) {
+        val clean = normalizeThemeMode(mode)
+        _themeMode.value = clean
+        prefs.edit().putString(K_THEME_MODE, clean).apply()
+    }
+
+    fun setAppLanguage(code: String) {
+        val clean = normalizeAppLanguage(code)
+        _appLanguage.value = clean
+        prefs.edit().putString(K_APP_LANGUAGE, clean).apply()
+    }
+
+    fun setNeuralVoiceSid(sid: Int) {
+        val clean = normalizeNeuralVoiceSid(sid)
+        _neuralVoiceSid.value = clean
+        prefs.edit().putInt(K_NEURAL_VOICE_SID, clean).apply()
+    }
+
+    fun setOnboardingWirelessSkipped(skipped: Boolean) =
+        updateBool(K_ONBOARDING_WIRELESS_SKIPPED, _onboardingWirelessSkipped, skipped)
+
+    fun setOnboardingCompletedOnce(completed: Boolean) =
+        updateBool(K_ONBOARDING_COMPLETED_ONCE, _onboardingCompletedOnce, completed)
+
+    fun setMandatoryPermsVerified(verified: Boolean) =
+        updateBool(K_MANDATORY_PERMS_VERIFIED_V2, _mandatoryPermsVerified, verified)
+
+    fun setKeepScreenOnDuringTask(enabled: Boolean) =
+        updateBool(K_KEEP_SCREEN_ON_TASK, _keepScreenOnDuringTask, enabled)
+
+    fun setTouchGuardDuringTask(enabled: Boolean) =
+        updateBool(K_TOUCH_GUARD_TASK, _touchGuardDuringTask, enabled)
+
+    fun setAllowSensitivePayment(enabled: Boolean) =
+        updateBool(K_ALLOW_SENSITIVE_PAYMENT, _allowSensitivePayment, enabled)
+
+    fun setAllowSensitiveWechat(enabled: Boolean) =
+        updateBool(K_ALLOW_SENSITIVE_WECHAT, _allowSensitiveWechat, enabled)
+
+    fun setAllowSensitiveSystemOps(enabled: Boolean) =
+        updateBool(K_ALLOW_SENSITIVE_SYSTEM, _allowSensitiveSystemOps, enabled)
+
+    fun currentSensitivePolicy(): ai.sol.next.core.agent.SolSensitiveGuard.SensitivePolicy =
+        if (_fullAutopilotMode.value) {
+            ai.sol.next.core.agent.SolSensitiveGuard.SensitivePolicy(
+                allowPayment = true,
+                allowWechat = true,
+                allowSensitiveAppsAndSystem = true,
+            )
+        } else {
+            ai.sol.next.core.agent.SolSensitiveGuard.SensitivePolicy(
+                allowPayment = _allowSensitivePayment.value,
+                allowWechat = _allowSensitiveWechat.value,
+                allowSensitiveAppsAndSystem = _allowSensitiveSystemOps.value,
+            )
+        }
+
+    fun grantSensitiveCategory(category: ai.sol.next.core.agent.SolSensitiveGuard.SensitiveCategory) {
+        when (category) {
+            ai.sol.next.core.agent.SolSensitiveGuard.SensitiveCategory.PAYMENT -> setAllowSensitivePayment(true)
+            ai.sol.next.core.agent.SolSensitiveGuard.SensitiveCategory.WECHAT -> setAllowSensitiveWechat(true)
+            ai.sol.next.core.agent.SolSensitiveGuard.SensitiveCategory.SENSITIVE_APP_OR_SYSTEM -> setAllowSensitiveSystemOps(true)
+        }
+    }
+
+    fun setDeepseekEffort(effort: String) {
+        val clean = when (effort.trim().lowercase()) {
+            "none", "low", "high", "max" -> effort.trim().lowercase()
+            else -> "low"
+        }
+        _deepseekEffort.value = clean
+        prefs.edit().putString(K_DEEPSEEK_EFFORT, clean).apply()
+    }
+
+    private fun updateBool(key: String, flow: MutableStateFlow<Boolean>, value: Boolean) {
+        flow.value = value
+        prefs.edit().putBoolean(key, value).apply()
+    }
+
+    companion object {
+        private val profilesJson = Json { ignoreUnknownKeys = true; isLenient = true }
+        private const val PREFS_NAME = "sol_next_zero_config_settings"
+        private const val K_PARALLEL_DUAL_MIND = "parallel_dual_mind"
+        private const val K_SPECULATIVE_LOOKAHEAD = "speculative_lookahead"
+        private const val K_VLA_CONVERGENCE = "vla_convergence"
+        private const val K_CAUSAL_SHIELD = "causal_shield"
+        private const val K_MICRO_RECOVERY = "micro_recovery"
+        private const val K_BACKGROUND_VDISPLAY = "background_virtual_display"
+        private const val K_PERSONAL_ALL_APPS = "personal_perception_all_apps"
+        private const val K_PERSONAL_NOTIFICATIONS = "personal_notifications"
+        private const val K_PERSONAL_HABITS = "personal_habits"
+        private const val K_PERSONAL_PROACTIVE_MSG = "personal_proactive_messages"
+        private const val K_PERSONAL_PROACTIVE_NOTIF = "personal_proactive_notifications"
+        private const val K_FLOATING_CAPSULE = "floating_capsule"
+        private const val K_DEEPSEEK_EFFORT = "deepseek_effort"
+        private const val K_VOICE_AUTO_SPEAK = "voice_auto_speak"
+        private const val K_THEME_MODE = "theme_mode"
+        private const val K_ZERO_ANIMATION_TURBO = "zero_animation_turbo"
+        private const val K_PRIVACY_FIREWALL = "privacy_firewall_v1"
+        private const val K_FULL_AUTOPILOT_MODE = "full_autopilot_geek_mode_v1"
+        private const val K_SHARE_USAGE_DATA = "share_usage_data_v1"
+        private const val K_AUTO_OTA_UPDATE = "auto_ota_update_v1"
+        private const val K_ONBOARDING_WIRELESS_SKIPPED = "onboarding_wireless_skipped_v1"
+        private const val K_ONBOARDING_COMPLETED_ONCE = "onboarding_completed_once_v1"
+        private const val K_MANDATORY_PERMS_VERIFIED_V2 = "mandatory_perms_verified_v2"
+        private const val K_KEEP_SCREEN_ON_TASK = "keep_screen_on_during_task_v1"
+        private const val K_TOUCH_GUARD_TASK = "touch_guard_during_task_v1"
+        private const val K_ALLOW_SENSITIVE_PAYMENT = "allow_sensitive_payment_v1"
+        private const val K_ALLOW_SENSITIVE_WECHAT = "allow_sensitive_wechat_v1"
+        private const val K_ALLOW_SENSITIVE_SYSTEM = "allow_sensitive_system_ops_v1"
+        private const val K_PINNED_SHORTCUTS = "pinned_shortcuts_v1"
+        private const val K_SAVED_ANIM_SCALES = "saved_animation_scales_v1"
+        private const val K_CUSTOM_API_BASE_URL = "byok_api_base_url_v1"
+        private const val K_CUSTOM_API_KEY = "byok_api_key_v1"
+        private const val K_CUSTOM_API_KEY_ENC = "byok_api_key_enc_v1"
+        private const val K_CUSTOM_MODEL_ID = "byok_model_id_v1"
+        private const val K_CUSTOM_API_PROTOCOL = "byok_api_protocol_v1"
+        private const val KEY_CIPHER_ALIAS = "sol-next-byok-api-key-aes"
+        const val DEFAULT_BYOK_BASE_URL = "https://api.deepseek.com/v1"
+        const val DEFAULT_BYOK_MODEL = "deepseek-chat"
+
+        /** Known OpenAI-compatible hosts -> (required path when user pastes a bare host, sensible default model). */
+        private val KNOWN_BYOK_HOSTS: List<Triple<String, String, String>> = listOf(
+            Triple("api.deepseek.com", "/v1", "deepseek-chat"),
+            Triple("api.openai.com", "/v1", "gpt-4o-mini"),
+            Triple("api.anthropic.com", "/v1", "claude-3-5-haiku-latest"),
+            Triple("generativelanguage.googleapis.com", "/v1beta/openai", "gemini-2.0-flash"),
+            Triple("dashscope.aliyuncs.com", "/compatible-mode/v1", "qwen-plus"),
+            Triple("dashscope-intl.aliyuncs.com", "/compatible-mode/v1", "qwen-plus"),
+            Triple("api.siliconflow.cn", "/v1", "deepseek-ai/DeepSeek-V3"),
+            Triple("api.siliconflow.com", "/v1", "deepseek-ai/DeepSeek-V3"),
+            Triple("openrouter.ai", "/api/v1", "openrouter/auto"),
+            Triple("api.moonshot.cn", "/v1", "moonshot-v1-8k"),
+            Triple("api.moonshot.ai", "/v1", "moonshot-v1-8k"),
+            Triple("open.bigmodel.cn", "/api/paas/v4", "glm-4-flash"),
+            Triple("ark.cn-beijing.volces.com", "/api/v3", ""),
+            Triple("api.x.ai", "/v1", "grok-3-mini"),
+            Triple("api.groq.com", "/openai/v1", "llama-3.3-70b-versatile"),
+            Triple("api.mistral.ai", "/v1", "mistral-small-latest"),
+        )
+
+        private fun hostOf(url: String): String =
+            runCatching { java.net.URI(url.trim()).host.orEmpty().lowercase() }.getOrDefault("")
+
+        /**
+         * Normalizes whatever the user pasted into a clean OpenAI-compatible base URL:
+         * adds `https://` when missing, strips trailing `/`, `/chat/completions` and `/models`,
+         * and appends the provider's required path for bare well-known hosts (e.g. `api.openai.com` -> `/v1`).
+         */
+        fun normalizeByokBaseUrl(raw: String): String {
+            var u = raw.trim().replace(" ", "").trimEnd('/')
+            if (u.isEmpty()) return DEFAULT_BYOK_BASE_URL
+            if (!u.startsWith("http://", ignoreCase = true) && !u.startsWith("https://", ignoreCase = true)) {
+                u = "https://$u"
+            }
+            for (suffix in listOf("/chat/completions", "/completions", "/models")) {
+                if (u.endsWith(suffix, ignoreCase = true)) {
+                    u = u.dropLast(suffix.length).trimEnd('/')
+                }
+            }
+            val host = hostOf(u)
+            val path = runCatching { java.net.URI(u).path.orEmpty() }.getOrDefault("").trimEnd('/')
+            if (path.isEmpty()) {
+                KNOWN_BYOK_HOSTS.firstOrNull { host == it.first }?.let { u += it.second }
+            }
+            return u
+        }
+
+        /** Strips accidental `Bearer ` prefixes, quotes, whitespace and newlines from a pasted API key. */
+        fun normalizeApiKey(raw: String): String =
+            raw.trim()
+                .removePrefix("Bearer ").removePrefix("bearer ")
+                .trim()
+                .trim('"', '\'', '“', '”')
+                .filterNot { it.isWhitespace() }
+
+        /** Provider-aware default model used when the user leaves the model field blank. */
+        fun defaultModelForBaseUrl(baseUrl: String): String {
+            val host = hostOf(baseUrl)
+            return KNOWN_BYOK_HOSTS.firstOrNull { host == it.first }?.third?.takeIf { it.isNotBlank() }
+                ?: DEFAULT_BYOK_MODEL
+        }
+
+        private fun loadShortcuts(prefs: SharedPreferences): List<String> =
+            prefs.getString(K_PINNED_SHORTCUTS, "")
+                .orEmpty()
+                .lineSequence()
+                .map(String::trim)
+                .filter(String::isNotEmpty)
+                .distinct()
+                .take(8)
+                .toList()
+
+        internal fun normalizeThemeMode(raw: String?): String = when (raw?.trim()?.lowercase()) {
+            "light" -> "light"
+            "dark" -> "dark"
+            else -> "system"
+        }
+
+        internal fun normalizeAppLanguage(raw: String?): String {
+            val clean = raw?.trim().orEmpty()
+            if (clean.isEmpty() || clean.equals("auto", ignoreCase = true)) return "auto"
+            return ai.sol.next.i18n.SolLanguage.fromCodeOrNull(clean)?.code ?: "auto"
+        }
+
+        internal fun normalizeReadoutScope(raw: String?): String = when (raw?.trim()?.lowercase()) {
+            "messaging" -> "messaging"
+            "all" -> "all"
+            else -> "important"
+        }
+
+        internal fun normalizeTaskVoiceBroadcastMode(raw: String?): String = when (raw?.trim()?.lowercase()) {
+            TASK_VOICE_OFF -> TASK_VOICE_OFF
+            TASK_VOICE_ALWAYS -> TASK_VOICE_ALWAYS
+            else -> TASK_VOICE_HEADSET_BT
+        }
+
+        const val TASK_VOICE_OFF = "off"
+        const val TASK_VOICE_HEADSET_BT = "headset_bt"
+        const val TASK_VOICE_ALWAYS = "always"
+        private const val K_TASK_VOICE_BROADCAST_MODE = "task_voice_broadcast_mode_v1"
+
+        const val BUILTIN_DEEPSEEK_FLASH = "builtin_deepseek_flash"
+        const val BUILTIN_DEEPSEEK_PRO = "builtin_deepseek_pro"
+        const val VOICE_SID_ZH_FEMALE_NATURAL = 3
+        const val VOICE_SID_ZH_FEMALE_GENTLE = 5
+        const val VOICE_SID_ZH_MALE_CALM = 58
+        const val VOICE_SID_EN_SOL = 1
+        val NEURAL_VOICE_OPTIONS: List<Pair<Int, String>> = listOf(
+            VOICE_SID_ZH_FEMALE_NATURAL to "自然女声",
+            VOICE_SID_ZH_FEMALE_GENTLE to "温柔女声",
+            VOICE_SID_ZH_MALE_CALM to "沉稳男声",
+            VOICE_SID_EN_SOL to "英文 Sol",
+        )
+        private val VALID_NEURAL_VOICE_SIDS = setOf(
+            VOICE_SID_ZH_FEMALE_NATURAL,
+            VOICE_SID_ZH_FEMALE_GENTLE,
+            VOICE_SID_ZH_MALE_CALM,
+            VOICE_SID_EN_SOL,
+        )
+
+        fun normalizeNeuralVoiceSid(sid: Int): Int =
+            if (sid in VALID_NEURAL_VOICE_SIDS) sid else VOICE_SID_ZH_FEMALE_NATURAL
+
+        private const val K_CUSTOM_MODEL_PROFILES_ENC = "custom_model_profiles_enc"
+        private const val K_ACTIVE_MODEL_PROFILE_ID = "active_model_profile_id"
+        private const val K_APP_LANGUAGE = "app_language"
+        private const val K_NEURAL_VOICE_SID = "neural_voice_sid_v1"
+        const val MEDIA_MODE_DUCK = "duck"
+        const val MEDIA_MODE_PAUSE = "pause"
+        const val MEDIA_MODE_SKIP = "skip"
+
+        fun normalizeReadoutMediaMode(raw: String?): String = when (raw?.trim()?.lowercase()) {
+            MEDIA_MODE_PAUSE -> MEDIA_MODE_PAUSE
+            MEDIA_MODE_SKIP -> MEDIA_MODE_SKIP
+            else -> MEDIA_MODE_DUCK
+        }
+
+        fun normalizeReadoutMaxChars(raw: Int): Int = when {
+            raw <= 55 -> 45
+            raw >= 135 -> 180
+            else -> 90
+        }
+
+        private const val K_NOTIFY_VOICE_READOUT = "notify_voice_readout_v1"
+        private const val K_NOTIFY_READOUT_HEADSET_ONLY = "notify_readout_headset_only_v1"
+        private const val K_NOTIFY_READOUT_HIDE_OTP = "notify_readout_hide_otp_v1"
+        private const val K_NOTIFY_READOUT_SCOPE = "notify_readout_scope_v1"
+        private const val K_NOTIFY_READOUT_SHAKE_STOP = "notify_readout_shake_stop_v1"
+        private const val K_NOTIFY_READOUT_SHAKE_SENSITIVITY = "notify_readout_shake_sens_v1"
+        private const val K_NOTIFY_READOUT_WAVE_STOP = "notify_readout_wave_stop_v1"
+        private const val K_NOTIFY_READOUT_VOLUME_STOP = "notify_readout_volume_stop_v1"
+        private const val K_NOTIFY_READOUT_RESPECT_DND = "notify_readout_respect_dnd_v1"
+        private const val K_NOTIFY_READOUT_SCREEN_OFF_ONLY = "notify_readout_screen_off_only_v1"
+        private const val K_NOTIFY_READOUT_PRIVATE_MODE = "notify_readout_private_mode_v1"
+        private const val K_NOTIFY_READOUT_MEDIA_MODE = "notify_readout_media_mode_v1"
+        private const val K_NOTIFY_READOUT_SPEED = "notify_readout_speed_v1"
+        private const val K_NOTIFY_READOUT_MAX_CHARS = "notify_readout_max_chars_v1"
+        private const val K_NOTIFY_READOUT_BLOCKED_KEYWORDS = "notify_readout_blocked_kw_v1"
+    }
+}

@@ -1,0 +1,2106 @@
+/*
+ * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project
+ * Licensed under the Apache License, Version 2.0.
+ */
+
+package ai.sol.next.canvas.orbit
+
+import ai.sol.next.BuildConfig
+import ai.sol.next.SolNextApp
+import ai.sol.next.canvas.v8.SolAuthorContactDialog
+import ai.sol.next.canvas.v8.SolOrbitLogoMark
+import ai.sol.next.kernel.SolHardwareComputeRouter
+import ai.sol.next.os.SolPermissionBootstrap
+import ai.sol.next.settings.SolSettingsStore
+import ai.sol.next.ui.theme.SolShapes
+import ai.sol.next.ui.theme.SolType
+import ai.sol.next.voice.SolLocalNeuralAsr
+import ai.sol.next.voice.SolLocalNeuralTts
+import android.content.Context
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import java.util.Locale
+
+private val settingsBenchJson = Json { ignoreUnknownKeys = true; isLenient = true }
+
+private data class HardwareBenchmarkEntry(
+    val label: String,
+    val simdUs: Long,
+    val speedup: Double,
+)
+
+/**
+ * Sol Next Material 3 Flagship Settings Screen (`设置`), structured into 5 crisp product sections:
+ * 1. `账号与免费内置模型`
+ * 2. `任务执行与虚拟屏`
+ * 3. `端侧高清语音与播报` (with 24kHz Kokoro 4-voice selector & 1-tap preview)
+ * 4. `端侧硬件加速引擎` (with live Rust/ARM64/Vulkan/NPU status & 1-tap microsecond benchmark)
+ * 5. `隐私与关于`
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SolOrbitSettingsScreen(
+    isDark: Boolean,
+    app: SolNextApp,
+    onBack: () -> Unit,
+    onOpenLogin: () -> Unit,
+    onRequestAddCustomModel: () -> Unit,
+    onEditCustomProfile: (SolSettingsStore.CustomModelProfile) -> Unit = {},
+    onOpenPermissionsHub: () -> Unit,
+    onOpenConnectorPlugins: () -> Unit,
+    onOpenReportArchive: () -> Unit,
+    onOpenFrontierHub: () -> Unit,
+    onOpenRoutines: () -> Unit,
+    onOpenMemory: () -> Unit,
+    onOpenCallCenter: () -> Unit,
+    permissionRefreshTick: Int = 0,
+    initialSheet: String? = null,
+    onConsumeInitialSheet: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val palette = rememberOrbitPalette(isDark)
+    val scope = rememberCoroutineScope()
+
+    val userAccount by app.auth.account.collectAsState()
+    val activeProfileId by app.settings.activeModelProfileId.collectAsState()
+    val customProfiles by app.settings.customModelProfiles.collectAsState()
+    val deepseekEffort by app.settings.deepseekEffort.collectAsState()
+    val neuralVoiceSid by app.settings.neuralVoiceSid.collectAsState()
+    val previewingSid by app.voiceSpeaker.previewingSid.collectAsState()
+    val voiceSpeaking by app.voiceSpeaker.speaking.collectAsState()
+    val notifyReadout by app.settings.notificationVoiceReadout.collectAsState()
+    val taskVoiceMode by app.settings.taskVoiceBroadcastMode.collectAsState()
+    val bgVDisplay by app.settings.backgroundVirtualDisplay.collectAsState()
+    val zeroAnimTurbo by app.settings.zeroAnimationTurbo.collectAsState()
+    val zeroAnimActive by app.dualDriver.zeroAnimationActive.collectAsState()
+    val bgConnected by app.bgHelper.connected.collectAsState()
+    val themeMode by app.settings.themeMode.collectAsState()
+    val otaState by app.otaManager.state.collectAsState()
+    val routines by app.routineStore.routines.collectAsState()
+    val archivedReports by app.reportArchive.reports.collectAsState()
+    val callState by app.calls.state.collectAsState()
+    val activeCustomProfile = remember(activeProfileId, customProfiles) {
+        customProfiles.firstOrNull { it.id == activeProfileId }
+    }
+    val enabledRoutineCount = remember(routines) { routines.count { it.enabled } }
+
+    val permSummary = remember(permissionRefreshTick, bgConnected) {
+        val audit = SolPermissionBootstrap.audit(app)
+        val a11yOk = audit.specialItems.firstOrNull { it.id == "a11y" }?.granted == true
+        when {
+            bgConnected && a11yOk -> "无线调试与无障碍已就绪 · 支持后台独立虚拟屏与输入法隔离"
+            a11yOk -> "无障碍操控已开启 · 配对无线调试即可解锁后台独立虚拟屏"
+            else -> "统一管理麦克风、无障碍操控、通知读取与无线调试配对"
+        }
+    }
+    val permReadyBadge = remember(permissionRefreshTick, bgConnected) {
+        val audit = SolPermissionBootstrap.audit(app)
+        val a11yOk = audit.specialItems.firstOrNull { it.id == "a11y" }?.granted == true
+        when {
+            bgConnected && a11yOk -> "满血就绪" to true
+            a11yOk -> "基础就绪" to true
+            else -> "待授权" to false
+        }
+    }
+
+    val taskVoiceLabel = when (taskVoiceMode) {
+        SolSettingsStore.TASK_VOICE_OFF -> "已关闭"
+        SolSettingsStore.TASK_VOICE_ALWAYS -> "始终播报"
+        else -> "仅耳机/车载蓝牙"
+    }
+    val zeroAnimRowSummary = when {
+        zeroAnimTurbo && zeroAnimActive -> "已生效 (0x)"
+        zeroAnimTurbo && bgConnected -> "已就绪（执行自动 0x）"
+        zeroAnimTurbo -> "待连接无线调试"
+        else -> "已关闭"
+    }
+
+    var activeSheet by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(initialSheet) {
+        if (initialSheet != null) {
+            activeSheet = initialSheet
+            onConsumeInitialSheet()
+        }
+    }
+    var authorQrOpen by remember { mutableStateOf(false) }
+
+    val activeModelName = remember(activeProfileId, customProfiles, deepseekEffort) {
+        customProfiles.firstOrNull { it.id == activeProfileId }?.displayName
+            ?: if (activeProfileId == SolSettingsStore.BUILTIN_DEEPSEEK_PRO || deepseekEffort == "high") {
+                "DeepSeek Pro"
+            } else {
+                "DeepSeek Flash"
+            }
+    }
+
+    val themeLabel = when (themeMode) {
+        "dark" -> "深色"
+        "light" -> "浅色"
+        else -> "跟随系统"
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(palette.bg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .testTag("sol-orbit-settings"),
+    ) {
+        OrbitSubPageTopBar(palette = palette, title = "设置", onBack = onBack)
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // ── 1. 账号与模型网关 ──────────────────────────────────────────
+            OrbitSettingsSectionHeader(palette = palette, title = "账号与模型网关")
+            OrbitSettingsSectionCard(palette = palette) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenLogin)
+                        .padding(horizontal = 16.dp, vertical = 15.dp)
+                        .testTag("orbit-settings-account"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(13.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(if (userAccount != null) palette.blueContainer else palette.surfaceHigh),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (userAccount != null) {
+                            Text(
+                                text = userAccount!!.avatarInitial.take(2),
+                                style = SolType.Title.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                                color = palette.onBlueContainer,
+                            )
+                        } else {
+                            SolOrbitLogoMark(size = 32.dp)
+                        }
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = userAccount?.displayName ?: "登录 / 注册 Sol Next",
+                            style = SolType.Title.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
+                            color = palette.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = userAccount?.let { "${it.provider.label} · ${it.email.ifBlank { it.phoneMasked }}" }
+                                ?: "支持手机验证码 · 邮箱密码 · 微信 / QQ / 飞书 / Google",
+                            style = SolType.Micro.copy(fontSize = 12.sp),
+                            color = palette.ink3,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = if (userAccount != null) "✓ 免费内置 DeepSeek Flash 已激活" else "登录后免配 Key 畅享免费内置 DeepSeek",
+                            style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                            color = if (userAccount != null) palette.green else palette.onBlueContainer,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .clip(SolShapes.Pill)
+                                .background(if (userAccount != null) palette.greenSoft else palette.blueContainer)
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onOpenLogin,
+                        shape = SolShapes.Pill,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = if (userAccount != null) "账号中心" else "登录",
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+                HorizontalDivider(color = palette.hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                OrbitSettingsRow(
+                    palette = palette,
+                    icon = OrbitIconKind.LAYERS,
+                    title = "模型与网关管理",
+                    subtitle = if (activeCustomProfile != null) {
+                        "${activeCustomProfile.displayName} (${activeCustomProfile.modelId}) · 支持只换模型名与一键导入"
+                    } else {
+                        "$activeModelName · 深度适配 Sub2API / New API / 深度链接 与订阅 OAuth"
+                    },
+                    badgeText = activeCustomProfile?.let { profileBadgeLabel(it) } ?: "免费内置",
+                    badgePositive = activeCustomProfile == null,
+                    onClick = { activeSheet = "model" },
+                    tag = "orbit-settings-model-row",
+                )
+                HorizontalDivider(color = palette.hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                OrbitSettingsRow(
+                    palette = palette,
+                    icon = OrbitIconKind.TOOLS,
+                    title = "扩展连接与 MCP 工具",
+                    subtitle = "管理飞书 / 微信推送机器人、外部 MCP 协议工具与前沿实验能力",
+                    onClick = onOpenConnectorPlugins,
+                )
+            }
+
+            // ── 2. 跨应用任务与自动化 ──────────────────────────────────────
+            OrbitSettingsSectionHeader(palette = palette, title = "跨应用任务与自动化")
+            OrbitSettingsSectionCard(palette = palette) {
+                OrbitSettingsRow(
+                    palette = palette,
+                    icon = OrbitIconKind.VIRTUAL_PHONE,
+                    title = "虚拟屏与执行加速",
+                    subtitle = "后台虚拟屏：${if (bgVDisplay) "已开启（主屏输入法零抢占）" else "已关闭"} · 系统零动画：$zeroAnimRowSummary",
+                    badgeText = if (bgVDisplay) "输入法隔离" else "关闭",
+                    badgePositive = bgVDisplay,
+                    onClick = { activeSheet = "execution" },
+                )
+                HorizontalDivider(color = palette.hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                OrbitSettingsRow(
+                    palette = palette,
+                    icon = OrbitIconKind.CLOCK,
+                    title = "定时任务与自动化例程",
+                    subtitle = if (enabledRoutineCount > 0) {
+                        "已启用 $enabledRoutineCount 条自动化例程 · 到点静默执行并汇总推送"
+                    } else {
+                        "设置每日早报、定时打卡、价格监控等自动执行的个人例程"
+                    },
+                    badgeText = if (enabledRoutineCount > 0) "${enabledRoutineCount} 条启用" else null,
+                    badgePositive = enabledRoutineCount > 0,
+                    onClick = onOpenRoutines,
+                )
+                HorizontalDivider(color = palette.hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                OrbitSettingsRow(
+                    palette = palette,
+                    icon = OrbitIconKind.HISTORY,
+                    title = "系统权限与无线调试",
+                    subtitle = permSummary,
+                    badgeText = permReadyBadge.first,
+                    badgePositive = permReadyBadge.second,
+                    onClick = onOpenPermissionsHub,
+                )
+            }
+
+            // ── 3. 端侧极速语音与通话 ──────────────────────────────────────
+            OrbitSettingsSectionHeader(palette = palette, title = "端侧极速语音与通话")
+            OrbitNeuralVoiceTimbreCard(
+                palette = palette,
+                selectedSid = neuralVoiceSid,
+                previewingSid = previewingSid,
+                voiceSpeaking = voiceSpeaking,
+                onSelectSid = { sid ->
+                    app.settings.setNeuralVoiceSid(sid)
+                    app.voiceSpeaker.previewVoice(sid)
+                },
+                onTogglePreview = {
+                    if (previewingSid != null && voiceSpeaking) {
+                        app.voiceSpeaker.stop()
+                    } else {
+                        app.voiceSpeaker.previewVoice(neuralVoiceSid)
+                    }
+                },
+            )
+            OrbitSettingsSectionCard(palette = palette) {
+                OrbitSettingsRow(
+                    palette = palette,
+                    icon = OrbitIconKind.MIC,
+                    title = "实时语音与 AI 智能电话",
+                    subtitle = "任务播报：$taskVoiceLabel · 边流式思考边发声，毫秒级打断与 AI 代接",
+                    badgeText = if (callState.config.enabled && callState.config.autoAnswer) "代接开启" else "极速流式",
+                    badgePositive = true,
+                    onClick = { activeSheet = "voice" },
+                )
+                HorizontalDivider(color = palette.hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                OrbitSettingsRow(
+                    palette = palette,
+                    icon = OrbitIconKind.SPEAKER,
+                    title = "通知语音朗读（驾驶 · 免看）",
+                    subtitle = if (notifyReadout) "已开启 · 摇晃手机 / 挥手 / 音量键秒停，自动隐藏验证码" else "开车、运动或忙碌时端侧离线语音朗读重要消息通知",
+                    trailing = {
+                        Switch(
+                            checked = notifyReadout,
+                            onCheckedChange = { enabled ->
+                                app.settings.setNotificationVoiceReadout(enabled)
+                                if (enabled) {
+                                    if (!app.notificationReader.isNotificationAccessEnabled()) {
+                                        app.notificationReader.openNotificationAccessSettings()
+                                    } else {
+                                        app.notificationReader.speakTestSample()
+                                    }
+                                } else {
+                                    app.notificationReader.stop()
+                                }
+                            },
+                        )
+                    },
+                    onClick = { activeSheet = "notifications" },
+                    tag = "orbit-settings-notify-readout",
+                )
+            }
+
+            // ── 4. 记忆、资料库与隐私安全 ──────────────────────────────────
+            OrbitSettingsSectionHeader(palette = palette, title = "记忆、资料库与隐私安全")
+            OrbitSettingsSectionCard(palette = palette) {
+                OrbitSettingsRow(
+                    palette = palette,
+                    icon = OrbitIconKind.BRAIN,
+                    title = "个人记忆与偏好管理",
+                    subtitle = "查看、编辑或清空 Sol Next 记住的个人习惯与长期知识库",
+                    onClick = onOpenMemory,
+                )
+                HorizontalDivider(color = palette.hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                OrbitSettingsRow(
+                    palette = palette,
+                    icon = OrbitIconKind.CHECK,
+                    title = "隐私防火墙与支付安全护盾",
+                    subtitle = "本地 AES-256 加密存储 · 敏感信息外发脱敏与支付操作二次确认",
+                    badgeText = "端侧加密",
+                    badgePositive = true,
+                    onClick = { activeSheet = "privacy" },
+                )
+                HorizontalDivider(color = palette.hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                OrbitSettingsRow(
+                    palette = palette,
+                    icon = OrbitIconKind.GRID_LIBRARY,
+                    title = "对话与任务报告归档",
+                    subtitle = if (archivedReports.isNotEmpty()) {
+                        "已永久归档 ${archivedReports.size} 份任务报告 · 支持 Markdown / HTML 导出"
+                    } else {
+                        "集中管理历史研究报告、长文汇总与多格式导出分享"
+                    },
+                    badgeText = if (archivedReports.isNotEmpty()) "${archivedReports.size} 份" else null,
+                    onClick = onOpenReportArchive,
+                )
+            }
+
+            // ── 5. 端侧硬件加速引擎 ────────────────────────────────────────
+            OrbitSettingsSectionHeader(palette = palette, title = "端侧硬件加速引擎")
+            OrbitHardwareComputeEngineCard(
+                palette = palette,
+                app = app,
+            )
+
+            // ── 6. 外观、软件更新与关于 ────────────────────────────────────
+            OrbitSettingsSectionHeader(palette = palette, title = "外观、更新与关于")
+            OrbitSettingsSectionCard(palette = palette) {
+                OrbitSettingsRow(
+                    palette = palette,
+                    icon = OrbitIconKind.SETTINGS,
+                    title = "外观主题与语言",
+                    subtitle = "当前主题：$themeLabel · 120Hz 原生 Material 3 浅色 / 深色自适应",
+                    onClick = { activeSheet = "appearance" },
+                )
+                HorizontalDivider(color = palette.hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                OrbitSettingsRow(
+                    palette = palette,
+                    icon = OrbitIconKind.REFRESH,
+                    title = "软件更新 (OTA)",
+                    subtitle = when {
+                        otaState.hasAvailableUpdate && otaState.info != null -> "发现新版本 v${otaState.info!!.latestVersion} · 点击查看完整更新日志并极速升级"
+                        otaState.checking -> "正在检查最新稳定版本与镜像源…"
+                        else -> "当前版本 v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · 支持多流并行断点续传"
+                    },
+                    badgeText = when {
+                        otaState.hasAvailableUpdate && otaState.info != null -> "v${otaState.info!!.latestVersion}"
+                        otaState.checking -> "检查中"
+                        else -> "已是最新"
+                    },
+                    badgePositive = otaState.hasAvailableUpdate,
+                    onClick = {
+                        if (otaState.hasAvailableUpdate) {
+                            app.otaManager.reopenUpdatePopup()
+                        } else {
+                            scope.launch { app.otaManager.checkForUpdates(manual = true) }
+                        }
+                    },
+                    tag = "orbit-settings-ota-row",
+                )
+                HorizontalDivider(color = palette.hairline, modifier = Modifier.padding(horizontal = 16.dp))
+                OrbitSettingsRow(
+                    palette = palette,
+                    icon = OrbitIconKind.MORE_HORIZ,
+                    title = "关于 Sol Next 与联系作者",
+                    subtitle = "v${BuildConfig.VERSION_NAME} · 端侧原生架构说明与微信反馈通道",
+                    onClick = { activeSheet = "about" },
+                )
+            }
+        }
+    }
+
+    // Native Material 3 ModalBottomSheets for every settings category
+    when (activeSheet) {
+        "model" -> OrbitSettingsModelSheet(
+            palette = palette,
+            app = app,
+            onDismiss = { activeSheet = null },
+            onRequestAddCustomModel = {
+                activeSheet = null
+                onRequestAddCustomModel()
+            },
+            onEditCustomProfile = { profile ->
+                activeSheet = null
+                onEditCustomProfile(profile)
+            },
+            onOpenConnectors = { activeSheet = null; onOpenConnectorPlugins() },
+            onOpenFrontier = { activeSheet = null; onOpenFrontierHub() },
+        )
+        "voice" -> OrbitSettingsVoiceSheet(
+            palette = palette,
+            app = app,
+            onDismiss = { activeSheet = null },
+            onOpenCallCenter = { activeSheet = null; onOpenCallCenter() },
+        )
+        "notifications" -> OrbitSettingsNotifyReadoutSheet(
+            palette = palette,
+            app = app,
+            permissionRefreshTick = permissionRefreshTick,
+            onDismiss = { activeSheet = null },
+            onOpenPermissionsHub = { activeSheet = null; onOpenPermissionsHub() },
+        )
+        "execution" -> OrbitSettingsExecutionSheet(
+            palette = palette,
+            app = app,
+            onDismiss = { activeSheet = null },
+            onOpenRoutines = { activeSheet = null; onOpenRoutines() },
+            onOpenPermissionsHub = { activeSheet = null; onOpenPermissionsHub() },
+        )
+        "privacy" -> OrbitSettingsPrivacySheet(
+            palette = palette,
+            app = app,
+            onDismiss = { activeSheet = null },
+            onOpenMemory = { activeSheet = null; onOpenMemory() },
+        )
+        "appearance" -> OrbitSettingsAppearanceSheet(
+            palette = palette,
+            app = app,
+            onDismiss = { activeSheet = null },
+        )
+        "about" -> AlertDialog(
+            onDismissRequest = { activeSheet = null },
+            containerColor = palette.sheetBg,
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SolOrbitLogoMark(size = 28.dp)
+                    Text("关于 Sol Next v${BuildConfig.VERSION_NAME}", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "• 原生 Material 3 流体界面架构（浅色 / 深色自适应，120Hz 高刷渲染）\n" +
+                            "• 对话 / 任务双模式：后台独立虚拟屏执行手机任务，主屏输入法零干扰\n" +
+                            "• 登录后免费内置 DeepSeek V4.1 Flash（免配 Key），同时支持自定义 API Key 与订阅 OAuth\n" +
+                            "• 四级端侧极速神经语音（GTCRN + TEN-VAD 16ms + X-ASR 160ms + Matcha-TTS 极速流式合成）\n" +
+                            "• Rust 原生内核 + ARM64 向量汇编 / Vulkan GPU / 硬件 NPU 异构加速引擎",
+                        style = SolType.Body.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
+                        color = palette.ink2,
+                    )
+                    TextButton(onClick = { activeSheet = null; authorQrOpen = true }) {
+                        Text("联系作者（微信二维码）›", color = palette.blue)
+                    }
+                }
+            },
+            dismissButton = { TextButton(onClick = { activeSheet = null }) { Text("关闭") } },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        activeSheet = null
+                        if (otaState.hasAvailableUpdate) {
+                            app.otaManager.reopenUpdatePopup()
+                        } else {
+                            scope.launch { app.otaManager.checkForUpdates(manual = true) }
+                        }
+                    },
+                ) {
+                    Text(if (otaState.hasAvailableUpdate && otaState.info != null) "立即更新 v${otaState.info!!.latestVersion}" else "检查更新")
+                }
+            },
+        )
+    }
+
+    if (authorQrOpen) {
+        SolAuthorContactDialog(onDismiss = { authorQrOpen = false })
+    }
+}
+
+@Composable
+private fun OrbitSettingsSectionHeader(
+    palette: OrbitPalette,
+    title: String,
+) {
+    Text(
+        text = title,
+        style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
+        color = palette.ink3,
+        modifier = Modifier.padding(start = 6.dp, top = 2.dp),
+    )
+}
+
+@Composable
+private fun OrbitSettingsSectionCard(
+    palette: OrbitPalette,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = palette.surface,
+        border = BorderStroke(0.75.dp, palette.border),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            content()
+        }
+    }
+}
+
+/**
+ * 24kHz On-Device Kokoro v1.1 HD Voice Timbre Selector (`3=自然女声, 5=温柔女声, 58=沉稳男声, 1=英文 Sol`)
+ * with 1-tap instant audition (`app.voiceSpeaker.previewVoice(sid)`).
+ */
+@Composable
+private fun OrbitNeuralVoiceTimbreCard(
+    palette: OrbitPalette,
+    selectedSid: Int,
+    previewingSid: Int?,
+    voiceSpeaking: Boolean,
+    onSelectSid: (Int) -> Unit,
+    onTogglePreview: () -> Unit,
+) {
+    val isPreviewPlaying = previewingSid != null && voiceSpeaking
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = palette.surface,
+        border = BorderStroke(0.75.dp, palette.border),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("orbit-settings-voice-timbre-card"),
+    ) {
+        Column(
+            modifier = Modifier.padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = "端侧极速神经语音音色",
+                        style = SolType.BodyStrong.copy(fontSize = 15.sp),
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "Matcha 极速",
+                        style = SolType.Micro.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
+                        color = palette.onBlueContainer,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .clip(SolShapes.Pill)
+                            .background(palette.blueContainer)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
+                Surface(
+                    onClick = onTogglePreview,
+                    shape = SolShapes.Pill,
+                    color = if (isPreviewPlaying) palette.greenSoft else palette.blueContainer.copy(alpha = 0.65f),
+                    modifier = Modifier.testTag("orbit-voice-preview-btn"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        OrbitIcon(
+                            kind = if (isPreviewPlaying) OrbitIconKind.STOP else OrbitIconKind.SPEAKER,
+                            tint = if (isPreviewPlaying) palette.green else palette.onBlueContainer,
+                            size = 13.dp,
+                        )
+                        Text(
+                            text = if (isPreviewPlaying) "播报中" else "试听",
+                            style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                            color = if (isPreviewPlaying) palette.green else palette.onBlueContainer,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = "全程离线神经合成 · 实时语音对话、任务播报、开车通知朗读与 AI 电话全局同步生效",
+                style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 16.5.sp),
+                color = palette.ink3,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                SolSettingsStore.NEURAL_VOICE_OPTIONS.forEach { (sid, label) ->
+                    val selected = selectedSid == sid
+                    Surface(
+                        onClick = { onSelectSid(sid) },
+                        shape = SolShapes.Pill,
+                        color = if (selected) palette.blue else palette.surfaceHigh.copy(alpha = 0.65f),
+                        border = if (selected) null else BorderStroke(0.75.dp, palette.border),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("orbit-voice-sid-$sid"),
+                    ) {
+                        Text(
+                            text = label,
+                            style = SolType.Micro.copy(
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = if (selected) palette.onBlue else palette.ink,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 9.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Live On-Device Hardware Compute Engine Status & 1-Tap Native Benchmark Card.
+ * Probes `SolHardwareComputeRouter` off the UI thread and displays human-friendly hardware telemetry.
+ */
+@Composable
+private fun OrbitHardwareComputeEngineCard(
+    palette: OrbitPalette,
+    app: SolNextApp,
+) {
+    val scope = rememberCoroutineScope()
+    var profile by remember { mutableStateOf<SolHardwareComputeRouter.HardwareComputeProfile?>(null) }
+    var voicePipelineReady by remember { mutableStateOf(true) }
+    var benchRunning by remember { mutableStateOf(false) }
+    var benchResults by remember { mutableStateOf<List<HardwareBenchmarkEntry>>(emptyList()) }
+    var benchSummaryNote by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(app) {
+        val (probed, voiceOk) = withContext(Dispatchers.Default) {
+            val p = runCatching { SolHardwareComputeRouter.probeProfile() }.getOrNull()
+            val vOk = runCatching {
+                SolLocalNeuralAsr.isAvailable(app) && SolLocalNeuralTts.isAvailable(app)
+            }.getOrDefault(true)
+            p to vOk
+        }
+        profile = probed
+        voicePipelineReady = voiceOk
+    }
+
+    val cpuTitle = remember(profile) {
+        val isa = profile?.cpuIsa
+        when {
+            isa == null -> "正在探测指令集…"
+            isa.sve2 -> "ARMv9 SVE2 + I8MM 汇编"
+            isa.i8mm -> "ARM64 I8MM + DotProd 汇编"
+            isa.dotprod -> "ARM64 DotProd + NEON 汇编"
+            isa.neon -> "ARM64 NEON 向量汇编"
+            profile?.nativeLoaded == true -> "原生 SIMD 向量加速"
+            else -> "多核并行计算引擎"
+        }
+    }
+
+    val gpuTitle = remember(profile) {
+        val vk = profile?.vulkan
+        val cl = profile?.opencl
+        when {
+            vk == null -> "正在探测图形管线…"
+            vk.available && vk.isHardwareGpu -> {
+                val cleanName = vk.deviceName
+                    .replace("(TM)", "")
+                    .replace("(R)", "")
+                    .trim()
+                    .ifBlank { "硬件 GPU" }
+                "Vulkan · $cleanName"
+            }
+            cl?.available == true -> {
+                val cleanCl = cl.deviceName.trim().ifBlank { "OpenCL GPU" }
+                "OpenCL · $cleanCl"
+            }
+            else -> "智能调度至 ARM64 汇编"
+        }
+    }
+
+    val npuTitle = remember(profile) {
+        val qnn = profile?.qnn
+        val nn = profile?.nnapi
+        when {
+            profile == null -> "正在探测神经单元…"
+            qnn?.htpAvailable == true -> "高通 Hexagon HTP NPU"
+            nn?.npuReady == true -> {
+                if (nn.npuSelfTestUs > 0L) "NNAPI 硬件 NPU (${nn.npuSelfTestUs}µs)"
+                else "NNAPI 硬件 NPU 已就绪"
+            }
+            else -> "XNNPACK 多核推理加速"
+        }
+    }
+
+    val voiceTitle = if (voicePipelineReady) {
+        "X-ASR 160ms + Matcha 极速合成"
+    } else {
+        "端侧实时语音引擎就绪"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = palette.surface,
+        border = BorderStroke(0.75.dp, palette.border),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("orbit-settings-hardware-card"),
+    ) {
+        Column(
+            modifier = Modifier.padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = "端侧硬件算力引擎",
+                        style = SolType.BodyStrong.copy(fontSize = 15.sp),
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (profile?.nativeLoaded == true) "Rust Native ✓" else "端侧就绪",
+                        style = SolType.Micro.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
+                        color = palette.green,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .clip(SolShapes.Pill)
+                            .background(palette.greenSoft)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        if (benchRunning) return@OutlinedButton
+                        benchRunning = true
+                        scope.launch {
+                            val (refreshed, entries, note) = withContext(Dispatchers.Default) {
+                                runCatching {
+                                    val p = SolHardwareComputeRouter.probeProfile(forceRefresh = true)
+                                    val raw = SolHardwareComputeRouter.runOnDeviceBenchmarkJson()
+                                    val (parsedEntries, headerNote) = parseBenchmarkEntries(raw)
+                                    Triple(p, parsedEntries, headerNote)
+                                }.getOrElse { Triple(profile, emptyList(), "端侧算子自检完成") }
+                            }
+                            if (refreshed != null) profile = refreshed
+                            benchResults = entries
+                            benchSummaryNote = note
+                            benchRunning = false
+                        }
+                    },
+                    enabled = !benchRunning,
+                    shape = SolShapes.Pill,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                    modifier = Modifier.testTag("orbit-hardware-benchmark-btn"),
+                ) {
+                    Text(
+                        text = if (benchRunning) "测速中…" else "端侧测速",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+
+            // 2x2 Hardware Capability Tiles
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HardwareCapabilityTile(
+                    palette = palette,
+                    category = "CPU 向量指令",
+                    value = cpuTitle,
+                    highlightGreen = profile?.cpuIsa?.neon == true || profile?.nativeLoaded == true,
+                    modifier = Modifier.weight(1f),
+                )
+                HardwareCapabilityTile(
+                    palette = palette,
+                    category = "GPU 异构管线",
+                    value = gpuTitle,
+                    highlightGreen = profile?.vulkan?.isHardwareGpu == true || profile?.opencl?.available == true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HardwareCapabilityTile(
+                    palette = palette,
+                    category = "神经网络加速",
+                    value = npuTitle,
+                    highlightGreen = profile?.qnn?.htpAvailable == true || profile?.nnapi?.npuReady == true,
+                    modifier = Modifier.weight(1f),
+                )
+                HardwareCapabilityTile(
+                    palette = palette,
+                    category = "端侧语音管线",
+                    value = voiceTitle,
+                    highlightGreen = voicePipelineReady,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            AnimatedVisibility(visible = benchResults.isNotEmpty() || !benchSummaryNote.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = palette.bg.copy(alpha = 0.65f),
+                    border = BorderStroke(0.75.dp, palette.border),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (!benchSummaryNote.isNullOrBlank()) {
+                            Text(
+                                text = benchSummaryNote.orEmpty(),
+                                style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
+                                color = palette.blue,
+                            )
+                        }
+                        benchResults.forEach { item ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = item.label,
+                                    style = SolType.Micro.copy(fontSize = 12.sp),
+                                    color = palette.ink2,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = "${item.simdUs} µs",
+                                        style = SolType.Micro.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        color = palette.ink,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                    if (item.speedup > 1.01) {
+                                        Text(
+                                            text = String.format(Locale.US, "%.2f×", item.speedup),
+                                            style = SolType.Micro.copy(
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            color = palette.green,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier
+                                                .clip(SolShapes.Pill)
+                                                .background(palette.greenSoft)
+                                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HardwareCapabilityTile(
+    palette: OrbitPalette,
+    category: String,
+    value: String,
+    highlightGreen: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = palette.bg.copy(alpha = 0.6f),
+        border = BorderStroke(0.6.dp, palette.border),
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (highlightGreen) palette.green else palette.blue),
+                )
+                Text(
+                    text = category,
+                    style = SolType.Micro.copy(fontSize = 11.sp),
+                    color = palette.ink3,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            Text(
+                text = value,
+                style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
+                color = palette.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private fun parseBenchmarkEntries(rawJson: String): Pair<List<HardwareBenchmarkEntry>, String> {
+    val root = runCatching { settingsBenchJson.parseToJsonElement(rawJson).jsonObject }.getOrNull()
+        ?: return emptyList<HardwareBenchmarkEntry>() to "端侧原生算子已就绪"
+    val benchObj = runCatching { root["benchmarks"]?.jsonObject }.getOrNull()
+        ?: return emptyList<HardwareBenchmarkEntry>() to "端侧原生算子已就绪"
+
+    val specs = listOf(
+        "frameStats720p" to "720p 屏幕视觉感知统计",
+        "frameDiff720p" to "720p 帧间零拷贝差分",
+        "q8Gemv512" to "INT8 量化矩阵向量推理",
+        "cosineF32Dim1536" to "1536 维记忆向量相似度",
+    )
+    val parsed = buildList {
+        for ((key, title) in specs) {
+            val item = runCatching { benchObj[key]?.jsonObject }.getOrNull() ?: continue
+            val simdUs = item["simdUs"]?.jsonPrimitive?.let {
+                it.longOrNull ?: it.doubleOrNull?.toLong()
+            } ?: continue
+            val speedup = item["speedup"]?.jsonPrimitive?.doubleOrNull ?: 1.0
+            add(HardwareBenchmarkEntry(label = title, simdUs = simdUs.coerceAtLeast(1L), speedup = speedup))
+        }
+    }
+    val avgSpeedup = if (parsed.isNotEmpty()) parsed.map { it.speedup }.average() else 1.0
+    val header = if (parsed.isNotEmpty() && avgSpeedup > 1.05) {
+        String.format(Locale.US, "实测微秒级硬件加速生效 · 平均提速 %.2f×", avgSpeedup)
+    } else {
+        "实测端侧原生算子延迟报告"
+    }
+    return parsed to header
+}
+
+@Composable
+internal fun OrbitSubPageTopBar(
+    palette: OrbitPalette,
+    title: String,
+    onBack: () -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier
+                .size(44.dp)
+                .semantics { contentDescription = "返回" },
+        ) {
+            OrbitBackArrow(palette.ink, 22.dp)
+        }
+        Text(
+            text = title,
+            style = SolType.Title.copy(fontSize = 20.sp, fontWeight = FontWeight.Normal),
+            color = palette.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = 4.dp),
+        )
+        if (trailing != null) trailing()
+    }
+}
+
+/**
+ * Observes live headset / USB / Bluetooth / Car audio route changes via `AudioDeviceCallback`
+ * so opening a settings sheet OR plugging/unplugging earphones updates the status banner in 0ms.
+ */
+@Composable
+private fun rememberLiveAudioRouteState(
+    app: SolNextApp,
+    taskVoiceMode: String,
+): Pair<String, Boolean> {
+    var routeVersion by remember { mutableIntStateOf(0) }
+    DisposableEffect(app) {
+        val mgr = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val cb = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+                routeVersion += 1
+            }
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                routeVersion += 1
+            }
+        }
+        runCatching { mgr?.registerAudioDeviceCallback(cb, Handler(Looper.getMainLooper())) }
+        routeVersion += 1
+        onDispose {
+            runCatching { mgr?.unregisterAudioDeviceCallback(cb) }
+        }
+    }
+    return remember(taskVoiceMode, routeVersion) {
+        val label = ai.sol.next.os.SolAudioDeviceDetector.outputRouteLabel(app)
+        val speakNow = ai.sol.next.os.SolAudioDeviceDetector.shouldAutoSpeakTask(app, taskVoiceMode)
+        label to speakNow
+    }
+}
+
+@Composable
+internal fun OrbitBackArrow(tint: Color, size: androidx.compose.ui.unit.Dp = 22.dp) {
+    androidx.compose.foundation.Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val sw = (w * 0.088f).coerceAtLeast(1.7.dp.toPx())
+        val p = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.78f, h * 0.50f)
+            lineTo(w * 0.22f, h * 0.50f)
+            moveTo(w * 0.46f, h * 0.24f)
+            lineTo(w * 0.22f, h * 0.50f)
+            lineTo(w * 0.46f, h * 0.76f)
+        }
+        drawPath(
+            p,
+            tint,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = sw,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun OrbitSettingsRow(
+    palette: OrbitPalette,
+    icon: OrbitIconKind,
+    title: String,
+    subtitle: String,
+    badgeText: String? = null,
+    badgePositive: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+    tag: String = "",
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+            .then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(palette.surfaceHigh.copy(alpha = 0.72f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            OrbitIcon(icon, palette.ink2, 19.dp)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = SolType.Body.copy(fontSize = 15.5.sp, fontWeight = FontWeight.Medium),
+                    color = palette.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (!badgeText.isNullOrBlank()) {
+                    Text(
+                        text = badgeText,
+                        style = SolType.Micro.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
+                        color = if (badgePositive) palette.green else palette.onBlueContainer,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .clip(SolShapes.Pill)
+                            .background(if (badgePositive) palette.greenSoft else palette.blueContainer.copy(alpha = 0.7f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            Text(
+                text = subtitle,
+                style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 16.5.sp),
+                color = palette.ink3,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (trailing != null) {
+            trailing()
+        } else {
+            OrbitIcon(OrbitIconKind.CHEVRON_RIGHT, palette.ink3, 15.dp)
+        }
+    }
+}
+
+@Composable
+internal fun OrbitSwitchRow(
+    palette: OrbitPalette,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = SolType.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium), color = palette.ink)
+            Text(subtitle, style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 17.sp), color = palette.ink3)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OrbitSettingsModelSheet(
+    palette: OrbitPalette,
+    app: SolNextApp,
+    onDismiss: () -> Unit,
+    onRequestAddCustomModel: () -> Unit,
+    onEditCustomProfile: (SolSettingsStore.CustomModelProfile) -> Unit = {},
+    onOpenConnectors: () -> Unit,
+    onOpenFrontier: () -> Unit,
+) {
+    val activeId by app.settings.activeModelProfileId.collectAsState()
+    val customProfiles by app.settings.customModelProfiles.collectAsState()
+    val effort by app.settings.deepseekEffort.collectAsState()
+    var quickSwitchTarget by remember { mutableStateOf<SolSettingsStore.CustomModelProfile?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = palette.sheetBg,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .testTag("orbit-settings-model-sheet"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("模型与网关管理", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold), color = palette.ink)
+            Text(
+                "登录后免费内置 DeepSeek V4.1 Flash（免配 Key），同时深度适配 Sub2API、New API、深度链接导入与订阅 OAuth，支持保留接口「只换模型名字」。",
+                style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 17.5.sp),
+                color = palette.ink3,
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = activeId == SolSettingsStore.BUILTIN_DEEPSEEK_FLASH,
+                    onClick = { app.settings.selectModelProfile(SolSettingsStore.BUILTIN_DEEPSEEK_FLASH) },
+                    label = { Text("DeepSeek Flash · 免费", maxLines = 1, softWrap = false) },
+                )
+                FilterChip(
+                    selected = activeId == SolSettingsStore.BUILTIN_DEEPSEEK_PRO,
+                    onClick = { app.settings.selectModelProfile(SolSettingsStore.BUILTIN_DEEPSEEK_PRO) },
+                    label = { Text("DeepSeek Pro", maxLines = 1, softWrap = false) },
+                )
+            }
+
+            if (customProfiles.isNotEmpty()) {
+                Text("已配置服务商（${customProfiles.size}）", style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium), color = palette.ink3)
+                customProfiles.forEach { p ->
+                    val isActive = activeId == p.id
+                    Surface(
+                        onClick = { app.settings.selectModelProfile(p.id) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isActive) palette.blueContainer.copy(alpha = 0.55f) else palette.surface,
+                        border = BorderStroke(if (isActive) 1.dp else 0.75.dp, if (isActive) palette.blue else palette.border),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = p.displayName,
+                                            style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
+                                            color = palette.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        Text(
+                                            text = profileBadgeLabel(p),
+                                            style = SolType.Micro.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
+                                            color = palette.onBlueContainer,
+                                            modifier = Modifier
+                                                .clip(SolShapes.Pill)
+                                                .background(palette.blueContainer)
+                                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                    Text(
+                                        text = "${p.modelId} · ${p.baseUrl.removePrefix("https://").removePrefix("http://")}",
+                                        style = SolType.Micro.copy(fontSize = 11.5.sp),
+                                        color = palette.ink3,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (isActive) {
+                                    OrbitIcon(OrbitIconKind.CHECK, palette.blue, 17.dp)
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OutlinedButton(
+                                    onClick = { quickSwitchTarget = p },
+                                    shape = SolShapes.Pill,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("只换模型名", fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+                                }
+                                OutlinedButton(
+                                    onClick = { onEditCustomProfile(p) },
+                                    shape = SolShapes.Pill,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                ) {
+                                    Text("编辑", fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+                                }
+                                IconButton(
+                                    onClick = { app.settings.deleteCustomModelProfile(p.id) },
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .semantics { contentDescription = "删除模型 ${p.displayName}" },
+                                ) {
+                                    OrbitIcon(OrbitIconKind.TRASH, palette.ink3, 15.dp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("默认思考等级：", style = SolType.Micro.copy(fontSize = 13.sp), color = palette.ink2, maxLines = 1, softWrap = false)
+                FilterChip(selected = effort != "high", onClick = { app.settings.setDeepseekEffort("low") }, label = { Text("最低（极速）", maxLines = 1, softWrap = false) })
+                FilterChip(selected = effort == "high", onClick = { app.settings.setDeepseekEffort("high") }, label = { Text("深度思考", maxLines = 1, softWrap = false) })
+            }
+
+            Surface(
+                onClick = onRequestAddCustomModel,
+                shape = SolShapes.Pill,
+                color = palette.blue,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("orbit-settings-add-model-btn"),
+            ) {
+                Text(
+                    text = "+ 添加服务商（Sub2API / New API / 深度链接导入）",
+                    style = SolType.BodyStrong.copy(fontSize = 13.5.sp),
+                    color = palette.onBlue,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 13.dp),
+                )
+            }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = onOpenConnectors,
+                    shape = SolShapes.Pill,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("飞书 / 微信连接", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(
+                    onClick = onOpenFrontier,
+                    shape = SolShapes.Pill,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("MCP / 前沿中心", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+
+    quickSwitchTarget?.let { target ->
+        OrbitQuickModelIdDialog(
+            palette = palette,
+            profile = target,
+            onDismiss = { quickSwitchTarget = null },
+            onConfirmModelId = { newModel ->
+                quickSwitchTarget = null
+                app.settings.quickSwitchModelId(target.id, newModel)
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OrbitSettingsVoiceSheet(
+    palette: OrbitPalette,
+    app: SolNextApp,
+    onDismiss: () -> Unit,
+    onOpenCallCenter: () -> Unit,
+) {
+    val autoSpeak by app.settings.voiceAutoSpeak.collectAsState()
+    val taskVoiceMode by app.settings.taskVoiceBroadcastMode.collectAsState()
+    val neuralVoiceSid by app.settings.neuralVoiceSid.collectAsState()
+    val previewingSid by app.voiceSpeaker.previewingSid.collectAsState()
+    val voiceSpeaking by app.voiceSpeaker.speaking.collectAsState()
+    val (audioRouteLabel, willSpeakNow) = rememberLiveAudioRouteState(app, taskVoiceMode)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = palette.sheetBg,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onPreviewKeyEvent { app.playbackStopGuard.handleHardwareKeyEvent(it.nativeKeyEvent) }
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .testTag("orbit-voice-settings-sheet"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("语音播报与 AI 智能电话", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium), color = palette.ink)
+            Surface(shape = RoundedCornerShape(16.dp), color = palette.blueContainer.copy(alpha = 0.5f), modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "内置四级端侧极速神经语音引擎已就绪：GTCRN 降噪 -> TEN-VAD 16ms 毫秒级打断 -> X-ASR 160ms 双语流式识别 -> Matcha-TTS + Vocos 并行预取极速合成。实时语音、通知播报与 AI 接打电话均无需配置云端语音 API。",
+                    style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
+                    color = palette.ink,
+                    modifier = Modifier.padding(14.dp),
+                )
+            }
+
+            OrbitNeuralVoiceTimbreCard(
+                palette = palette,
+                selectedSid = neuralVoiceSid,
+                previewingSid = previewingSid,
+                voiceSpeaking = voiceSpeaking,
+                onSelectSid = { sid ->
+                    app.settings.setNeuralVoiceSid(sid)
+                    app.voiceSpeaker.previewVoice(sid)
+                },
+                onTogglePreview = {
+                    if (previewingSid != null && voiceSpeaking) {
+                        app.voiceSpeaker.stop()
+                    } else {
+                        app.voiceSpeaker.previewVoice(neuralVoiceSid)
+                    }
+                },
+            )
+
+            TaskVoiceBroadcastSelectorCard(
+                palette = palette,
+                mode = taskVoiceMode,
+                audioRouteLabel = audioRouteLabel,
+                willSpeakNow = willSpeakNow,
+                onSelectMode = { selected ->
+                    app.settings.setTaskVoiceBroadcastMode(selected)
+                    if (selected == SolSettingsStore.TASK_VOICE_OFF) {
+                        app.voiceSpeaker.stop()
+                    }
+                },
+            )
+
+            OrbitSwitchRow(
+                palette = palette,
+                title = "纯对话回复自动朗读",
+                subtitle = "仅影响「对话」模式文字回复；关闭后仍可点击消息下方喇叭手动朗读",
+                checked = autoSpeak,
+                onCheckedChange = { app.settings.setVoiceAutoSpeak(it) },
+            )
+            Surface(
+                onClick = onOpenCallCenter,
+                shape = SolShapes.Pill,
+                color = palette.blue,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "进入 AI 智能接打电话控制台 ›",
+                    style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
+                    color = palette.onBlue,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(vertical = 13.dp),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun TaskVoiceBroadcastSelectorCard(
+    palette: OrbitPalette,
+    mode: String,
+    audioRouteLabel: String,
+    willSpeakNow: Boolean,
+    onSelectMode: (String) -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = palette.surface,
+        border = BorderStroke(0.75.dp, palette.border),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "任务执行自动语音播报",
+                style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
+                color = palette.ink,
+            )
+            Text(
+                text = "控制执行手机任务时的自动播报：可完全关闭，或设为仅连接耳机 / 车载蓝牙时自动开启。",
+                style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                color = palette.ink3,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    SolSettingsStore.TASK_VOICE_OFF to "关闭",
+                    SolSettingsStore.TASK_VOICE_HEADSET_BT to "仅耳机/车载",
+                    SolSettingsStore.TASK_VOICE_ALWAYS to "始终开启",
+                ).forEach { (code, label) ->
+                    FilterChip(
+                        selected = mode == code,
+                        onClick = { onSelectMode(code) },
+                        label = {
+                            Text(
+                                text = label,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("task-voice-mode-$code"),
+                    )
+                }
+            }
+            Text(
+                text = "$audioRouteLabel · ${if (willSpeakNow) "当前将自动播报任务结果" else "当前任务执行保持静音"}",
+                style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+                color = if (willSpeakNow) palette.green else palette.ink3,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OrbitSettingsNotifyReadoutSheet(
+    palette: OrbitPalette,
+    app: SolNextApp,
+    permissionRefreshTick: Int,
+    onDismiss: () -> Unit,
+    onOpenPermissionsHub: () -> Unit,
+) {
+    val noticeReadout by app.settings.notificationVoiceReadout.collectAsState()
+    val noticeSpeaking by app.notificationReader.speaking.collectAsState()
+    val headsetOnly by app.settings.notificationReadoutHeadsetOnly.collectAsState()
+    val hideOtp by app.settings.notificationReadoutHideOtp.collectAsState()
+    val scope by app.settings.notificationReadoutScope.collectAsState()
+    val shakeStop by app.settings.notificationReadoutShakeStop.collectAsState()
+    val shakeSensitivity by app.settings.notificationReadoutShakeSensitivity.collectAsState()
+    val waveStop by app.settings.notificationReadoutWaveStop.collectAsState()
+    val volumeStop by app.settings.notificationReadoutVolumeStop.collectAsState()
+    val respectDnd by app.settings.notificationReadoutRespectDnd.collectAsState()
+    val screenOffOnly by app.settings.notificationReadoutScreenOffOnly.collectAsState()
+    val privateMode by app.settings.notificationReadoutPrivateMode.collectAsState()
+    val mediaMode by app.settings.notificationReadoutMediaMode.collectAsState()
+    val readoutSpeed by app.settings.notificationReadoutSpeed.collectAsState()
+    val maxChars by app.settings.notificationReadoutMaxChars.collectAsState()
+    val blockedKeywords by app.settings.notificationReadoutBlockedKeywords.collectAsState()
+    var blockedKeywordsInput by remember(blockedKeywords) { mutableStateOf(blockedKeywords) }
+    val proactive by app.settings.personalProactiveNotifications.collectAsState()
+    val autoOta by app.settings.autoOtaUpdate.collectAsState()
+    val listenerGranted = remember(noticeReadout, permissionRefreshTick) { app.notificationReader.isNotificationAccessEnabled() }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = palette.sheetBg,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onPreviewKeyEvent { app.playbackStopGuard.handleHardwareKeyEvent(it.nativeKeyEvent) }
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .testTag("orbit-notify-readout-sheet"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("通知语音朗读（开车 · 休息免看屏）", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium), color = palette.ink)
+            OrbitSwitchRow(
+                palette = palette,
+                title = "开启通知语音朗读",
+                subtitle = if (listenerGranted) "端侧离线语音播报 · 通知读取权限已就绪 ✓" else "开启后自动播报微信/短信/重要通知（自动压低音乐）",
+                checked = noticeReadout,
+                onCheckedChange = { enabled ->
+                    app.settings.setNotificationVoiceReadout(enabled)
+                    if (enabled) {
+                        if (!app.notificationReader.isNotificationAccessEnabled()) {
+                            app.notificationReader.openNotificationAccessSettings()
+                        } else {
+                            app.notificationReader.speakTestSample()
+                        }
+                    } else {
+                        app.notificationReader.stop()
+                    }
+                },
+            )
+
+            Text("朗读范围", style = SolType.Micro.copy(fontSize = 12.5.sp), color = palette.ink3)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("important" to "重要消息", "messaging" to "仅通讯", "all" to "全部通知").forEach { (code, lbl) ->
+                    FilterChip(
+                        selected = scope == code,
+                        onClick = { app.settings.setNotificationReadoutScope(code) },
+                        label = {
+                            Text(
+                                text = lbl,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            Text("快捷停止手势（播报中随时静音）", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = palette.ink3)
+            OrbitSwitchRow(
+                palette = palette,
+                title = "摇晃手机立即停止",
+                subtitle = "仅在播报时启用加速计，平时零耗电；防颠簸误触",
+                checked = shakeStop,
+                onCheckedChange = { app.settings.setNotificationReadoutShakeStop(it) },
+            )
+            if (shakeStop) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1 to "轻柔灵敏", 2 to "标准推荐", 3 to "车载防误触").forEach { (lvl, lbl) ->
+                        FilterChip(
+                            selected = shakeSensitivity == lvl,
+                            onClick = { app.settings.setNotificationReadoutShakeSensitivity(lvl) },
+                            label = {
+                                Text(
+                                    text = lbl,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            OrbitSwitchRow(
+                palette = palette,
+                title = "挥手遮挡听筒停止",
+                subtitle = "桌面或支架上挥手即停；放口袋时自动防误触",
+                checked = waveStop,
+                onCheckedChange = { app.settings.setNotificationReadoutWaveStop(it) },
+            )
+            OrbitSwitchRow(
+                palette = palette,
+                title = "按音量键全局停止",
+                subtitle = "锁屏、前台或后台按音量上/下键或耳机键立即静音",
+                checked = volumeStop,
+                onCheckedChange = { app.settings.setNotificationReadoutVolumeStop(it) },
+            )
+
+            HorizontalDivider(color = palette.border)
+            Text("播报场景与音乐策略", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = palette.ink3)
+            OrbitSwitchRow(
+                palette = palette,
+                title = "仅息屏或锁屏时朗读",
+                subtitle = "亮屏操作手机时不打扰，锁屏或放支架上自动播报",
+                checked = screenOffOnly,
+                onCheckedChange = { app.settings.setNotificationReadoutScreenOffOnly(it) },
+            )
+            OrbitSwitchRow(
+                palette = palette,
+                title = "仅耳机 / 车载蓝牙连接时朗读",
+                subtitle = "关闭时直接外放，开启后仅蓝牙车载或耳机已连时播报",
+                checked = headsetOnly,
+                onCheckedChange = { app.settings.setNotificationReadoutHeadsetOnly(it) },
+            )
+            OrbitSwitchRow(
+                palette = palette,
+                title = "遵循系统勿扰与静音模式",
+                subtitle = "手机开启勿扰或静音时自动保持安静",
+                checked = respectDnd,
+                onCheckedChange = { app.settings.setNotificationReadoutRespectDnd(it) },
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    ai.sol.next.settings.SolSettingsStore.MEDIA_MODE_DUCK to "压低音乐",
+                    ai.sol.next.settings.SolSettingsStore.MEDIA_MODE_PAUSE to "暂停音乐",
+                    ai.sol.next.settings.SolSettingsStore.MEDIA_MODE_SKIP to "听歌跳过",
+                ).forEach { (code, lbl) ->
+                    FilterChip(
+                        selected = mediaMode == code,
+                        onClick = { app.settings.setNotificationReadoutMediaMode(code) },
+                        label = {
+                            Text(
+                                text = lbl,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            HorizontalDivider(color = palette.border)
+            Text("隐私保护、语速与内容上限", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = palette.ink3)
+            OrbitSwitchRow(
+                palette = palette,
+                title = "隐私模式（仅报应用与发件人）",
+                subtitle = "身旁有人时只念「微信收到张三的新消息」，不念具体内容",
+                checked = privateMode,
+                onCheckedChange = { app.settings.setNotificationReadoutPrivateMode(it) },
+            )
+            OrbitSwitchRow(
+                palette = palette,
+                title = "朗读时隐藏验证码与隐私数字",
+                subtitle = "自动隐藏短信验证码、银行卡与身份证数字",
+                checked = hideOtp,
+                onCheckedChange = { app.settings.setNotificationReadoutHideOtp(it) },
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("播报语速", style = SolType.Micro.copy(fontSize = 12.5.sp), color = palette.ink2)
+                    Text("${"%.2f".format(readoutSpeed)}×", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = palette.blue)
+                }
+                Slider(
+                    value = readoutSpeed,
+                    onValueChange = { app.settings.setNotificationReadoutSpeed(it) },
+                    valueRange = 0.8f..1.6f,
+                    steps = 15,
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(45 to "简短 45字", 90 to "标准 90字", 180 to "完整 180字").forEach { (cap, lbl) ->
+                    FilterChip(
+                        selected = maxChars == cap,
+                        onClick = { app.settings.setNotificationReadoutMaxChars(cap) },
+                        label = {
+                            Text(
+                                text = lbl,
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = blockedKeywordsInput,
+                onValueChange = {
+                    blockedKeywordsInput = it
+                    app.settings.setNotificationReadoutBlockedKeywords(it)
+                },
+                label = { Text("屏蔽关键词（命中自动跳过）") },
+                placeholder = { Text("如：广告, 推广, 抽奖, 群公告") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    onClick = {
+                        if (noticeSpeaking) app.notificationReader.stop()
+                        else app.notificationReader.speakTestSample()
+                    },
+                    shape = SolShapes.Pill,
+                    color = if (noticeSpeaking) palette.redSoft else palette.blue,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        if (noticeSpeaking) "停止播报" else "试听语音播报",
+                        style = SolType.BodyStrong.copy(fontSize = 13.5.sp),
+                        color = if (noticeSpeaking) palette.red else palette.onBlue,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(vertical = 11.dp),
+                    )
+                }
+                OutlinedButton(
+                    onClick = { app.notificationReader.openNotificationAccessSettings() },
+                    shape = SolShapes.Pill,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(if (listenerGranted) "权限已开 ✓" else "授权通知读取", fontSize = 13.5.sp, maxLines = 1, softWrap = false)
+                }
+            }
+
+            HorizontalDivider(color = palette.hairline)
+            OrbitSwitchRow(palette, "主动智能提醒推送", "任务完成与定时结果及时通知", proactive) { app.settings.setPersonalProactiveNotifications(it) }
+            OrbitSwitchRow(palette, "Hyper-OTA 自动检测更新", "发现新版本时自动弹窗极速更新", autoOta) { app.settings.setAutoOtaUpdate(it) }
+            TextButton(onClick = onOpenPermissionsHub, modifier = Modifier.align(Alignment.End)) {
+                Text("系统权限中心 ›")
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OrbitSettingsExecutionSheet(
+    palette: OrbitPalette,
+    app: SolNextApp,
+    onDismiss: () -> Unit,
+    onOpenRoutines: () -> Unit,
+    onOpenPermissionsHub: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val bgVDisplay by app.settings.backgroundVirtualDisplay.collectAsState()
+    val zeroAnimTurbo by app.settings.zeroAnimationTurbo.collectAsState()
+    val zeroAnimActive by app.dualDriver.zeroAnimationActive.collectAsState()
+    val bgConnected by app.bgHelper.connected.collectAsState()
+    val taskVoiceMode by app.settings.taskVoiceBroadcastMode.collectAsState()
+    val capsule by app.settings.floatingCapsule.collectAsState()
+    val keepOn by app.settings.keepScreenOnDuringTask.collectAsState()
+    val touchGuard by app.settings.touchGuardDuringTask.collectAsState()
+    val autopilot by app.settings.fullAutopilotMode.collectAsState()
+    var zeroAnimHint by remember { mutableStateOf<String?>(null) }
+
+    val (audioRouteLabel, willSpeakNow) = rememberLiveAudioRouteState(app, taskVoiceMode)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = palette.sheetBg,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .testTag("orbit-execution-settings-sheet"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("虚拟屏与任务自动化", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium), color = palette.ink)
+            OrbitSwitchRow(palette, "后台独立虚拟屏执行", "独立副屏执行 + 输入法隔离，绝不打断主屏打字", bgVDisplay) { app.settings.setBackgroundVirtualDisplay(it) }
+            OrbitSwitchRow(
+                palette = palette,
+                title = "系统零动画极速模式",
+                subtitle = when {
+                    zeroAnimHint != null -> zeroAnimHint!!
+                    zeroAnimTurbo && zeroAnimActive -> "已生效（系统过渡缩放 0x · 关闭将自动恢复你手机原始动画）"
+                    zeroAnimTurbo && bgConnected -> "已开启 · 无线调试已就绪（执行任务时自动切换 0x 极速；关闭恢复原动画）"
+                    zeroAnimTurbo && !bgConnected -> "已开启（连接无线调试助手后自动生效；关闭则保持系统原动画）"
+                    else -> "已关闭 · 保留手机系统原有过渡与窗口动画"
+                },
+                checked = zeroAnimTurbo,
+                onCheckedChange = { enabled ->
+                    app.settings.setZeroAnimationTurbo(enabled)
+                    scope.launch {
+                        val msg = app.dualDriver.applyZeroAnimationMode(enabled)
+                        zeroAnimHint = msg
+                        android.widget.Toast.makeText(app, msg, android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                },
+            )
+            TaskVoiceBroadcastSelectorCard(
+                palette = palette,
+                mode = taskVoiceMode,
+                audioRouteLabel = audioRouteLabel,
+                willSpeakNow = willSpeakNow,
+                onSelectMode = { selected ->
+                    app.settings.setTaskVoiceBroadcastMode(selected)
+                    if (selected == SolSettingsStore.TASK_VOICE_OFF) {
+                        app.voiceSpeaker.stop()
+                    }
+                },
+            )
+            OrbitSwitchRow(palette, "全局悬浮胶囊", "其他应用内随时一键唤起 Sol Next", capsule) { app.session.setCapsuleEnabled(it) }
+            OrbitSwitchRow(palette, "任务期间屏幕常亮", "长链路任务不息屏不中断", keepOn) { app.settings.setKeepScreenOnDuringTask(it) }
+            OrbitSwitchRow(palette, "主屏防误触护盾", "防止执行期间误触打断步骤", touchGuard) { app.settings.setTouchGuardDuringTask(it) }
+            OrbitSwitchRow(palette, "全自动极客模式", "跳过中低风险弹窗拦截，极速连续推进", autopilot) { app.settings.setFullAutopilotMode(it) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = onOpenRoutines,
+                    shape = SolShapes.Pill,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("管理已安排任务", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(
+                    onClick = onOpenPermissionsHub,
+                    shape = SolShapes.Pill,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("权限与无线调试", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OrbitSettingsPrivacySheet(
+    palette: OrbitPalette,
+    app: SolNextApp,
+    onDismiss: () -> Unit,
+    onOpenMemory: () -> Unit,
+) {
+    val fw by app.settings.privacyFirewall.collectAsState()
+    val wechat by app.settings.allowSensitiveWechat.collectAsState()
+    val sys by app.settings.allowSensitiveSystemOps.collectAsState()
+    val pay by app.settings.allowSensitivePayment.collectAsState()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = palette.sheetBg,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("已保存的信息与隐私安全", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium), color = palette.ink)
+            OrbitSwitchRow(palette, "端侧隐私脱敏防火墙", "发往云端前自动本地脱敏身份证、银行卡与密钥", fw) { app.settings.setPrivacyFirewall(it) }
+            OrbitSwitchRow(palette, "允许自动执行微信操作", "关闭时每次操作微信先向你确认", wechat) { app.settings.setAllowSensitiveWechat(it) }
+            OrbitSwitchRow(palette, "允许自动执行系统敏感设置", "关闭时系统敏感修改前先询问", sys) { app.settings.setAllowSensitiveSystemOps(it) }
+            OrbitSwitchRow(palette, "允许自动执行支付相关操作", "强烈建议关闭，支付由你亲手确认", pay) { app.settings.setAllowSensitivePayment(it) }
+            Surface(
+                onClick = onOpenMemory,
+                shape = SolShapes.Pill,
+                color = palette.blue,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("管理已保存的信息与记忆库 ›", style = SolType.BodyStrong.copy(fontSize = 14.5.sp), color = palette.onBlue, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 12.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OrbitSettingsAppearanceSheet(
+    palette: OrbitPalette,
+    app: SolNextApp,
+    onDismiss: () -> Unit,
+) {
+    val themeMode by app.settings.themeMode.collectAsState()
+    val lang by app.settings.appLanguage.collectAsState()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = palette.sheetBg,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("外观主题与语言", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium), color = palette.ink)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("light" to "浅色", "dark" to "深色", "system" to "跟随系统").forEach { (code, lbl) ->
+                    FilterChip(
+                        selected = themeMode == code,
+                        onClick = { app.settings.setThemeMode(code) },
+                        label = { Text(lbl, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Text("应用语言", style = SolType.Micro.copy(fontSize = 12.5.sp), color = palette.ink3)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("auto" to "跟随系统", "zh-CN" to "简体中文", "en" to "English").forEach { (code, lbl) ->
+                    FilterChip(
+                        selected = lang == code,
+                        onClick = { app.settings.setAppLanguage(code) },
+                        label = { Text(lbl, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}

@@ -1,0 +1,91 @@
+#version 450
+
+// Sol-Next v9.3.0 Vulkan 1.1 Compute Shader:
+// Shared-Memory Tiled Quantized INT8 Matrix Multiplication (GEMM & GEMV).
+// Packs 4 signed int8 elements per uint32 and unpacks via GLSL bitfieldExtract
+// so it runs natively on 100% of Android Vulkan 1.1 GPUs without extensions.
+//
+// Computes C[row, col] = float(sum_k W[row, k] * X[col, k]) * row_scales[row]
+//   W: [rows, k_words] packed uint32 (4 int8 per word, trailing bytes zero-padded)
+//   X: [batch, k_words] packed uint32 (4 int8 per word, trailing bytes zero-padded)
+//   C: [rows, batch] float32 row-major (for GEMV batch == 1 => C[row]).
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+layout(push_constant) uniform Q8MatmulParams {
+    uint rows;
+    uint batch;
+    uint k_words;
+    uint _pad;
+} pc;
+
+layout(std430, set = 0, binding = 0) readonly buffer WeightsQ8 {
+    uint w_packed[];
+};
+
+layout(std430, set = 0, binding = 1) readonly buffer InputsQ8 {
+    uint x_packed[];
+};
+
+layout(std430, set = 0, binding = 2) readonly buffer RowScales {
+    float row_scales[];
+};
+
+layout(std430, set = 0, binding = 3) writeonly buffer OutF32 {
+    float out_f32[];
+};
+
+shared uint tile_w[16][16];
+shared uint tile_x[16][16];
+
+void main() {
+    uint lx = gl_LocalInvocationID.x;
+    uint ly = gl_LocalInvocationID.y;
+    uint row = gl_WorkGroupID.y * 16u + ly;
+    uint col = gl_WorkGroupID.x * 16u + lx;
+
+    int acc = 0;
+    uint num_tiles = (pc.k_words + 15u) / 16u;
+
+    for (uint t = 0u; t < num_tiles; ++t) {
+        uint kw_w = t * 16u + lx;
+        if (row < pc.rows && kw_w < pc.k_words) {
+            tile_w[ly][lx] = w_packed[row * pc.k_words + kw_w];
+        } else {
+            tile_w[ly][lx] = 0u;
+        }
+
+        uint col_x = gl_WorkGroupID.x * 16u + ly;
+        uint kw_x = t * 16u + lx;
+        if (col_x < pc.batch && kw_x < pc.k_words) {
+            tile_x[ly][lx] = x_packed[col_x * pc.k_words + kw_x];
+        } else {
+            tile_x[ly][lx] = 0u;
+        }
+
+        barrier();
+
+        for (uint k = 0u; k < 16u; ++k) {
+            int wp = int(tile_w[ly][k]);
+            int xp = int(tile_x[lx][k]);
+
+            int w0 = bitfieldExtract(wp,  0, 8);
+            int w1 = bitfieldExtract(wp,  8, 8);
+            int w2 = bitfieldExtract(wp, 16, 8);
+            int w3 = bitfieldExtract(wp, 24, 8);
+
+            int x0 = bitfieldExtract(xp,  0, 8);
+            int x1 = bitfieldExtract(xp,  8, 8);
+            int x2 = bitfieldExtract(xp, 16, 8);
+            int x3 = bitfieldExtract(xp, 24, 8);
+
+            acc += w0 * x0 + w1 * x1 + w2 * x2 + w3 * x3;
+        }
+
+        barrier();
+    }
+
+    if (row < pc.rows && col < pc.batch) {
+        out_f32[row * pc.batch + col] = float(acc) * row_scales[row];
+    }
+}

@@ -1,0 +1,8 @@
+docs/** linguist-documentation
+paper/** linguist-documentation
+*.md linguist-documentation
+*.html linguist-documentation
+*.tex linguist-documentation
+Dockerfile linguist-detectable=false
+*.kt linguist-detectable=true
+*.rs linguist-detectable=true

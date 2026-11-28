@@ -1,0 +1,16 @@
+name: Feature / Research Proposal
+description: Propose a new System-0 capability, provider adapter, or kernel optimization
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Proposal Summary & Architectural Motivation
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Expected Verification / Benchmark Metric
+    validations:
+      required: false

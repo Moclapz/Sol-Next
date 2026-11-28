@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Sol Next Releases — 重阳 (Chongyang)</title>
+  <link href="https://chongyangzhang92-hub.github.io/Sol-Next/feed.xml" rel="self"/>
+  <link href="https://chongyangzhang92-hub.github.io/Sol-Next/"/>
+  <updated>2026-11-29T00:00:00Z</updated>
+  <id>https://chongyangzhang92-hub.github.io/Sol-Next/</id>
+  <author><name>重阳 (Chongyang)</name></author>
+  <entry>
+    <title>Sol Next v0.1.0-beta (First Public Beta — Fast &amp; Token-Efficient Rust + Kotlin Android AI Agent)</title>
+    <link href="https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.1.0-beta"/>
+    <id>https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.1.0-beta</id>
+    <updated>2026-11-28T16:00:00Z</updated>
+    <summary>First public beta of Sol Next for Android 10–16 (HarmonyOS not supported): fast cross-app execution, minimal token consumption, 26.2s 20-step real-device demo, background virtual display, offline voice, BYOK/Ollama, and Rust MCP support. Apache-2.0 + NOTICE mandatory attribution; contact original author to request full research paper.</summary>
+  </entry>
+</feed>
