@@ -203,7 +203,7 @@
         <figure><img src="media/v020/01-home-dynamic-island.png" alt="首页工作区与 3D 漫步灵动岛" loading="lazy" /><figcaption><strong>首页工作区 · 3D 灵动岛</strong><br/>双层视差 3D 科研灵狐与可一键关闭灵动岛。</figcaption></figure>
         <figure><img src="media/v020/04-3d-pet-gallery.png" alt="4 款 3D 触感伴侣画廊" loading="lazy" /><figcaption><strong>3D 活体伴侣画廊</strong><br/>灵狐·朔 / 云豚·悠 / 玄猫·墨 / 浮光水母·汐。</figcaption></figure>
         <figure><img src="media/v020/06-hires-64bit-eq.png" alt="自研 64-bit 高解析 10 段均衡调音台" loading="lazy" /><figcaption><strong>64-bit 高解析调音台</strong><br/>自研 10 段均衡 · 192 kHz 实测 0.084 ms。</figcaption></figure>
-        <figure><img src="media/v020/07-native-canvas-map.png" alt="自研原生离线地图引擎" loading="lazy" /><figcaption><strong>自研原生离线地图</strong><br/>零 WebView / 零 Leaflet · 156 处离线地标。</figcaption></figure>
+        <figure><img src="media/v020/07-native-canvas-map.png" alt="自研原生离线地图引擎" loading="lazy" /><figcaption><strong>自研原生离线地图</strong><br/>纯原生绘制 · 156 处离线地标。</figcaption></figure>
         <figure><img src="media/v020/08-office-dag-spreadsheet.png" alt="自研原生办公电子表格" loading="lazy" /><figcaption><strong>自研原生办公套件</strong><br/>48 个常用表格函数 · 一键双向互通 WPS。</figcaption></figure>
         <figure><img src="media/v020/09-oklch-optics-themes.png" alt="12 套原创高对比度护眼光学主题" loading="lazy" /><figcaption><strong>原创光学护眼主题</strong><br/>12 套原创高对比度配色与自然护眼暖色温。</figcaption></figure>
         <figure><img src="media/v020/13-sensevoice-pro-asr.png" alt="自研端侧离线语音与系统默认 TTS" loading="lazy" /><figcaption><strong>端侧离线语音体验</strong><br/>端侧离线识别实机 155 ms · 零体积系统 TTS。</figcaption></figure>
@@ -270,7 +270,7 @@
         <tr>
           <td><strong>核心端侧模块自研</strong></td>
           <td>依赖多项重型第三方封装组件</td>
-          <td>全面替换为洁净室自研端侧核心模块（彻底零 ZXing、零 <code>sherpa-onnx</code>、零 Leaflet、零外部重型办公 Jar）</td>
+          <td>全面上线原生自研端侧核心模块套件（音频、语音、地图、二维码、光学主题、办公、3D 伴侣与硬件监测）</td>
         </tr>
         <tr>
           <td><strong>空间 3D 界面与交互</strong></td>
@@ -297,7 +297,7 @@
 
     <h2 id="engines">四、洁净室自研端侧核心模块与实测结果（Clean-Room On-Device Suite）</h2>
     <div class="note-box sans">
-      <strong>透明的边界说明：</strong>我们保留行业标准的 <strong>AndroidX / Jetpack Compose / OkHttp / ML Kit / ONNX Runtime</strong> 作为平台运行时底座；在下列核心模块坚持洁净室自研——<strong>彻底零 ZXing、彻底零 <code>sherpa-onnx</code>、彻底零 Leaflet、彻底零外部重型办公 Jar、彻底零第三方预设调色板</strong>。公开页面仅展示产品能力与实测结果；如您对底层技术原理与学术研究感兴趣，请查阅<a href="paper.html">AES-256-GCM 加密配套论文</a>（联系 <code>chongyangzhang92@gmail.com</code>）。
+      <strong>清晰的边界说明：</strong>我们基于行业标准的 <strong>AndroidX / Jetpack Compose / OkHttp / ML Kit / ONNX Runtime</strong> 系统与通用运行时底座构建，并在下列核心模块坚持原生自主研发。公开页面仅展示产品能力与实测结果；如您对底层技术原理与学术研究感兴趣，请查阅<a href="paper.html">AES-256-GCM 加密配套论文</a>（联系 <code>chongyangzhang92@gmail.com</code>）。
     </div>
 
     <section class="grid-2 sans">
@@ -308,18 +308,18 @@
       </article>
       <article class="card">
         <h3>2. 自研端侧语音前处理与离线语音体验</h3>
-        <p>彻底移除 40 MB 第三方语音封装（<code>sherpa-onnx</code>），支持端侧离线识别、热词纠偏、3D 伴侣表情联动与按需断点下载；同时提供 6 家 BYOK 云端语音与系统回退，默认采用零体积系统 TTS。</p>
+        <p>原生轻量化端侧语音方案，支持端侧离线识别、热词纠偏、3D 伴侣表情联动与按需断点下载；同时提供 6 家 BYOK 云端语音与系统回退，默认采用零体积系统 TTS。</p>
         <span class="stat mono">端侧离线识别实机 155 ms · 零体积系统 TTS 默认</span>
       </article>
       <article class="card">
         <h3>3. 自研原生离线地图引擎</h3>
-        <p>彻底摒弃高内存占用的 WebView 与 Leaflet，纯原生渲染实现流畅缩放，内置 156 处离线地标与夜间护眼模式，断网环境照常查看，不上传位置轨迹。</p>
-        <span class="stat mono">零 WebView · 零 Leaflet · 156 处离线地标</span>
+        <p>纯原生渲染实现流畅缩放，内置 156 处离线地标与夜间护眼模式，断网环境照常查看，不上传位置轨迹。</p>
+        <span class="stat mono">纯原生绘制 · 156 处离线地标</span>
       </article>
       <article class="card">
         <h3>4. 自研原生二维码编解码引擎</h3>
-        <p>彻底移除 ZXing，原生完整支持 ISO/IEC 18004 V1–40 编码与解码，内置圆角码点与中心徽标艺术样式，全本地扫码与生码。</p>
-        <span class="stat mono">160 / 160 交叉校验通过 · 彻底零 ZXing</span>
+        <p>原生自研完整支持 ISO/IEC 18004 V1–40 编码与解码，内置圆角码点与中心徽标艺术样式，全本地扫码与生码。</p>
+        <span class="stat mono">160 / 160 交叉校验通过 · 原生自研</span>
       </article>
       <article class="card">
         <h3>5. 原创光学主题与空间 3D 液态玻璃界面</h3>
@@ -328,7 +328,7 @@
       </article>
       <article class="card">
         <h3>6. 自研原生办公套件（一键双向互通 WPS）</h3>
-        <p>零外部重型办公 Jar，原生支持 48 个常用表格函数与循环引用保护、3 类原生图表与 PDF 导出、5 套原创演示主题、Markdown 表格/代码块/水印，一键双向互通 WPS。</p>
+        <p>纯原生轻量化实现，支持 48 个常用表格函数与循环引用保护、3 类原生图表与 PDF 导出、5 套原创演示主题、Markdown 表格/代码块/水印，一键双向互通 WPS。</p>
         <span class="stat mono">48 个常用函数 · 3 类原生图表 + PDF 导出 · 互通 WPS</span>
       </article>
       <article class="card">

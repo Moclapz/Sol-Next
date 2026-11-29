@@ -37,7 +37,7 @@
     <td align="center" width="25%"><img src="docs/media/v020/01-home-dynamic-island.png" alt="Home Workspace with 3D Strolling Dynamic Island" width="190"/><br/><sub><b>Home &amp; 3D Dynamic Island</b><br/>Dual-Layer Parallax 3D Fox &amp; 1-Tap Toggle Pill</sub></td>
     <td align="center" width="25%"><img src="docs/media/v020/04-3d-pet-gallery.png" alt="4 Tactile 3D Companions Gallery" width="190"/><br/><sub><b>3D Living Pet Gallery</b><br/>Fox · Capybara · Black Cat · Jellyfish</sub></td>
     <td align="center" width="25%"><img src="docs/media/v020/06-hires-64bit-eq.png" alt="Self-Developed 64-bit 10-Band Hi-Res Audio Console" width="190"/><br/><sub><b>64-bit Hi-Res Audio Console</b><br/>10-Band EQ · 192 kHz Measured</sub></td>
-    <td align="center" width="25%"><img src="docs/media/v020/07-native-canvas-map.png" alt="Self-Developed Native Offline Map Engine" width="190"/><br/><sub><b>Native Offline Map</b><br/>Zero WebView / Leaflet · 156 POIs</sub></td>
+    <td align="center" width="25%"><img src="docs/media/v020/07-native-canvas-map.png" alt="Self-Developed Native Offline Map Engine" width="190"/><br/><sub><b>Native Offline Map</b><br/>Pure Native Rendering · 156 POIs</sub></td>
   </tr>
   <tr>
     <td align="center" width="25%"><img src="docs/media/v020/08-office-dag-spreadsheet.png" alt="Self-Developed Native Office Spreadsheet with WPS Interop" width="190"/><br/><sub><b>Native Office Suite</b><br/>48 Spreadsheet Functions · WPS Interop</sub></td>
@@ -109,7 +109,7 @@ Evaluating mobile AI agents outside curated video clips exposes two recurring pa
 | **Execution Speed** | Tens of seconds to over a minute for routine cross-app flows | Unedited **26.2 s** real-device run across 20 cross-app steps (including 2 human safety approvals) + enhanced multi-tasking concurrency |
 | **Cloud Token Cost** | Steep token burn per run across routine utilities | **54 zero-token offline core tools + 32 original templates**, slashing routine cloud token consumption |
 | **Screen Intrusion** | Locks or hijacks the foreground screen while running | **Isolated background virtual display** + tap-to-expand / 1-tap closeable 3D strolling Dynamic Island & floating window |
-| **Voice & Footprint** | Metered cloud speech APIs or bulky bundled models | Removed 40 MB third-party speech wrapper; **155 ms** on-device offline ASR with resumable on-demand download + zero-footprint built-in Android TTS, **slimming ARM64 APK to 41.6 MB** |
+| **Voice & Footprint** | Metered cloud speech APIs or bulky bundled models | Native lightweight on-device voice stack: **155 ms** real-device offline recognition with resumable on-demand download + zero-footprint built-in Android TTS, **slimming ARM64 APK to 41.6 MB** |
 | **Safety & Privacy** | Opaque cloud relays, ad trackers, or missing confirmations | **Mandatory human confirmation** + **zero embedded keys / zero ads / zero tracking** (BYOK / Local Ollama) + **publicly auditable source code** |
 
 ---
@@ -121,7 +121,7 @@ Compared with the first public beta (`v0.1.0-beta`), **`v0.2.0`** delivers a com
 | Upgrade Area | `v0.1.0-beta` (First Public Beta) | **`v0.2.0` (Official Release)** |
 | :--- | :--- | :--- |
 | **APK Footprint** | ARM64 APK ~**352 MB** (Universal ~393 MB) | **ARM64 APK slimmed to 41.6 MB** (Universal 72.9 MB) with on-demand resumable offline voice model download |
-| **Clean-Room On-Device Suite** | Relied on heavy third-party wrappers | Replaced core modules with clean-room self-developed on-device engines (**zero ZXing, zero `sherpa-onnx`, zero Leaflet, zero external heavy office JARs**) |
+| **Self-Developed On-Device Suite** | Core baseline utilities | Full **native self-developed on-device engine suite** (audio, voice, offline map, QR, original optics themes, office, 3D companions & hardware diagnostics) |
 | **Spatial 3D UI & Companions** | Standard light / dark UI | Brand-new **Spatial 3D Liquid-Glass UI**, **12 original high-contrast eye-care themes**, **4 living 3D companions**, 1-tap closeable **strolling Dynamic Island**, and dual-layer parallax **3D Research Spirit Fox** icon |
 | **Multi-Tasking & Collaboration** | Single-lane basic task flow | Enhanced **multi-tasking concurrency & long-running stability**, plus **secure remote desktop collaboration** and human-in-the-loop guardrails |
 | **Native Offline Suite** | Core local helpers | Expanded to **54 zero-token offline tools + 32 original templates** (native office with WPS interop, offline map, QR codec, 64-bit Hi-Res audio, offline voice, car casting, battery & Bluetooth diagnostics) |
@@ -134,7 +134,7 @@ Compared with the first public beta (`v0.1.0-beta`), **`v0.2.0`** delivers a com
 ## 3. Clean-Room Self-Developed On-Device Modules & Verified Outcomes
 
 > [!NOTE]
-> **Transparent Engineering Boundary**: Sol Next retains standard platform foundations (**AndroidX, Jetpack Compose, OkHttp, ML Kit, ONNX Runtime**) as OS and runtime primitives. Every core domain module below is self-developed clean-room with **ZERO ZXing, ZERO `sherpa-onnx`, ZERO Leaflet, ZERO heavy external office JARs, and ZERO third-party color palettes**.
+> **Clear Engineering Boundary**: Sol Next builds on standard platform foundations (**AndroidX, Jetpack Compose, OkHttp, ML Kit, ONNX Runtime**) as OS and runtime primitives, while natively self-developing every core domain module below.
 
 | Self-Developed Module | Verified Product Capabilities & Outcomes | Removed Heavy External Dependencies |
 | :--- | :--- | :--- |

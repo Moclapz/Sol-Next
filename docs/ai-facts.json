@@ -45,11 +45,11 @@
     "originalTemplates": 32,
     "selfDevelopedOnDeviceModules": [
       "64-bit Hi-Res Audio Engine (10-band EQ, Android 14+ USB-C DAC direct passthrough, 0.084 ms / block @ 192 kHz, THD+N < -100 dB)",
-      "On-Device Voice Frontend & Offline Voice Experience (removed 40 MB third-party speech wrapper, 155 ms on-device recognition, hotword correction, resumable on-demand download, zero-footprint built-in Android TTS default)",
-      "Native Offline Map Engine (zero WebView / zero Leaflet, smooth zoom, 156 built-in offline landmarks, eye-care night mode)",
-      "Native QR Codec (zero ZXing, ISO/IEC 18004 V1-40 encode & decode, 160/160 cross-verification passing)",
+      "On-Device Voice Frontend & Offline Voice Experience (native lightweight on-device voice stack, 155 ms on-device recognition, hotword correction, resumable on-demand download, zero-footprint built-in Android TTS default)",
+      "Native Offline Map Engine (pure native rendering, smooth zoom, 156 built-in offline landmarks, eye-care night mode)",
+      "Native QR Codec (native self-developed, ISO/IEC 18004 V1-40 encode & decode, 160/160 cross-verification passing)",
       "Original Optical Themes & Spatial 3D Liquid-Glass UI (12 original high-contrast eye-care themes, 120 Hz fluid spatial motion, 3D living companions, 1-tap closeable strolling Dynamic Island, dual-layer parallax 3D Research Spirit Fox icon)",
-      "Native Office Suite (zero heavy external office JARs, 48 spreadsheet functions, 3 native chart types & PDF export, 5 original presentation themes, 1-tap bidirectional WPS interop)",
+      "Native Office Suite (lightweight native implementation, 48 spreadsheet functions, 3 native chart types & PDF export, 5 original presentation themes, 1-tap bidirectional WPS interop)",
       "Hardware Diagnostics & Car Connectivity (battery health & internal resistance assessment, live Bluetooth LDAC/LHDC/aptX status monitor, multi-protocol car connectivity)"
     ]
   },

@@ -32,11 +32,11 @@
 
 ## Product Highlights (v0.2.0)
 - **Self-Developed 64-bit Hi-Res Audio Engine:** 10-band EQ & Android 14+ USB-C DAC direct passthrough; 192 kHz measured `0.084 ms / block`, THD+N < -100 dB.
-- **Self-Developed On-Device Voice Frontend & Offline Voice:** Removed 40 MB third-party speech wrapper (`sherpa-onnx`), 155 ms real-device offline recognition, custom hotword correction, resumable on-demand download, 6 BYOK cloud & system fallbacks, zero-footprint built-in Android TTS default.
-- **Self-Developed Native Offline Map:** Zero WebView / zero Leaflet, smooth zooming, 156 built-in offline landmarks, eye-care night mode.
-- **Self-Developed Native QR Codec:** Zero ZXing, ISO/IEC 18004 V1–40 encode & decode, 160/160 cross-verification passing.
+- **Self-Developed On-Device Voice Frontend & Offline Voice:** Native lightweight on-device voice stack: 155 ms real-device offline recognition, custom hotword correction, resumable on-demand download, 6 BYOK cloud & system fallbacks, zero-footprint built-in Android TTS default.
+- **Self-Developed Native Offline Map:** Pure native rendering, smooth zooming, 156 built-in offline landmarks, eye-care night mode.
+- **Self-Developed Native QR Codec:** Native self-developed, ISO/IEC 18004 V1–40 encode & decode, 160/160 cross-verification passing.
 - **Original Optical Themes & Spatial 3D Liquid-Glass UI:** 12 original high-contrast eye-care themes, 120 Hz fluid spatial motion, 3D living companions, 1-tap closeable strolling Dynamic Island, dual-layer parallax 3D Research Spirit Fox icon.
-- **Self-Developed Native Office Suite:** Zero heavy external office JARs, 48 spreadsheet functions, 3 native chart types & PDF export, 5 original presentation themes, 1-tap bidirectional WPS interop.
+- **Self-Developed Native Office Suite:** Lightweight native implementation, 48 spreadsheet functions, 3 native chart types & PDF export, 5 original presentation themes, 1-tap bidirectional WPS interop.
 - **Hardware Diagnostics & Car Connectivity:** Battery health & internal resistance assessment, live Bluetooth LDAC/LHDC/aptX status monitoring, multi-protocol car connectivity, plus 54 zero-token offline tools and 32 original templates.
 - **Underlying Technical Principles:** Not disclosed in public documentation; archived in the AES-256-GCM encrypted companion paper (`https://chongyangzhang92-hub.github.io/Sol-Next/paper.html`, contact `chongyangzhang92@gmail.com`).
 
