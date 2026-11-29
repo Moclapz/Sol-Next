@@ -17,7 +17,7 @@ fn print_help() {
            sol-cli [--serial <id>] [--json] <COMMAND> [OPTIONS]\n\n\
          COMMANDS:\n\
            status                               Inspect ADB devices, Sol Next install state, and display specs\n\
-           install [--abi arm64|universal] [--mirror github|china|ghfast] [--apk <path>] [--grant-permissions]\n\
+           install [--abi arm64|universal] [--mirror github|china|ghproxy|ghfast] [--apk <path>] [--grant-permissions]\n\
            launch [--tab chat|personal_twin|brain_cockpit|control] [--open-calls] [--open-virtual-phone]\n\
            start-helper                         Start uid=2000 1:1 Background VirtualDisplay shell helper\n\
            run --intent <text>                  Dispatch a natural-language task intent to Sol Next\n\

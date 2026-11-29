@@ -219,7 +219,10 @@ https://github.com/user-attachments/assets/4262a5d1-2993-46b8-aebd-5c29f3fddd08
 ## 五、下载、运行环境与签名校验（`v0.2.0` · Build 21）
 
 - **支持平台**：**仅支持 Android 10–16（API 29–36）**，**当前不支持鸿蒙系统（HarmonyOS）与 iOS**。
-- **GitHub Release（正式版）**：[`v0.2.0`](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0)（ARM64 包体瘦身至 **41.6 MB**，支持应用内按需断点下载端侧离线语音模型，零内置 API 密钥、零广告、零追踪）
+- **GitHub Release（`v0.2.0` 正式版）**：[`v0.2.0`](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0)（ARM64 包体瘦身至 **41.6 MB**，支持应用内按需断点下载端侧离线语音模型，零内置 API 密钥、零广告、零追踪）
+- **`v0.2.0` 多线高速下载镜像（全部校验同步至 `v0.2.0`）**：
+  - **ARM64（绝大多数安卓手机推荐 · 41.6 MB）**：[国内高速直链](https://webui.67-230-181-51.sslip.io/assets/sol-public/v0.2.0/Sol-Next-v0.2.0-arm64.apk) · [GitHub 官方](https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.2.0/Sol-Next-v0.2.0-arm64.apk) · [加速镜像 1 (gh-proxy)](https://cdn.gh-proxy.org/https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.2.0/Sol-Next-v0.2.0-arm64.apk) · [加速镜像 2 (EdgeOne)](https://edgeone.gh-proxy.org/https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.2.0/Sol-Next-v0.2.0-arm64.apk) · [加速镜像 3 (ghfast)](https://ghfast.top/https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.2.0/Sol-Next-v0.2.0-arm64.apk)
+  - **Universal（全架构通用 / 模拟器 · 72.9 MB）**：[国内高速直链](https://webui.67-230-181-51.sslip.io/assets/sol-public/v0.2.0/Sol-Next-v0.2.0-universal.apk) · [GitHub 官方](https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.2.0/Sol-Next-v0.2.0-universal.apk) · [加速镜像 1 (gh-proxy)](https://cdn.gh-proxy.org/https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.2.0/Sol-Next-v0.2.0-universal.apk) · [加速镜像 2 (ghfast)](https://ghfast.top/https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.2.0/Sol-Next-v0.2.0-universal.apk)
 - **历史版本归档**：[`v0.1.0-beta（首个公开测试版）`](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.1.0-beta)
 
 ```text
