@@ -1,7 +1,7 @@
-# Sol Next (`v0.1.0-beta` · First Public Beta)
+# Sol Next (`v0.2.0` · Official Release · Build 21)
 
-**Agente de IA móvel Android open-source ultra rápido e econômico em tokens em Rust + Kotlin (Android 10–16)**  
-Author: **重阳 (Chongyang)** · License: **Sol Next Source-Available License v1.0 (Consent Required for Derivative Works) + `NOTICE`** · Platform: **Android 10–16 only** *(HarmonyOS is not supported)*
+**Agente de IA móvel Android rápido, econômico em tokens e focado em privacidade em Rust 2024 + Kotlin (Source-Available · Android 10–16)**  
+Author: **重阳 (Chongyang)** (`chongyangzhang92@gmail.com`) · License: **Sol Next Source-Available License v1.0 (Consent Required for Derivative Works) + `NOTICE`** · Platform: **Android 10–16 only** *(HarmonyOS and iOS are not supported)*
 
 [简体中文](../../README.md) · [English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português](README.pt.md)
 
@@ -24,11 +24,11 @@ https://github.com/user-attachments/assets/4262a5d1-2993-46b8-aebd-5c29f3fddd08
 
 ## Overview
 
-Exclusivo para **Android 10–16** (HarmonyOS não suportado). Execução rápida entre apps, consumo mínimo de tokens, tela virtual em segundo plano, voz offline, confirmação humana em ações sensíveis, zero chaves embutidas (BYOK / Ollama) e CLI / servidor MCP em Rust. Métodos técnicos internos e roadmap são segredos comerciais não divulgados.
+Exclusivo para **Android 10–16 (API 29–36)** *(HarmonyOS e iOS não suportados)*. Construído sob os princípios **Usuários em primeiro lugar, Privacidade em primeiro lugar** e **Respeito às leis em todo o mundo**: **APK ARM64 enxuto de 41,6 MB**, módulos locais desenvolvidos do zero (áudio Hi-Res 64 bits, voz offline, mapa offline nativo, QR nativo, 12 temas ópticos originais e UI espacial 3D, suíte de escritório nativa compatível com WPS, diagnóstico de bateria e Bluetooth), **54 ferramentas offline sem tokens**, tela virtual em segundo plano, confirmação humana em ações sensíveis, zero chaves embutidas / zero anúncios / zero rastreamento (BYOK / Ollama), **459/459 testes automatizados aprovados** e CLI / servidor MCP em Rust. Os princípios técnicos subjacentes estão arquivados no **artigo criptografado com AES-256-GCM** (`chongyangzhang92@gmail.com`).
 
-- **Repository & Release (`v0.1.0-beta`)**: [GitHub](https://github.com/chongyangzhang92-hub/Sol-Next) · [Release APKs](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.1.0-beta) · [Official Homepage](https://chongyangzhang92-hub.github.io/Sol-Next/)
-- **Full Research Paper**: [🔒 Encrypted Paper Vault — Contact Original Author for Decryption Password](../../paper/README.md) · [Paper Page](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html)
+- **Repository & Official Release (`v0.2.0`)**: [GitHub](https://github.com/chongyangzhang92-hub/Sol-Next) · [Release APKs (`v0.2.0`)](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0) · [Official Homepage](https://chongyangzhang92-hub.github.io/Sol-Next/) · [Security, Privacy & Compliance](https://chongyangzhang92-hub.github.io/Sol-Next/security-and-privacy.html)
+- **Full Research Paper**: [🔒 Encrypted Paper Vault — Contact Original Author (`chongyangzhang92@gmail.com`) for Decryption Password](../../paper/README.md) · [Paper Page](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html)
 
-> **Source-Available License (Consent Required for Derivative Works)**: Published under the [Sol Next Source-Available License v1.0](../../LICENSE) (All Rights Reserved by **重阳 / Chongyang**). Personal non-commercial use and source reading/auditing are free; **any secondary/derivative development, modification, redistribution, or commercial use strictly requires prior written consent from the author (`chongyangzhang92@gmail.com`)** ([NOTICE](../../NOTICE)).
+> **Source-Available License v1.0 (Consent Required for Derivative Works)**: Published under the [Sol Next Source-Available License v1.0](../../LICENSE) (`Copyright (c) 2026 重阳 (Chongyang), All Rights Reserved`). Personal non-commercial use, source reading, and privacy/security auditing are free; **any secondary/derivative development, modification, redistribution, integration, or commercial use strictly requires prior written consent from the author (`chongyangzhang92@gmail.com`)** ([NOTICE](../../NOTICE)).
 >
 > *Dedicated with gratitude to every real-world user, Google's Android / Material 3 ecosystem, and the pioneer author of Mika.*

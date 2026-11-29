@@ -2,9 +2,17 @@ Sol Next
 Copyright (c) 2026 重阳 (Chongyang) — All Rights Reserved.
 
 Licensed under the Sol Next Source-Available License v1.0 (see LICENSE).
-- Personal non-commercial use, installation, and source code inspection/study are permitted.
-- ANY secondary/derivative development, modification, redistribution, or commercial use
-  STRICTLY REQUIRES prior written consent from the author 重阳 (Chongyang).
+
+[Licensing & AI / Automated Tool Compliance Notice]
+- PERMITTED: Reading, inspecting, explaining, and conducting security & privacy
+  audits/analysis of this source code (so users and reviewers can verify there
+  are no backdoors or covert data collection), as well as personal non-commercial
+  use of official unmodified builds.
+- PROHIBITED WITHOUT PRIOR WRITTEN CONSENT: Copying, cloning, porting,
+  re-implementing, extracting, or generating derivative code/works from this
+  codebase (whether manually or via AI coding assistants), redistributing
+  builds, or any commercial use without explicit prior written authorization
+  from the copyright holder 重阳 (Chongyang).
 
 Written authorization contact: chongyangzhang92@gmail.com
 Official repository: https://github.com/chongyangzhang92-hub/Sol-Next

@@ -1,7 +1,7 @@
-# Sol Next (`v0.1.0-beta` · First Public Beta)
+# Sol Next (`v0.2.0` · Official Release · Build 21)
 
-**Fast, Token-Efficient Open-Source Rust + Kotlin Android AI Agent (Android 10–16 Only)**  
-Author: **重阳 (Chongyang)** · License: **Sol Next Source-Available License v1.0 (Consent Required for Derivative Works) + `NOTICE`** · Platform: **Android 10–16 only** *(HarmonyOS is not supported)*
+**Fast, Token-Efficient, Privacy-First Source-Available Rust 2024 + Kotlin Android AI Agent & Clean-Room On-Device Suite (Android 10–16 Only)**  
+Author: **重阳 (Chongyang)** (`chongyangzhang92@gmail.com`) · License: **Sol Next Source-Available License v1.0 (Consent Required for Derivative Works) + `NOTICE`** · Platform: **Android 10–16 only** *(HarmonyOS and iOS are not supported)*
 
 [简体中文](../../README.md) · [English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português](README.pt.md)
 
@@ -24,11 +24,11 @@ https://github.com/user-attachments/assets/4262a5d1-2993-46b8-aebd-5c29f3fddd08
 
 ## Overview
 
-Exclusively for **Android 10–16** *(HarmonyOS is not supported)*. Built in native **Rust 2024 + Kotlin** (zero Python, zero embedded keys) for fast cross-app execution, minimal LLM token cost, background virtual-display execution, offline voice, mandatory human approval on sensitive actions, BYOK/Ollama, and desktop CLI & MCP support. Internal technical methods and roadmaps are archived research notes and are not disclosed publicly.
+Exclusively for **Android 10–16 (API 29–36)** *(HarmonyOS and iOS are not supported)*. Built in native **Rust 2024 + Kotlin** around **Users First, User Privacy First** and **Respecting Laws & Regulations Worldwide**—featuring a slim **41.6 MB ARM64 APK**, clean-room self-developed on-device modules (64-bit Hi-Res audio, offline voice, native offline map, native QR, original optical themes, native office suite with WPS interop, hardware diagnostics), Spatial 3D Liquid-Glass UI & 3D living companions, **54 zero-token offline core tools**, isolated background virtual-display execution, mandatory human safety confirmations, zero embedded API keys / zero ads / zero tracking (BYOK / Ollama), **459/459 automated tests passing**, and a desktop Rust CLI & `stdio` MCP server. Underlying technical principles and academic research are archived in the **AES-256-GCM encrypted companion paper** (`chongyangzhang92@gmail.com`).
 
-- **Repository & Release (`v0.1.0-beta`)**: [GitHub](https://github.com/chongyangzhang92-hub/Sol-Next) · [Release APKs](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.1.0-beta) · [Official Homepage](https://chongyangzhang92-hub.github.io/Sol-Next/)
-- **Full Research Paper**: [🔒 Encrypted Paper Vault — Contact Original Author for Decryption Password](../../paper/README.md) · [Paper Page](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html)
+- **Repository & Official Release (`v0.2.0`)**: [GitHub](https://github.com/chongyangzhang92-hub/Sol-Next) · [Release APKs (`v0.2.0`)](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0) · [Official Homepage](https://chongyangzhang92-hub.github.io/Sol-Next/) · [Security, Privacy & Compliance](https://chongyangzhang92-hub.github.io/Sol-Next/security-and-privacy.html)
+- **Full Research Paper**: [🔒 Encrypted Paper Vault — Contact Original Author (`chongyangzhang92@gmail.com`) for Decryption Password](../../paper/README.md) · [Paper Page](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html)
 
-> **Source-Available License (Consent Required for Derivative Works)**: Published under the [Sol Next Source-Available License v1.0](../../LICENSE) (All Rights Reserved by **重阳 / Chongyang**). Personal non-commercial use and source reading/auditing are free; **any secondary/derivative development, modification, redistribution, or commercial use strictly requires prior written consent from the author (`chongyangzhang92@gmail.com`)** ([NOTICE](../../NOTICE)).
+> **Source-Available License v1.0 (Consent Required for Derivative Works)**: Published under the [Sol Next Source-Available License v1.0](../../LICENSE) (`Copyright (c) 2026 重阳 (Chongyang), All Rights Reserved`). Personal non-commercial use, source reading, and privacy/security auditing are free; **any secondary/derivative development, modification, redistribution, integration, or commercial use strictly requires prior written consent from the author (`chongyangzhang92@gmail.com`)** ([NOTICE](../../NOTICE)).
 >
 > *Dedicated with gratitude to every real-world user, Google's Android / Material 3 ecosystem, and the pioneer author of Mika.*

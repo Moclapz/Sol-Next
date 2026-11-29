@@ -1,7 +1,7 @@
-# Sol Next (`v0.1.0-beta` · First Public Beta)
+# Sol Next (`v0.2.0` · Official Release · Build 21)
 
-**Android 10–16 向けの超高速・極小トークン Rust + Kotlin オープンソースモバイル AI エージェント**  
-Author: **重阳 (Chongyang)** · License: **Sol Next Source-Available License v1.0 (Consent Required for Derivative Works) + `NOTICE`** · Platform: **Android 10–16 only** *(HarmonyOS is not supported)*
+**Android 10–16 向けの高速・省トークン・プライバシー最優先 Rust 2024 + Kotlin モバイル AI エージェント＆独自オンデバイススイート（Source-Available）**  
+Author: **重阳 (Chongyang)** (`chongyangzhang92@gmail.com`) · License: **Sol Next Source-Available License v1.0 (Consent Required for Derivative Works) + `NOTICE`** · Platform: **Android 10–16 only** *(HarmonyOS and iOS are not supported)*
 
 [简体中文](../../README.md) · [English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português](README.pt.md)
 
@@ -24,11 +24,11 @@ https://github.com/user-attachments/assets/4262a5d1-2993-46b8-aebd-5c29f3fddd08
 
 ## Overview
 
-**Android 10–16 専用**（HarmonyOS 非対応）。超高速なアプリ横断操作、圧倒的な省トークン、バックグラウンド仮想画面での静粛実行、オフライン低遅延音声、重要操作時の人間承認、API キー埋め込みゼロ（BYOK / Ollama）、Rust CLI・MCP サーバーを提供。中核技術手法・ロードマップは営業秘密のため非公開です。
+**Android 10–16（API 29–36）専用**（HarmonyOS・iOS 非対応）。**ユーザー最優先・プライバシー最優先**および**世界各国の法令遵守**を掲げ、**41.6 MB ARM64 APK** に軽量化。独自開発オンデバイスモジュール（64-bit ハイレゾ音声、オフライン音声認識、ネイティブオフライン地図、独自 QR、オリジナル高コントラストテーマ＆ 3D UI、WPS 互換ネイティブオフィス、ハードウェア診断）、**54 種のゼロトークンオフラインツール**、バックグラウンド仮想画面実行、重要操作の人間承認、API キー埋め込みゼロ・広告ゼロ・トラッキングゼロ（BYOK / Ollama）、**459/459 自動テスト合格**、デスクトップ Rust CLI・MCP サーバーを提供。基礎技術原理は **AES-256-GCM 暗号化論文**に保管されています（連絡先：`chongyangzhang92@gmail.com`）。
 
-- **Repository & Release (`v0.1.0-beta`)**: [GitHub](https://github.com/chongyangzhang92-hub/Sol-Next) · [Release APKs](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.1.0-beta) · [Official Homepage](https://chongyangzhang92-hub.github.io/Sol-Next/)
-- **Full Research Paper**: [🔒 Encrypted Paper Vault — Contact Original Author for Decryption Password](../../paper/README.md) · [Paper Page](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html)
+- **Repository & Official Release (`v0.2.0`)**: [GitHub](https://github.com/chongyangzhang92-hub/Sol-Next) · [Release APKs (`v0.2.0`)](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0) · [Official Homepage](https://chongyangzhang92-hub.github.io/Sol-Next/) · [Security, Privacy & Compliance](https://chongyangzhang92-hub.github.io/Sol-Next/security-and-privacy.html)
+- **Full Research Paper**: [🔒 Encrypted Paper Vault — Contact Original Author (`chongyangzhang92@gmail.com`) for Decryption Password](../../paper/README.md) · [Paper Page](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html)
 
-> **Source-Available License (Consent Required for Derivative Works)**: Published under the [Sol Next Source-Available License v1.0](../../LICENSE) (All Rights Reserved by **重阳 / Chongyang**). Personal non-commercial use and source reading/auditing are free; **any secondary/derivative development, modification, redistribution, or commercial use strictly requires prior written consent from the author (`chongyangzhang92@gmail.com`)** ([NOTICE](../../NOTICE)).
+> **Source-Available License v1.0 (Consent Required for Derivative Works)**: Published under the [Sol Next Source-Available License v1.0](../../LICENSE) (`Copyright (c) 2026 重阳 (Chongyang), All Rights Reserved`). Personal non-commercial use, source reading, and privacy/security auditing are free; **any secondary/derivative development, modification, redistribution, integration, or commercial use strictly requires prior written consent from the author (`chongyangzhang92@gmail.com`)** ([NOTICE](../../NOTICE)).
 >
 > *Dedicated with gratitude to every real-world user, Google's Android / Material 3 ecosystem, and the pioneer author of Mika.*

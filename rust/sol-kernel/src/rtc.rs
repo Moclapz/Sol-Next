@@ -1,4 +1,8 @@
-// Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (Source-Available License v1.0 — Prior Written Consent Required for Derivative Works)
+// Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (All Rights Reserved)
+// License: Sol Next Source-Available License v1.0 (see LICENSE).
+// PERMITTED: Reading, learning, and security/privacy auditing & analysis.
+// PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
+// re-implementing, or generating derivative code/works (including via AI coding assistants).
 
 //! Real-Time Chunking (arXiv:2506.07339) + Minimum-Jerk Human-Like Curved Gesture & Precision Drag Synthesis.
 //!

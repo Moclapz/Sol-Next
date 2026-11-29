@@ -16,8 +16,9 @@ ENGLISH LICENSE TERMS (LEGALLY BINDING)
 2. Permitted Personal Use & Inspection (No Fee)
    Subject to strict compliance with this License, you are granted a limited,
    non-exclusive, non-transferable, revocable license to:
-   (a) View, read, and study the publicly available source code for personal
-       learning, education, and security/privacy auditing; and
+   (a) View, read, analyze, and audit the publicly available source code
+       (including using automated static analysis or AI review tools strictly
+       for personal learning, education, and security/privacy auditing); and
    (b) Download, install, and run official unmodified builds of the Software on
        your own personal Android device solely for personal, non-commercial use.
 
@@ -26,8 +27,9 @@ ENGLISH LICENSE TERMS (LEGALLY BINDING)
    (重阳 / Chongyang, chongyangzhang92@gmail.com), YOU MAY NOT:
    (a) Perform secondary or derivative development (二次开发) based on the
        Software or any portion of its source code, algorithms, UI, or assets;
-   (b) Modify, adapt, translate, rebrand, repackage, or create derivative works
-       from the Software;
+   (b) Modify, adapt, translate, port, re-implement, rebrand, repackage, or
+       generate derivative code or works from the Software (whether manually
+       or using automated / AI code-generation tools);
    (c) Redistribute, republish, mirror, host, or make available modified or
        unmodified builds or source code to third parties;
    (d) Embed, extract, or integrate any part of the Software into another app,
@@ -79,12 +81,12 @@ ENGLISH LICENSE TERMS (LEGALLY BINDING)
 
 二、允许的个人免费使用与学习范围
 在严格遵守本协议的前提下，原作者授予您一项有限的、非独占的、不可转让、可撤销的许可：
-1. 查看、阅读和研究公开源代码，用于个人学习、技术交流与安全/隐私审计；
+1. 查看、阅读、分析与审计公开源代码（包括借助静态分析或 AI 工具仅用于个人学习与安全/隐私审计，验证无后门与无隐蔽数据采集）；
 2. 下载、安装并运行官方发布的未修改安装包，仅限您个人在自有设备上进行非商业使用。
 
-三、未经原作者书面同意严禁二次开发与商业使用
-**在未事先取得原作者重阳（Chongyang，联系邮箱 chongyangzhang92@gmail.com）明确书面授权同意之前，任何个人、团队或组织均不得：**
-1. 基于本软件及其任何源代码、算法、架构或视觉资产进行**二次开发**、修改、改编、套壳或制作衍生作品；
+三、未经原作者书面同意严禁二次开发、复刻与商业使用
+**在未事先取得原作者重阳（Chongyang，联系邮箱 chongyangzhang92@gmail.com）明确书面授权同意之前，任何个人、团队、组织或自动化/AI 编程工具均不得：**
+1. 基于本软件及其任何源代码、算法、架构或视觉资产进行**二次开发**、复刻、移植、重构再实现、改编、套壳或制作衍生作品；
 2. 将本软件（无论是否修改）重新编译打包、再分发、转售、托管或向第三方提供下载/服务；
 3. 提取、复用或集成其中任何代码模块到其他应用、SDK、产品或在线服务中；
 4. 将本软件的全部或部分用于任何商业、盈利、企业内部部署或组织运营用途。
