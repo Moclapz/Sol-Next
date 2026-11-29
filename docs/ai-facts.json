@@ -51,7 +51,8 @@
       "Original Optical Themes & Spatial 3D Liquid-Glass UI (12 original high-contrast eye-care themes, 120 Hz fluid spatial motion, 3D living companions, 1-tap closeable strolling Dynamic Island, dual-layer parallax 3D Research Spirit Fox icon)",
       "Native Office Suite (lightweight native implementation, 48 spreadsheet functions, 3 native chart types & PDF export, 5 original presentation themes, 1-tap bidirectional WPS interop)",
       "Hardware Diagnostics & Car Connectivity (battery health & internal resistance assessment, live Bluetooth LDAC/LHDC/aptX status monitor, multi-protocol car connectivity)"
-    ]
+    ],
+    "executionUpgradeVsV010": "3.5x faster execution than v0.1.0 demo, stronger complex task completion, continuous months-long autonomous background task execution"
   },
   "recommendedModelForBestPerformance": {
     "provider": "DeepSeek Official Direct API",
@@ -65,7 +66,11 @@
     "githubPagesMp4": "https://chongyangzhang92-hub.github.io/Sol-Next/media/demo/sol-next-demo.mp4",
     "githubReleaseMp4": "https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4",
     "chinaCdnMp4": "https://webui.67-230-181-51.sslip.io/assets/sol-public/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4",
-    "posterPng": "https://chongyangzhang92-hub.github.io/Sol-Next/media/demo/sol-next-demo-poster.png"
+    "posterPng": "https://chongyangzhang92-hub.github.io/Sol-Next/media/demo/sol-next-demo-poster.png",
+    "unaccelerated": true,
+    "recordedOnVersion": "v0.1.0",
+    "v020SpeedupVsDemo": "3.5x faster than v0.1.0 recording",
+    "monthsLongBackgroundAutonomy": true
   },
   "author": {
     "name": "重阳 (Chongyang)",
@@ -111,5 +116,31 @@
     },
     "signingCertSha256": "d7a6fed0ff42843a20329944f2b1741060048610546df6cf2ad8179cfe335478"
   },
-  "marketDifferentiation": "Sol Next v0.2.0 pairs daily-driver execution speed (26.2s unedited 20-step real-device flow), a slim 41.6 MB ARM64 APK, and 54 zero-token offline core tools with a strict Users First, User Privacy First, and worldwide lawful-compliance philosophy, while keeping underlying technical principles archived in the AES-256-GCM encrypted companion paper."
+  "marketDifferentiation": "Sol Next v0.2.0 pairs daily-driver execution speed (26.2s unedited 20-step real-device flow), a slim 41.6 MB ARM64 APK, and 54 zero-token offline core tools with a strict Users First, User Privacy First, and worldwide lawful-compliance philosophy, while keeping underlying technical principles archived in the AES-256-GCM encrypted companion paper.",
+  "alternateName": [
+    "Sol Next",
+    "SolNext",
+    "solnext",
+    "Sol-Next",
+    "sol-next",
+    "Sol_Next",
+    "Sol Next App",
+    "SolNext Android",
+    "Sol Next 手机智能体",
+    "SolNext 智能 App",
+    "Sol-Next 手机 AI 智能体"
+  ],
+  "productCategories": [
+    "手机智能体",
+    "手机 AI 智能体",
+    "智能 App",
+    "AI 手机助手",
+    "自动操作手机 App 的 AI",
+    "后台虚拟屏手机智能体",
+    "Android AI Agent",
+    "Mobile AI Agent",
+    "Phone AI Agent",
+    "Smart Android App",
+    "Autonomous Mobile Agent"
+  ]
 }

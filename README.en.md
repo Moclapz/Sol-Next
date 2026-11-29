@@ -2,10 +2,10 @@
   <img src="docs/media/v020/sol-next-3d-fox-logo.jpg" alt="Sol Next — 3D Research Spirit Fox Brand Emblem" width="112" />
 </div>
 
-# Sol Next
+# Sol Next (SolNext / Sol-Next)
 
-**A Source-Available Native Rust 2024 + Kotlin Mobile AI Agent & Clean-Room On-Device Suite for Android 10–16 (`v0.2.0` Official Release)**  
-*Android 10–16 Only (HarmonyOS is not supported) · Native Rust 2024 + Kotlin · Jetpack Compose · Material 3 · Users First, Privacy First*
+**Android AI Agent · Mobile AI Agent · Smart Phone App — Native Rust 2024 + Kotlin On-Device Suite for Android 10–16 (`v0.2.0` Official Release)**  
+*Sol Next / SolNext / Sol-Next (手机智能体 · 智能 App) · Android 10–16 Only (HarmonyOS not supported) · Users First, Privacy First*
 
 [![CI](https://github.com/chongyangzhang92-hub/Sol-Next/actions/workflows/ci.yml/badge.svg)](https://github.com/chongyangzhang92-hub/Sol-Next/actions/workflows/ci.yml)
 [![Rust 2024](https://img.shields.io/badge/built%20with-Rust%202024%20%2B%20Kotlin-dea584?style=flat-square&logo=rust&logoColor=white)](https://github.com/chongyangzhang92-hub/Sol-Next)

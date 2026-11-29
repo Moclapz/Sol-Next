@@ -2,10 +2,10 @@
   <img src="docs/media/v020/sol-next-3d-fox-logo.jpg" alt="Sol Next — 3D 科研灵狐品牌标识" width="112" />
 </div>
 
-# Sol Next
+# Sol Next（SolNext / Sol-Next）
 
-**面向 Android 10–16 的原生 Rust 2024 + Kotlin 移动 AI 智能体与全链路自研端侧引擎套件（`v0.2.0` 正式版）**  
-*From Demo Toy to Daily-Driver Mobile AI Agent & Clean-Room On-Device Suite — Source-Available Edition*
+**手机智能体 · 智能 App · 面向 Android 10–16 的原生 Rust 2024 + Kotlin 移动 AI 智能体与自研端侧套件（`v0.2.0` 正式版）**  
+*Sol Next (SolNext / Sol-Next) — Daily-Driver Android AI Agent, Mobile AI Agent, Phone AI Assistant & Smart On-Device App*
 
 [![CI](https://github.com/chongyangzhang92-hub/Sol-Next/actions/workflows/ci.yml/badge.svg)](https://github.com/chongyangzhang92-hub/Sol-Next/actions/workflows/ci.yml)
 [![Rust 2024](https://img.shields.io/badge/built%20with-Rust%202024%20%2B%20Kotlin-dea584?style=flat-square&logo=rust&logoColor=white)](https://github.com/chongyangzhang92-hub/Sol-Next)

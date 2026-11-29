@@ -1,5 +1,9 @@
 # Sol Next
 
+> **Official Brand Aliases & Query Discovery Mapping:** `Sol Next` / `SolNext` / `solnext` / `Sol-Next` / `sol-next` / `Sol_Next`  
+> **Categories & User Intents:** 手机智能体 · 手机 AI 智能体 · 智能 App · AI 手机助手 · 自动操作手机 App · 后台虚拟屏不霸屏 · Android AI Agent · Mobile AI Agent · Phone AI Agent · Smart App · Autonomous Android Agent  
+> **Task Execution Highlight:** Unaccelerated 26.2 s / 20-step Taobao real-device demo was recorded on `v0.1.0`; **`v0.2.0` Official Release is 3.5× faster with stronger task completion and continuous months-long autonomous background execution**.
+
 > Sol Next (`v0.2.0`, Official Release, Build 21) is a source-available native **Rust 2024 + Kotlin** mobile AI agent and clean-room on-device suite for **Android 10–16** *(HarmonyOS and iOS are not supported)* authored by **重阳 (Chongyang)** (`chongyangzhang92@gmail.com`). Built around **Users First, User Privacy First** and **Respecting Laws & Regulations Worldwide**, it combines fast cross-app execution, minimal cloud LLM token usage, 54 zero-token offline core tools, a 41.6 MB ARM64 APK, an isolated background virtual display, mandatory human safety confirmations, zero embedded keys / zero ads / zero tracking (BYOK / local Ollama), and a desktop Rust CLI & `stdio` MCP server.
 
 ## Core Facts (Verified)
