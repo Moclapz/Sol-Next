@@ -16,9 +16,6 @@
 
 [简体中文](README.md) · [Homepage](https://chongyangzhang92-hub.github.io/Sol-Next/) · [Live Demo Page](https://chongyangzhang92-hub.github.io/Sol-Next/demo.html) · [🔒 Encrypted Paper Portal (Password From Author)](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html) · [Security, Privacy & Compliance](docs/security-and-privacy.html) · [BYOK Guide](docs/guides/BYOK_SETUP.md) · [Changelog](CHANGELOG.md)
 
-> [!TIP]
-> **Recommended Setup for Full Speed & Best Value**: We recommend the **official direct DeepSeek API** (`https://api.deepseek.com/v1`)—after entering your API key, tap **Fetch Models**, select **Flash** (or **Chat** if Flash is unavailable), and set **thinking intensity to the lowest level**. The public edition ships with **zero embedded API keys (pure BYOK)** and also supports OpenAI, Anthropic, Gemini, and local Ollama under *Settings → Model & API Providers*.
-
 ---
 
 ## What Sol Next Does — Why Competing Mobile Agents Feel Like Toys, and Why Sol Next Actually Works
@@ -72,6 +69,9 @@ https://github.com/user-attachments/assets/4262a5d1-2993-46b8-aebd-5c29f3fddd08
 </div>
 
 ---
+
+> [!TIP]
+> **Recommended Setup for Full Speed & Best Value**: We recommend the **official direct DeepSeek API** (`https://api.deepseek.com/v1`)—after entering your API key, tap **Fetch Models**, select **Flash** (or **Chat** if Flash is unavailable), and set **thinking intensity to the lowest level**. The public edition ships with **zero embedded API keys (pure BYOK)** and also supports OpenAI, Anthropic, Gemini, and local Ollama under *Settings → Model & API Providers*.
 
 ## `v0.2.0` Official Release Live On-Device UI Showcase
 

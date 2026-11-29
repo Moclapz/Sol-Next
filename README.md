@@ -16,9 +16,6 @@
 
 [English](README.en.md) · [项目官网](https://chongyangzhang92-hub.github.io/Sol-Next/) · [实机演示页](https://chongyangzhang92-hub.github.io/Sol-Next/demo.html) · [🔒 论文加密阅览室（须联系作者获取密码）](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html) · [安全、隐私与合规](docs/security-and-privacy.html) · [配置指南](docs/guides/BYOK_SETUP.md) · [版本记录](CHANGELOG.md)
 
-> [!TIP]
-> **最佳性能与性价比体验建议**：推荐使用 **DeepSeek 官方直连 API**（`https://api.deepseek.com/v1`）——输入完 API Key 后点击**「拉取模型」**，优先选择 **Flash**（若列表中没有 Flash 则选择 **Chat**），并将**思考强度设置为最低**，以发挥高速响应与低 Token 开销的平衡体验。公开版零内置密钥（BYOK），支持接入 DeepSeek、OpenAI、Anthropic、Gemini、本地 Ollama 等任意兼容服务，在应用内「设置 → 模型与 API 服务商」自由配置。
-
 ---
 
 ## Sol Next 是干嘛的？为什么市面竞品像「玩具」，而 Sol Next 才真正可用？
@@ -72,6 +69,9 @@ https://github.com/user-attachments/assets/4262a5d1-2993-46b8-aebd-5c29f3fddd08
 </div>
 
 ---
+
+> [!TIP]
+> **最佳性能与性价比体验建议**：推荐使用 **DeepSeek 官方直连 API**（`https://api.deepseek.com/v1`）——输入完 API Key 后点击**「拉取模型」**，优先选择 **Flash**（若列表中没有 Flash 则选择 **Chat**），并将**思考强度设置为最低**，以发挥高速响应与低 Token 开销的平衡体验。公开版零内置密钥（BYOK），支持接入 DeepSeek、OpenAI、Anthropic、Gemini、本地 Ollama 等任意兼容服务，在应用内「设置 → 模型与 API 服务商」自由配置。
 
 ## `v0.2.0` 正式版真机实拍一览（Live On-Device UI Showcase）
 
