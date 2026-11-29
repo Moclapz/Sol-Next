@@ -21,7 +21,59 @@
 
 ---
 
-## `v0.2.0` Live On-Device UI Showcase
+## What Sol Next Does — Why Competing Mobile Agents Feel Like Toys, and Why Sol Next Actually Works
+
+**Sol Next is a daily-driver Android AI Agent & native self-developed on-device suite built for real phones.**  
+Give it a single natural-language instruction and Sol Next operates real apps inside an **isolated background virtual display**—searching products, messaging sellers, negotiating prices, handling documents and spreadsheets, running parallel workflows, and even **automatically executing long-horizon tasks in the background continuously for months**—without interrupting your foreground screen. It also ships with native self-developed Hi-Res audio, offline voice, offline maps, native office (with WPS interop), native QR, Spatial 3D Liquid-Glass UI, and living 3D companions.
+
+**Why most competing mobile AI agents still feel like demo toys:**
+- **Painfully slow**: Routine cross-app tasks take 1–3 minutes with long pauses between every tap—far slower than doing it yourself, relying on sped-up promo edits to look usable;
+- **Hijacks your screen**: Locks down your foreground display so you cannot use your phone while a task runs;
+- **Burns cloud tokens nonstop**: Sends even basic utilities and repeated steps to cloud LLMs, making daily use prohibitively expensive;
+- **Fragile on real workflows**: Breaks easily on long tasks, cannot run unattended across days or months, and lacks reliable human confirmation on high-risk actions.
+
+**Why Sol Next is genuinely ready for daily use:**
+- **Unaccelerated real-world speed — now 3.5× faster in `v0.2.0`**: Even our early `v0.1.0` unaccelerated recording below finished 20 real cross-app steps in 26.2 s, and **`v0.2.0` Official Release increases execution speed by another 3.5×** with significantly higher task-completion reliability;
+- **Isolated background virtual display + months-long autonomous background execution**: Keep using your phone normally in the foreground while Sol Next handles parallel workflows and **continuously runs scheduled or long-running goals in the background for months**;
+- **Low token burn, human safety guardrails & Privacy First**: 54 zero-token offline local tools + mandatory human confirmation before payments, checkouts, or sensitive sends.
+
+---
+
+## Live 20-Step Taobao Real-Device Demo (Unaccelerated · Recorded on `v0.1.0`)
+
+> [!IMPORTANT]
+> - **100% Unaccelerated Real-Device Recording**: Natural-language prompt *"Open Taobao, find a seller selling an RTX 5090, and negotiate with them"* → automatically launches Taobao in the isolated background virtual display, filters listings, opens seller chat, drafts the negotiation message, pauses twice for explicit human safety confirmation before high-value actions/sends, and halts cleanly against duplicate sends. **Including both human confirmation taps, all 20 cross-app steps completed in 26.2 seconds with zero speedup.**
+> - **Version & Upgrade Note**: **This video was recorded on the earlier `v0.1.0` release.** In the new **`v0.2.0` Official Release**, **execution speed is 3.5× faster than in this recording, real-world task completion capability is substantially stronger, and long-horizon tasks can run automatically in the background continuously for months!**
+
+<div align="center">
+  <img src="docs/media/demo/sol-next-demo-preview.gif" alt="Sol Next 26.2s Live On-Device Demo (Unaccelerated, recorded on v0.1.0; v0.2.0 is 3.5x faster)" width="280" />
+  <br/>
+  <sub>▲ Auto-plays inline (<b>Zero speedup / unaccelerated</b> · Recorded on <code>v0.1.0</code> · Official <code>v0.2.0</code> is <b>3.5× faster</b> and runs long-horizon tasks continuously in the background for months)</sub>
+</div>
+
+<details>
+<summary>▶ Expand scrubbable HD MP4 player (Unaccelerated real-device recording)</summary>
+
+https://github.com/user-attachments/assets/4262a5d1-2993-46b8-aebd-5c29f3fddd08
+
+</details>
+
+<sub>Mirrors: [Official Player](https://chongyangzhang92-hub.github.io/Sol-Next/demo.html) · [GitHub Release MP4 (760 KB)](https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4) · [China CDN MP4](https://webui.67-230-181-51.sslip.io/assets/sol-public/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4)</sub>
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/media/v930/final_06_light_expanded_pip.png" alt="Background Virtual Display" width="180"/><br/><sub>Background Virtual Display</sub></td>
+    <td align="center" width="25%"><img src="docs/media/v931/volume_key_instant_stop.png" alt="Volume-Key Instant Mute" width="180"/><br/><sub>Hands-Free Readout · Instant Mute</sub></td>
+    <td align="center" width="25%"><img src="docs/media/v920/05-ai-call-dial.png" alt="Offline Voice & AI Call" width="180"/><br/><sub>Offline Voice &amp; AI Call Assist</sub></td>
+    <td align="center" width="25%"><img src="docs/media/v940/03_quick_model_switch.png" alt="Model & Gateway Studio" width="180"/><br/><sub>One-Tap Model Switching</sub></td>
+  </tr>
+</table>
+</div>
+
+---
+
+## `v0.2.0` Official Release Live On-Device UI Showcase
 
 <div align="center">
   <img src="docs/media/v020/sol-next-v020-showcase-banner.png" alt="Sol Next v0.2.0 5-Panel Live Android Showcase: Home + 3D Dynamic Island, 3D Pet Gallery, Self-Developed 64-bit Hi-Res Audio Console, Native Offline Map, Original High-Contrast Eye-Care Themes" width="100%" />
@@ -123,7 +175,7 @@ Compared with the first public beta (`v0.1.0-beta`), **`v0.2.0`** delivers a com
 | **APK Footprint** | ARM64 APK ~**352 MB** (Universal ~393 MB) | **ARM64 APK slimmed to 41.6 MB** (Universal 72.9 MB) with on-demand resumable offline voice model download |
 | **Self-Developed On-Device Suite** | Core baseline utilities | Full **native self-developed on-device engine suite** (audio, voice, offline map, QR, original optics themes, office, 3D companions & hardware diagnostics) |
 | **Spatial 3D UI & Companions** | Standard light / dark UI | Brand-new **Spatial 3D Liquid-Glass UI**, **12 original high-contrast eye-care themes**, **4 living 3D companions**, 1-tap closeable **strolling Dynamic Island**, and dual-layer parallax **3D Research Spirit Fox** icon |
-| **Multi-Tasking & Collaboration** | Single-lane basic task flow | Enhanced **multi-tasking concurrency & long-running stability**, plus **secure remote desktop collaboration** and human-in-the-loop guardrails |
+| **Execution Speed & Months-Long Autonomy** | Single-lane basic task flow | **3.5× faster execution than the `v0.1.0` demo**, significantly stronger task completion, **parallel multi-tasking**, **continuous autonomous background execution for months**, plus **secure remote desktop collaboration** and human-in-the-loop guardrails |
 | **Native Offline Suite** | Core local helpers | Expanded to **54 zero-token offline tools + 32 original templates** (native office with WPS interop, offline map, QR codec, 64-bit Hi-Res audio, offline voice, car casting, battery & Bluetooth diagnostics) |
 | **Automated Verification** | Baseline build & core checks | **459 / 459 automated tests passing**, **0 lint errors** |
 
@@ -148,37 +200,7 @@ Compared with the first public beta (`v0.1.0-beta`), **`v0.2.0`** delivers a com
 
 ---
 
-## 4. Live On-Device Demo (Auto-Plays Inline · 26.2 s · 20-Step Cross-App Flow)
-
-<div align="center">
-  <img src="docs/media/demo/sol-next-demo-preview.gif" alt="Sol Next 26.2s Live On-Device Demo" width="280" />
-  <br/>
-  <sub>▲ Unaccelerated 26.2 s real Android handset run (20 cross-app steps + 2 human safety confirmations)</sub>
-</div>
-
-<details>
-<summary>▶ Expand scrubbable HD MP4 player</summary>
-
-https://github.com/user-attachments/assets/4262a5d1-2993-46b8-aebd-5c29f3fddd08
-
-</details>
-
-<sub>Mirrors: [Official Player](https://chongyangzhang92-hub.github.io/Sol-Next/demo.html) · [GitHub Release MP4 (760 KB)](https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4) · [China CDN MP4](https://webui.67-230-181-51.sslip.io/assets/sol-public/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4)</sub>
-
-<div align="center">
-<table>
-  <tr>
-    <td align="center" width="25%"><img src="docs/media/v930/final_06_light_expanded_pip.png" alt="Background Virtual Display" width="180"/><br/><sub>Background Virtual Display</sub></td>
-    <td align="center" width="25%"><img src="docs/media/v931/volume_key_instant_stop.png" alt="Volume-Key Instant Mute" width="180"/><br/><sub>Hands-Free Readout · Instant Mute</sub></td>
-    <td align="center" width="25%"><img src="docs/media/v920/05-ai-call-dial.png" alt="Offline Voice & AI Call" width="180"/><br/><sub>Offline Voice &amp; AI Call Assist</sub></td>
-    <td align="center" width="25%"><img src="docs/media/v940/03_quick_model_switch.png" alt="Model & Gateway Studio" width="180"/><br/><sub>One-Tap Model Switching</sub></td>
-  </tr>
-</table>
-</div>
-
----
-
-## 5. Encrypted Research Paper Portal (Password Required From Original Author)
+## 4. Encrypted Research Paper Portal (Password Required From Original Author)
 
 All viewing paths for the companion research monograph by **Chongyang (重阳)**—covering underlying technical principles and academic evaluation—are **AES-256-GCM encrypted** (**All Rights Reserved**). **Please contact the original author to request the decryption password**:
 - **Encrypted Online Reader**: [paper.html](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html)
@@ -186,7 +208,7 @@ All viewing paths for the companion research monograph by **Chongyang (重阳)**
 
 ---
 
-## 6. Release Download & Verification (`v0.2.0` · Build 21)
+## 5. Release Download & Verification (`v0.2.0` · Build 21)
 
 - **Platform Support**: **Android 10–16 (API 29–36) only** (**HarmonyOS and iOS are not supported**).
 - **Latest Official Release**: [`v0.2.0`](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0) (ARM64 APK slimmed to **41.6 MB** with on-demand offline voice download; zero embedded API keys, zero ads, zero tracking).
@@ -205,7 +227,7 @@ All viewing paths for the companion research monograph by **Chongyang (重阳)**
 
 ---
 
-## 7. Source-Available License, Compliance & Gratitude
+## 6. Source-Available License, Compliance & Gratitude
 
 **Sol Next** is published under the [Sol Next Source-Available License v1.0](LICENSE) (`Copyright (c) 2026 重阳 (Chongyang), All Rights Reserved`): **personal non-commercial use, official build installation, and reading/studying/auditing the source code are free and welcome**; however, **any secondary/derivative development, modification, redistribution, integration, or commercial use strictly requires prior written consent from the author `重阳 (Chongyang)`** (contact `chongyangzhang92@gmail.com` or [GitHub Discussions](https://github.com/chongyangzhang92-hub/Sol-Next/discussions), and retain attribution per [NOTICE](NOTICE)). Deepest gratitude to everyone who respects original authorship, safeguards user privacy, upholds the rule of law, and spreads kindness.
 

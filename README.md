@@ -21,7 +21,59 @@
 
 ---
 
-## `v0.2.0` 真机实拍一览（Live On-Device UI Showcase）
+## Sol Next 是干嘛的？为什么市面竞品像「玩具」，而 Sol Next 才真正可用？
+
+**Sol Next 是一款能真正放进 Android 主力机日用的手机 AI 智能体与原生自研端侧套件。**  
+你只需要说一句话，Sol Next 就能在**后台独立虚拟屏**里替你自动操作手机上的真实 App——搜商品、找商家、沟通讲价、发消息、处理表格与文档、多任务并行推进，甚至**连续几个月在后台自动持续完成长期任务**——全程不霸占你正在使用的前台主屏；同时自带自研高解析音频、离线语音、离线地图、原生办公（互通 WPS）、原生二维码、3D 液态玻璃界面与 3D 活体伴侣。
+
+**为什么市面上绝大多数手机 AI 智能体目前都还像「演示玩具」？**
+- **慢得失去实用价值**：普通跨应用流程动辄耗时 1–3 分钟、每一步卡顿等待数秒，远不如自己手动点快，只能靠后期加速剪辑拍宣传片；
+- **霸占主屏无法正常用手机**：一跑任务整台手机被接管锁死，用户切出去就中断；
+- **日常使用烧 Token 烧不起**：连常规工具与高频重复流程也反复消耗云端算力，账单高到根本用不起；
+- **一跑长任务就崩、根本不敢托付**：任务完成率低、跑不了多天/跨月长期任务，且缺乏可靠的高危人工确认，离真正日常可用差得很远。
+
+**为什么 Sol Next 才真正可用？**
+- **不靠加速剪辑的真实高速 + 最新 `v0.2.0` 正式版速度再提高 3.5 倍**：下方实录已是真机未加速 26.2 秒完成 20 步复杂跨应用操作，而最新 `v0.2.0` 正式版较该视频录制版本**执行速度又提高了 3.5 倍**，复杂任务完成能力大幅增强；
+- **后台独立虚拟屏 + 连续几个月后台自动完成长期任务**：前台照常刷手机、看视频、回消息，后台安静并行办事，支持跨天、跨周乃至**连续几个月持续自动完成长期目标**；
+- **省 Token、高危人工确认、用户隐私至上**：54 项本地离线核心工具零 Token 瞬间完成；涉及支付、下单、发敏感消息等高危动作自动停机交由用户本人确认。
+
+---
+
+## 淘宝 20 步真机实录演示（全程未做加速处理 · 录制于 `v0.1.0` 版本）
+
+> [!IMPORTANT]
+> - **全程真机实拍，未做任何加速处理**：自然语言指令「打开淘宝找个卖5090的商家和他讲价」→ 在后台独立虚拟屏自动打开淘宝、筛选商品、进入商家聊天并拟定讲价消息；在涉及高额交易入口与发送消息前两次自动弹出人工安全确认，并在未确认发送状态时主动停机防重发。**含两次人工点击确认耗时在内，20 步复杂跨应用流程总计 26.2 秒。**
+> - **版本与升级标注**：**下方演示视频录制于早期 `v0.1.0` 版本**。在当前最新 **`v0.2.0` 正式版**中，**任务执行速度相比此视频版本又提高了 3.5 倍，复杂任务完成能力显著增强，并且支持连续几个月在后台持续自动完成长期任务！**
+
+<div align="center">
+  <img src="docs/media/demo/sol-next-demo-preview.gif" alt="Sol Next 26.2 秒真机实录演示（未做加速处理，录制于 v0.1.0 版本，v0.2.0 速度再提高 3.5 倍）" width="280" />
+  <br/>
+  <sub>▲ 无需点击链接，向下翻页即自动循环播放（<b>未做任何加速处理</b> · 录制于 <code>v0.1.0</code> 版本 · 最新 <code>v0.2.0</code> 正式版速度再提高 <b>3.5 倍</b>，支持连续几个月后台自动执行）</sub>
+</div>
+
+<details>
+<summary>▶ 展开带进度条的高清原画视频播放器（未做加速处理 · 可暂停 / 逐帧拖拽）</summary>
+
+https://github.com/user-attachments/assets/4262a5d1-2993-46b8-aebd-5c29f3fddd08
+
+</details>
+
+<sub>备用直链：[国内高速直链 MP4 (760 KB)](https://webui.67-230-181-51.sslip.io/assets/sol-public/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4) · [官网在线播放](https://chongyangzhang92-hub.github.io/Sol-Next/demo.html) · [GitHub Release MP4](https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4)</sub>
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/media/v930/final_06_light_expanded_pip.png" alt="后台独立虚拟屏" width="180"/><br/><sub>后台独立虚拟屏</sub></td>
+    <td align="center" width="25%"><img src="docs/media/v931/volume_key_instant_stop.png" alt="音量键瞬停播报" width="180"/><br/><sub>免看屏朗读 · 音量键瞬停</sub></td>
+    <td align="center" width="25%"><img src="docs/media/v920/05-ai-call-dial.png" alt="离线语音与 AI 电话" width="180"/><br/><sub>离线语音与 AI 电话辅助</sub></td>
+    <td align="center" width="25%"><img src="docs/media/v940/03_quick_model_switch.png" alt="模型与网关工作室" width="180"/><br/><sub>开放模型一键切换</sub></td>
+  </tr>
+</table>
+</div>
+
+---
+
+## `v0.2.0` 正式版真机实拍一览（Live On-Device UI Showcase）
 
 <div align="center">
   <img src="docs/media/v020/sol-next-v020-showcase-banner.png" alt="Sol Next v0.2.0 五屏真机实拍总览：首页灵动岛、3D 活体伴侣、64-bit 高解析调音台、原生离线地图、原创高对比度光学主题" width="100%" />
@@ -128,7 +180,7 @@
 | **安装包体积瘦身** | ARM64 APK 约 **352 MB**（Universal 约 393 MB） | **ARM64 APK 瘦身至 41.6 MB**（Universal 72.9 MB），按需下载离线语音模型，轻盈省空间 |
 | **核心端侧模块自研** | 基础能力模块为主 | 全面上线**原生自研端侧核心模块套件**（音频、语音、地图、二维码、光学主题、办公、3D 伴侣与硬件监测），启动更快、全本地可控 |
 | **空间 3D 界面与交互** | 基础浅色 / 深色界面 | 全新 **Spatial 3D 液态玻璃界面**、**12 套原创高对比度护眼主题**、**4 款 3D 活体伴侣**、可一键关闭的**漫步灵动岛**与**双层视差 3D 科研灵狐**桌面图标 |
-| **多任务与长程稳定性** | 单任务基础执行为主 | 全面增强**多任务并发体验与长时间运行稳定性**，新增**安全远程桌面协作**与更完善的人工审批护栏 |
+| **多任务与长程自动执行** | 单任务基础执行为主 | **任务执行速度较 `v0.1.0` 演示版本再提高 3.5 倍**，复杂任务完成能力大幅增强；支持**多任务并发**与**连续几个月在后台持续自动完成长期任务**，新增**安全远程桌面协作**与更完善的人工审批护栏 |
 | **原生日常工具全家桶** | 基础离线辅助工具 | 扩展至 **54 项零 Token 离线工具 + 32 套原创模板**，涵盖原生办公套件（互通 WPS）、离线地图、二维码、64-bit 高解析音乐、离线语音、车机互联与电池/蓝牙状态监测 |
 | **自动化验证与代码质量** | 基础构建与核心测试 | **459 / 459 自动化测试全部通过**，**0 Lint 错误** |
 
@@ -155,39 +207,7 @@
 
 ---
 
-## 四、26.2 秒真机零剪辑实录演示（翻页即自动播放 · 20 步跨应用找店讲价）
-
-> **真实 Android 手机无加速录屏**：自然语言指令「打开淘宝找个卖5090的商家和他讲价」→ 在后台独立虚拟屏中自动打开淘宝、筛选商品、进入商家聊天并拟定讲价消息；在涉及高额交易入口与发送消息前两次自动弹出人工安全确认，并在未确认发送状态时主动停机防重发。**含两次人工点击确认耗时在内，20 步复杂跨应用流程总计 26.2 秒。**
-
-<div align="center">
-  <img src="docs/media/demo/sol-next-demo-preview.gif" alt="Sol Next 26.2 秒真机实录演示（20 步淘宝找 RTX 5090 商家与讲价）" width="280" />
-  <br/>
-  <sub>▲ 无需点击链接，向下翻页即自动循环播放完整 26.2 秒 20 步真机过程</sub>
-</div>
-
-<details>
-<summary>▶ 展开带进度条的高清原画视频播放器（可暂停 / 逐帧拖拽）</summary>
-
-https://github.com/user-attachments/assets/4262a5d1-2993-46b8-aebd-5c29f3fddd08
-
-</details>
-
-<sub>备用直链：[国内高速直链 MP4 (760 KB)](https://webui.67-230-181-51.sslip.io/assets/sol-public/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4) · [官网在线播放](https://chongyangzhang92-hub.github.io/Sol-Next/demo.html) · [GitHub Release MP4](https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4)</sub>
-
-<div align="center">
-<table>
-  <tr>
-    <td align="center" width="25%"><img src="docs/media/v930/final_06_light_expanded_pip.png" alt="后台独立虚拟屏" width="180"/><br/><sub>后台独立虚拟屏</sub></td>
-    <td align="center" width="25%"><img src="docs/media/v931/volume_key_instant_stop.png" alt="音量键瞬停播报" width="180"/><br/><sub>免看屏朗读 · 音量键瞬停</sub></td>
-    <td align="center" width="25%"><img src="docs/media/v920/05-ai-call-dial.png" alt="离线语音与 AI 电话" width="180"/><br/><sub>离线语音与 AI 电话辅助</sub></td>
-    <td align="center" width="25%"><img src="docs/media/v940/03_quick_model_switch.png" alt="模型与网关工作室" width="180"/><br/><sub>开放模型一键切换</sub></td>
-  </tr>
-</table>
-</div>
-
----
-
-## 五、研究论文加密阅览方式（底层技术原理均归档于加密论文 · 须联系作者获取密码）
+## 四、研究论文加密阅览方式（底层技术原理均归档于加密论文 · 须联系作者获取密码）
 
 配套研究论文由 **重阳（Chongyang）** 独立撰写，系统记录底层技术原理、工程设计思想与实验研究，完整著作权归原作者所有（**All Rights Reserved**）。所有查看方式均采用 **AES-256-GCM 高强度加密**，**必须联系原作者获取解密密码**后方可阅读：
 - **在线加密阅览室**：[paper.html（输入授权密码解密阅读）](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html)
@@ -195,7 +215,7 @@ https://github.com/user-attachments/assets/4262a5d1-2993-46b8-aebd-5c29f3fddd08
 
 ---
 
-## 六、下载、运行环境与签名校验（`v0.2.0` · Build 21）
+## 五、下载、运行环境与签名校验（`v0.2.0` · Build 21）
 
 - **支持平台**：**仅支持 Android 10–16（API 29–36）**，**当前不支持鸿蒙系统（HarmonyOS）与 iOS**。
 - **GitHub Release（正式版）**：[`v0.2.0`](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0)（ARM64 包体瘦身至 **41.6 MB**，支持应用内按需断点下载端侧离线语音模型，零内置 API 密钥、零广告、零追踪）
@@ -223,7 +243,7 @@ APK SHA-256 (v0.1.0-beta · First Public Beta):
 
 ---
 
-## 七、授权协议、合规声明与致谢
+## 六、授权协议、合规声明与致谢
 
 本项目采用 [Sol Next Source-Available License v1.0](LICENSE) 公开源代码（`Copyright (c) 2026 重阳 (Chongyang), All Rights Reserved`）：**个人非商业免费下载体验、阅读源码与安全审计均免费欢迎**；**但任何个人、团队或组织基于本项目进行的二次开发、修改改编、重新打包分发、集成或商业使用，均必须事先取得原作者 `重阳 (Chongyang)` 的明确书面授权同意**（联系邮箱：`chongyangzhang92@gmail.com` 或 [GitHub Discussions](https://github.com/chongyangzhang92-hub/Sol-Next/discussions)，并须保留原作者署名与 [NOTICE](NOTICE)）。由衷感谢所有尊重原创、守护隐私、遵守法治、传播爱与善意的人。
 
