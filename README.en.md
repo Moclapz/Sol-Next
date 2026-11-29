@@ -136,15 +136,15 @@ Compared with the first public beta (`v0.1.0-beta`), **`v0.2.0`** delivers a com
 > [!NOTE]
 > **Clear Engineering Boundary**: Sol Next builds on standard platform foundations (**AndroidX, Jetpack Compose, OkHttp, ML Kit, ONNX Runtime**) as OS and runtime primitives, while natively self-developing every core domain module below.
 
-| Self-Developed Module | Verified Product Capabilities & Outcomes | Removed Heavy External Dependencies |
-| :--- | :--- | :--- |
-| **Self-Developed 64-bit Hi-Res Audio Engine** | 10-band EQ & **Android 14+ USB-C DAC direct passthrough**; measured **`0.084 ms` / block @ 192 kHz**, **THD+N < -100 dB** | Zero third-party Rust audio crates |
-| **Self-Developed On-Device Voice Frontend & Offline ASR** | **155 ms** real-device offline recognition, custom hotword correction, resumable on-demand model download, 6 BYOK cloud & system fallbacks, **zero-footprint built-in Android TTS default** | **Removed 40 MB third-party speech wrapper (`sherpa-onnx`)** |
-| **Self-Developed Native Offline Map Engine** | Smooth native zooming, **156 built-in offline landmarks**, and eye-care night mode without requiring internet | **Zero WebView / Zero Leaflet** |
-| **Self-Developed Native QR Codec** | Complete ISO/IEC 18004 **V1–40** encode & decode, **160 / 160 cross-verification passing**, plus styled rounded-module & logo rendering | **Zero ZXing** |
-| **Original Optical Themes & Spatial 3D Liquid-Glass UI** | **12 original high-contrast eye-care themes**, comfortable warm eye-care tinting, **120 Hz** fluid spatial motion, **3D living companions** (`灵狐·朔 / 云豚·悠 / 玄猫·墨 / 浮光水母·汐`), 1-tap closeable **strolling Dynamic Island**, and dual-layer parallax **3D Research Spirit Fox** icon | **Zero third-party color palettes** |
-| **Self-Developed Native Office Suite** | **48 everyday spreadsheet functions**, circular-reference protection, **3 native chart types & PDF export**, **5 original presentation themes**, Markdown tables/code/watermarks, and **1-tap bidirectional WPS interop** | **Zero heavy external office JARs** |
-| **Hardware Diagnostics & Car Connectivity** | **Battery health & internal resistance assessment**, live **Bluetooth Hi-Res codec (LDAC / LHDC / aptX / AAC / SBC)** status monitor, and **multi-protocol car-display connectivity** | 100% local on-device, zero cloud upload |
+| Self-Developed Module | Native Capabilities & Verified Outcomes |
+| :--- | :--- |
+| **Self-Developed 64-bit Hi-Res Audio Engine** | Pure native implementation with 10-band EQ & **Android 14+ USB-C DAC direct passthrough**; measured **`0.084 ms` / block @ 192 kHz**, **THD+N < -100 dB** |
+| **Self-Developed On-Device Voice Frontend & Offline ASR** | Lightweight native on-device voice stack: **155 ms** real-device offline recognition, custom hotword correction, resumable on-demand model download, 6 BYOK cloud & system fallbacks, **zero-footprint built-in Android TTS default** |
+| **Self-Developed Native Offline Map Engine** | Pure native rendering with smooth zooming, **156 built-in offline landmarks**, and eye-care night mode without requiring internet or location uploads |
+| **Self-Developed Native QR Codec** | Native self-developed ISO/IEC 18004 **V1–40** encode & decode, **160 / 160 cross-verification passing**, plus styled rounded-module & logo rendering |
+| **Original Optical Themes & Spatial 3D Liquid-Glass UI** | **12 original high-contrast eye-care themes**, comfortable warm eye-care tinting, **120 Hz** fluid spatial motion, **3D living companions** (`灵狐·朔 / 云豚·悠 / 玄猫·墨 / 浮光水母·汐`), 1-tap closeable **strolling Dynamic Island**, and dual-layer parallax **3D Research Spirit Fox** icon |
+| **Self-Developed Native Office Suite** | Lightweight native implementation supporting **48 everyday spreadsheet functions**, circular-reference protection, **3 native chart types & PDF export**, **5 original presentation themes**, Markdown tables/code/watermarks, and **1-tap bidirectional WPS interop** |
+| **Hardware Diagnostics & Car Connectivity** | **Battery health & internal resistance assessment**, live **Bluetooth Hi-Res codec (LDAC / LHDC / aptX / AAC / SBC)** status monitor, and **multi-protocol car-display connectivity** — 100% local on-device, zero cloud upload |
 
 ---
 
