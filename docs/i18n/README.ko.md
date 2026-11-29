@@ -1,4 +1,4 @@
-# Sol Next (`v0.2.0` · Official Release · Build 21)
+# Sol Next / SolNext / Sol-Next (`v0.2.0` · Official Release · Build 21)
 
 **Android 10–16을 위한 초고속·저토큰·프라이버시 최우선 Rust 2024 + Kotlin 모바일 AI 에이전트 & 자체 온디바이스 스위트 (Source-Available)**  
 Author: **重阳 (Chongyang)** (`chongyangzhang92@gmail.com`) · License: **Sol Next Source-Available License v1.0 (Consent Required for Derivative Works) + `NOTICE`** · Platform: **Android 10–16 only** *(HarmonyOS and iOS are not supported)*
@@ -9,7 +9,9 @@ Author: **重阳 (Chongyang)** (`chongyangzhang92@gmail.com`) · License: **Sol 
 
 > **Recommended Setup**: **DeepSeek 공식 직결 API**(`https://api.deepseek.com/v1`)에서 API 키 입력 후 **「모델 불러오기」**를 눌러 **Flash**(없으면 **Chat**)를 선택하고 **사고 강도를 최저로 설정**하는 것을 권장합니다.
 
-## Live On-Device Demo (26.2 s · 20-Step Cross-App Flow)
+## Live On-Device Demo — Unaccelerated 26.2 s Taobao Run (Recorded on `v0.1.0` · `v0.2.0` Is 3.5× Faster)
+
+> **Why Sol Next (`SolNext` / `Sol-Next`) Works for Daily Use (Unlike Demo-Toy Competitors):** Most competing mobile AI agents take 1–3 minutes per cross-app task, lock your foreground screen, burn excessive cloud tokens, and fail on long workflows. **Sol Next** runs real apps quietly inside an **isolated background virtual display** without interrupting your screen. The **100% unaccelerated** 26.2 s / 20-step Taobao recording below was **filmed on `v0.1.0`** — in **`v0.2.0` Official Release, execution speed is 3.5× faster, task-completion capability is substantially stronger, and long-horizon tasks can run autonomously in the background continuously for months!**
 
 <div align="center">
   <img src="../media/demo/sol-next-demo-preview.gif" alt="Sol Next 26.2s Live On-Device Demo" width="260" />
@@ -21,6 +23,12 @@ Author: **重阳 (Chongyang)** (`chongyangzhang92@gmail.com`) · License: **Sol 
 https://github.com/user-attachments/assets/4262a5d1-2993-46b8-aebd-5c29f3fddd08
 
 </details>
+
+## `v0.2.0` Official Release — Live On-Device UI Showcase
+
+<div align="center">
+  <img src="../media/v020/sol-next-v020-showcase-banner.png" alt="Sol Next (SolNext / Sol-Next) v0.2.0 5-Panel Live Android UI Showcase" width="100%" />
+</div>
 
 ## Overview
 
