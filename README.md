@@ -13,6 +13,7 @@
 [![Tests](https://img.shields.io/badge/tests-459%2F459%20passing%20%C2%B7%200%20lint-16a34a?style=flat-square)](https://github.com/chongyangzhang92-hub/Sol-Next/actions/workflows/ci.yml)
 [![ARM64 APK](https://img.shields.io/badge/ARM64%20APK-41.6%20MB-0284c7?style=flat-square)](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0)
 [![License](https://img.shields.io/badge/license-Source--Available%20v1.0%20(Consent%20Required)-d97706?style=flat-square)](LICENSE)
+[![Glama MCP Server](https://glama.ai/mcp/servers/chongyangzhang92-hub/Sol-Next/badges/score.svg)](https://glama.ai/mcp/servers/chongyangzhang92-hub/Sol-Next)
 
 [English](README.en.md) · [项目官网](https://chongyangzhang92-hub.github.io/Sol-Next/) · [实机演示页](https://chongyangzhang92-hub.github.io/Sol-Next/demo.html) · [🔒 论文加密阅览室（须联系作者获取密码）](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html) · [安全、隐私与合规](docs/security-and-privacy.html) · [配置指南](docs/guides/BYOK_SETUP.md) · [版本记录](CHANGELOG.md)
 
