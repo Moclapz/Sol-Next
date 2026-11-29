@@ -1,6 +1,6 @@
 # Sol Next — 项目概览与二次开发说明（Project Overview & Extensibility）
 
-> 作者：**重阳（Chongyang）** · 协议：**Apache License 2.0** · 平台：**Android 10–16（API 29–36），当前不支持鸿蒙系统（HarmonyOS）**
+> 作者：**重阳（Chongyang）** · 协议：**Sol Next Source-Available License v1.0 (written consent required for derivative works)** · 平台：**Android 10–16（API 29–36），当前不支持鸿蒙系统（HarmonyOS）**
 
 Sol Next 是一个完全开源的原生 Rust 2024 + Kotlin Android 手机 AI 智能体，聚焦于将手机智能体从“慢且费 Token 的演示玩具”推进到真正流畅、省 Token、可日常使用的工程体验。
 
@@ -15,4 +15,4 @@ Sol Next 是一个完全开源的原生 Rust 2024 + Kotlin Android 手机 AI 智
 
 ## 开源与署名
 
-本项目遵循 [Apache License 2.0](LICENSE) 完全开源，鼓励大家自由优化、二次开发与广泛传播，让真正快速、省心的手机 AI 智能体惠及每一个人；由衷感谢所有传播爱与善意的人。 请按 [NOTICE](NOTICE) 保留原作者 **`重阳 (Chongyang)`** 的署名与仓库链接。
+本项目遵循 [Sol Next Source-Available License v1.0](LICENSE) 公开源代码（保留所有权利）：允许个人免费下载体验与源码学习，**但任何二次开发、修改再分发或商业使用均必须事先取得原作者 `重阳 (Chongyang)`（`chongyangzhang92@gmail.com`）的书面授权同意**，并按 [NOTICE](NOTICE) 保留原作者署名与仓库链接。

@@ -1,4 +1,4 @@
-// Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (Apache-2.0)
+// Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (Source-Available License v1.0 — Prior Written Consent Required for Derivative Works)
 
 //! FSD-Inspired End-to-End Unified Sensorimotor Nerve ("Photons-In -> Controls-Out", Rust v4.00).
 //!

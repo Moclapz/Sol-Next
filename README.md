@@ -4,15 +4,15 @@
 
 # Sol Next
 
-**面向 Android 10–16 的开源 Rust 2024 + Kotlin 移动 AI 智能体与全链路自研端侧内核（`v0.2.0-beta`）**  
+**面向 Android 10–16 的开源 Rust 2024 + Kotlin 移动 AI 智能体与全链路自研端侧内核（`v0.2.0`）**  
 *From Demo Toy to Daily-Driver Mobile AI Agent & Clean-Room On-Device Systems Stack — Open-Source Public Beta*
 
 [![CI](https://github.com/chongyangzhang92-hub/Sol-Next/actions/workflows/ci.yml/badge.svg)](https://github.com/chongyangzhang92-hub/Sol-Next/actions/workflows/ci.yml)
 [![Rust 2024](https://img.shields.io/badge/built%20with-Rust%202024%20%2B%20Kotlin-dea584?style=flat-square&logo=rust&logoColor=white)](https://github.com/chongyangzhang92-hub/Sol-Next)
-[![Release](https://img.shields.io/badge/release-v0.2.0--beta-2563eb?style=flat-square)](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0-beta)
+[![Release](https://img.shields.io/badge/release-v0.2.0--beta-2563eb?style=flat-square)](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0)
 [![Tests](https://img.shields.io/badge/tests-459%2F459%20passing%20%C2%B7%200%20lint-16a34a?style=flat-square)](https://github.com/chongyangzhang92-hub/Sol-Next/actions/workflows/ci.yml)
-[![ARM64 APK](https://img.shields.io/badge/ARM64%20APK-42%20MB%20(-57%20MB)-0284c7?style=flat-square)](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0-beta)
-[![License](https://img.shields.io/badge/license-Apache--2.0-059669?style=flat-square)](LICENSE)
+[![ARM64 APK](https://img.shields.io/badge/ARM64%20APK-42%20MB%20(-57%20MB)-0284c7?style=flat-square)](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0)
+[![License](https://img.shields.io/badge/license-Source--Available%20(Consent%20Required)-d97706?style=flat-square)](LICENSE)
 
 [English](README.en.md) · [项目官网](https://chongyangzhang92-hub.github.io/Sol-Next/) · [实机演示页](https://chongyangzhang92-hub.github.io/Sol-Next/demo.html) · [🔒 论文加密阅览室（须联系作者获取密码）](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html) · [安全与隐私](SECURITY.md) · [配置指南](docs/guides/BYOK_SETUP.md) · [版本记录](CHANGELOG.md)
 
@@ -21,12 +21,12 @@
 
 ---
 
-## `v0.2.0-beta` 真机实拍一览（Live On-Device UI Showcase）
+## `v0.2.0` 真机实拍一览（Live On-Device UI Showcase）
 
 <div align="center">
-  <img src="docs/media/v020/sol-next-v020-showcase-banner.png" alt="Sol Next v0.2.0-beta 五屏真机实拍总览：首页灵动岛、3D 活体伴侣、64-bit Hi-Res 调音台、纯 Canvas 四叉树离线地图、OKLCH+APCA 光学主题" width="100%" />
+  <img src="docs/media/v020/sol-next-v020-showcase-banner.png" alt="Sol Next v0.2.0 五屏真机实拍总览：首页灵动岛、3D 活体伴侣、64-bit Hi-Res 调音台、纯 Canvas 四叉树离线地图、OKLCH+APCA 光学主题" width="100%" />
   <br/>
-  <sub>▲ Sol Next <code>v0.2.0-beta</code> Android 真机五屏实拍：首页工作区与 3D 灵动岛 · 3D 活体伴侣画廊 · Rust 64-bit Hi-Res 调音台 · 纯 Compose Canvas 离线地图 · OKLCH + APCA 光学主题</sub>
+  <sub>▲ Sol Next <code>v0.2.0</code> Android 真机五屏实拍：首页工作区与 3D 灵动岛 · 3D 活体伴侣画廊 · Rust 64-bit Hi-Res 调音台 · 纯 Compose Canvas 离线地图 · OKLCH + APCA 光学主题</sub>
 </div>
 
 <br/>
@@ -73,7 +73,7 @@
 
 > 落到每个人握在掌心的手机上，真正有价值的技术从不在于晦涩的术语，而在于日常使用时的从容与克制——是想办一件事不必苦等数十秒的轻快，是不必为高频任务支付高昂 Token 账单的安心，也是开车时轻按音量键就能安静下来的片刻。
 >
-> **Sol Next（从 `v0.1.0-beta` 走到 `v0.2.0-beta`）**一路演进至今，凝聚着无数真实手机用户的耐心测试、坦率批评与信任。**致敬每一位用过、试过、批评过、鼓励过，以及即将打开本项目的人。愿技术永远安静、克制、省心，把时间真正还给生活。**
+> **Sol Next（从 `v0.1.0-beta` 走到 `v0.2.0`）**一路演进至今，凝聚着无数真实手机用户的耐心测试、坦率批评与信任。**致敬每一位用过、试过、批评过、鼓励过，以及即将打开本项目的人。愿技术永远安静、克制、省心，把时间真正还给生活。**
 >
 > 同时，谨以谦逊之心致敬以下给予我们深厚启发的生态与先驱：
 > - **致敬谷歌（Google）及 Android 开源生态**：感谢 Android 开放系统（AOSP）、Jetpack Compose、AGSL 着色器管线与 Material 3 设计体系给予本项目的丰厚工程与交互借鉴；
@@ -93,7 +93,7 @@
 
 **Sol Next** 的工程思路很直接：**能由原生 Rust / JVM 在本机零 Token 确定性完成的任务，坚决不送云端；必须由大模型规划的跨应用任务，则通过后台独立虚拟屏、并行多智能体与低冗余执行链路压低等待时间与 Token 开销。**
 
-| 对比维度 | 市面常规手机智能体常见痛点 | **Sol Next `v0.2.0-beta`（主力机日用级工程实测）** |
+| 对比维度 | 市面常规手机智能体常见痛点 | **Sol Next `v0.2.0`（主力机日用级工程实测）** |
 | :--- | :--- | :--- |
 | **真实执行速度** | 常规跨应用任务动辄数十秒甚至超一分钟 | 实机零剪辑 **26.2 秒**完成 20 步跨应用流程（含 2 次人工安全确认）；支持无上限并行多智能体任务 |
 | **云端 Token 消耗** | 常规工具与重复步骤高频消耗云端算力 | **54 项纯 JVM 零 Token 离线工具** + **知识转技能编译器（Knowledge-to-Skill）**，大幅压缩日常云端 Token 支出 |
@@ -105,9 +105,9 @@
 
 ## 二、较 `v0.1.0-beta` 的任务处理与工程跃升
 
-`v0.2.0-beta` 并非表层视觉改版，而是在任务调度能力、离线工具覆盖面、安装包瘦身与工程测试覆盖率上完成了一次系统性升级：
+`v0.2.0` 并非表层视觉改版，而是在任务调度能力、离线工具覆盖面、安装包瘦身与工程测试覆盖率上完成了一次系统性升级：
 
-| 升级维度 | `v0.1.0-beta`（首个公开测试版） | **`v0.2.0-beta`（当前版本）** |
+| 升级维度 | `v0.1.0-beta`（首个公开测试版） | **`v0.2.0`（当前版本）** |
 | :--- | :--- | :--- |
 | **任务并行与编排** | 单任务顺序执行为主 | **无上限并行多智能体任务编排（Unbounded Parallel Multi-Agent）**，多条任务互不阻塞 |
 | **经验沉淀与复用** | 通用提示词与基础工具调用 | **知识转技能编译器（Knowledge-to-Skill Compiler）**，将用户文档与操作流程自动编译为可复用低 Token 技能 |
@@ -217,19 +217,19 @@ https://github.com/user-attachments/assets/4262a5d1-2993-46b8-aebd-5c29f3fddd08
 
 ---
 
-## 六、下载、运行环境与签名校验（`v0.2.0-beta`）
+## 六、下载、运行环境与签名校验（`v0.2.0`）
 
 - **支持平台**：**仅支持 Android 10–16（API 29–36）**，**当前不支持鸿蒙系统（HarmonyOS）**。
-- **GitHub Release（最新）**：[`v0.2.0-beta`](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0-beta)（ARM64 包体瘦身至 **42 MB**，支持应用内按需加载 SenseVoice-Small Pro 端侧语音模型，零内置 API 密钥）
+- **GitHub Release（最新）**：[`v0.2.0`](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0)（ARM64 包体瘦身至 **42 MB**，支持应用内按需加载 SenseVoice-Small Pro 端侧语音模型，零内置 API 密钥）
 - **历史版本归档**：[`v0.1.0-beta（首个公开测试版）`](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.1.0-beta)
 
 ```text
 Signing Cert SHA-256 (Official Release Key):
 d7a6fed0ff42843a20329944f2b1741060048610546df6cf2ad8179cfe335478
 
-v0.2.0-beta APK SHA-256:
-eadc79c0e915587bf1fb79fea5c1b1c50c5af29db7dffc9c6e5c0243ffa7264b  Sol-Next-v0.2.0-beta-arm64.apk      (43624809 bytes · ~41.6 MB)
-1a0d3bdaf83ed0bdc5b8d8cecae4c78af040b02bd9ecdea960c135003f480001  Sol-Next-v0.2.0-beta-universal.apk  (76479137 bytes · ~72.9 MB)
+v0.2.0 APK SHA-256:
+d07b7f1707dfdbe1d71e4b7c9fdcc695563411c5dd7ee10334f857587f558dba  Sol-Next-v0.2.0-arm64.apk      (43624801 bytes · ~41.6 MB)
+52dc3fd512eae671473d1d1057119b01eeff370bc8c4a5717096009be84eace1  Sol-Next-v0.2.0-universal.apk  (76479129 bytes · ~72.9 MB)
 ```
 
 <details>
@@ -247,7 +247,7 @@ APK SHA-256 (v0.1.0-beta · First Public Beta):
 
 ## 七、开源与致谢
 
-本项目采用 [Apache License 2.0](LICENSE) **完全开源**，真诚**鼓励大家自由下载、复刻（Fork）、优化、二次开发与广泛传播**，非常希望更多开发者一起参与二次开发，让实用、克制的 AI 工具惠及每一个人（保留原作者 **重阳 / Chongyang** 署名即可，详见 [NOTICE](NOTICE)）。联系作者：`chongyangzhang92@gmail.com`。由衷感谢所有传播爱与善意的人。
+本项目采用 [Sol Next Source-Available License v1.0](LICENSE) 公开源代码（保留所有权利）：**欢迎个人免费下载体验、阅读源码与学习交流**；**但任何个人、团队或组织基于本项目进行的二次开发、修改改编、重新打包分发、集成或商业使用，均必须事先取得原作者 重阳 (Chongyang) 的明确书面授权同意**（联系邮箱：`chongyangzhang92@gmail.com` 或 [GitHub Discussions](https://github.com/chongyangzhang92-hub/Sol-Next/discussions)，并须保留原作者署名与 [NOTICE](NOTICE)）。由衷感谢所有尊重原创、传播爱与善意的人。
 
 - **研究论文**：全文采用 `AES-256-GCM` 加密归档（[在线阅读入口](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html)），欢迎通过 `chongyangzhang92@gmail.com` 或 [GitHub Discussions](https://github.com/chongyangzhang92-hub/Sol-Next/discussions) 联系作者获取阅读密码。
 - **多语言导览**：**简体中文** · [English](README.en.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md) · [更多语言](docs/i18n/)

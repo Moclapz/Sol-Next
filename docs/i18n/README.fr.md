@@ -1,7 +1,7 @@
 # Sol Next (`v0.1.0-beta` · First Public Beta)
 
 **Agent IA mobile Android open-source ultra-rapide et économe en tokens en Rust + Kotlin (Android 10–16)**  
-Author: **重阳 (Chongyang)** · License: **Apache-2.0 + `NOTICE`** · Platform: **Android 10–16 only** *(HarmonyOS is not supported)*
+Author: **重阳 (Chongyang)** · License: **Sol Next Source-Available License v1.0 (Consent Required for Derivative Works) + `NOTICE`** · Platform: **Android 10–16 only** *(HarmonyOS is not supported)*
 
 [简体中文](../../README.md) · [English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português](README.pt.md)
 
@@ -29,6 +29,6 @@ Uniquement pour **Android 10–16** (HarmonyOS non pris en charge). Exécution m
 - **Repository & Release (`v0.1.0-beta`)**: [GitHub](https://github.com/chongyangzhang92-hub/Sol-Next) · [Release APKs](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.1.0-beta) · [Official Homepage](https://chongyangzhang92-hub.github.io/Sol-Next/)
 - **Full Research Paper**: [🔒 Encrypted Paper Vault — Contact Original Author for Decryption Password](../../paper/README.md) · [Paper Page](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html)
 
-> **Open Source (Apache-2.0)**: 100% fully open-sourced — we warmly encourage developers to download, fork, optimize, build secondary developments upon, and share Sol Next widely to benefit everyone — simply keep attribution to **重阳 (Chongyang)** ([LICENSE](../../LICENSE) · [NOTICE](../../NOTICE)). Thank you to everyone who spreads love and kindness.
+> **Source-Available License (Consent Required for Derivative Works)**: Published under the [Sol Next Source-Available License v1.0](../../LICENSE) (All Rights Reserved by **重阳 / Chongyang**). Personal non-commercial use and source reading/auditing are free; **any secondary/derivative development, modification, redistribution, or commercial use strictly requires prior written consent from the author (`chongyangzhang92@gmail.com`)** ([NOTICE](../../NOTICE)).
 >
 > *Dedicated with gratitude to every real-world user, Google's Android / Material 3 ecosystem, and the pioneer author of Mika.*

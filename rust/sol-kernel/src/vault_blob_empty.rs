@@ -1,4 +1,4 @@
-// Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (Apache-2.0)
+// Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (Source-Available License v1.0 — Prior Written Consent Required for Derivative Works)
 
 // Default empty vault stub used when building without sealed build-time credentials
 // (e.g. open-source contributors compiling from GitHub without private vault inputs).

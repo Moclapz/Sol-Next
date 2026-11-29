@@ -1,4 +1,4 @@
-// Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (Apache-2.0)
+// Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (Source-Available License v1.0 — Prior Written Consent Required for Derivative Works)
 
 //! Zero-Copy Native Pixel Frame Telemetry (Luminance, Sobel Edge Energy, Visual Hash).
 //! Ready for direct NDK AHardwareBuffer / AndroidBitmap locked memory buffers (zero GC).

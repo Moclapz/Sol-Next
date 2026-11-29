@@ -1,4 +1,4 @@
-// Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (Apache-2.0)
+// Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (Source-Available License v1.0 — Prior Written Consent Required for Derivative Works)
 
 //! Sol-Next Native 4x7 Hex-Grid Combat Simulator + Dream-RSI Off-Policy Fast Evaluator.
 

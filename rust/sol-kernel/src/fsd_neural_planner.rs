@@ -1,4 +1,4 @@
-// Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (Apache-2.0)
+// Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (Source-Available License v1.0 — Prior Written Consent Required for Derivative Works)
 
 //! Sol-Next 7.0 · Rust Kernel v5.00 — Tesla FSD v13/v14 End-to-End Neural Control Framework.
 //!

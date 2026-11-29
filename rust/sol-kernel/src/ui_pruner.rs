@@ -1,4 +1,4 @@
-// Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (Apache-2.0)
+// Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (Source-Available License v1.0 — Prior Written Consent Required for Derivative Works)
 
 //! Sol-Next Rust v3.10 Ultra-Compact UI Tree Pruner (`ui_pruner`):
 //! Strips non-interactive layout containers (LinearLayout/FrameLayout/ViewGroup/etc.),

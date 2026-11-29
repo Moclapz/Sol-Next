@@ -1,7 +1,7 @@
 # Sol Next (`v0.1.0-beta` · First Public Beta)
 
 **面向 Android 10–16 的極速、極省 Token 開源 Rust + Kotlin 行動 AI 智慧體**  
-Author: **重阳 (Chongyang)** · License: **Apache-2.0 + `NOTICE`** · Platform: **Android 10–16 only** *(HarmonyOS is not supported)*
+Author: **重阳 (Chongyang)** · License: **Sol Next Source-Available License v1.0 (Consent Required for Derivative Works) + `NOTICE`** · Platform: **Android 10–16 only** *(HarmonyOS is not supported)*
 
 [简体中文](../../README.md) · [English](../../README.en.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português](README.pt.md)
 
@@ -29,6 +29,6 @@ https://github.com/user-attachments/assets/4262a5d1-2993-46b8-aebd-5c29f3fddd08
 - **Repository & Release (`v0.1.0-beta`)**: [GitHub](https://github.com/chongyangzhang92-hub/Sol-Next) · [Release APKs](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.1.0-beta) · [Official Homepage](https://chongyangzhang92-hub.github.io/Sol-Next/)
 - **Full Research Paper**: [🔒 Encrypted Paper Vault — Contact Original Author for Decryption Password](../../paper/README.md) · [Paper Page](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html)
 
-> **完全開源（Apache-2.0）**：100% 完全開源，鼓勵大家自由下載、復刻（Fork）、優化、二次開發與傳播，希望更多開發者參與二次開發，讓好用的 AI 工具惠及每一個人（保留原作者 **重阳 / Chongyang** 署名即可，詳見 [LICENSE](../../LICENSE) · [NOTICE](../../NOTICE)）。由衷感謝所有傳播愛與善意的人。
+> **完全開源（Sol Next Source-Available License v1.0 (Consent Required for Derivative Works)）**：100% 完全開源，鼓勵大家自由下載、復刻（Fork）、優化、二次開發與傳播，希望更多開發者參與二次開發，讓好用的 AI 工具惠及每一個人（保留原作者 **重阳 / Chongyang** 署名即可，詳見 [LICENSE](../../LICENSE) · [NOTICE](../../NOTICE)）。由衷感謝所有傳播愛與善意的人。
 >
 > *Dedicated with gratitude to every real-world user, Google's Android / Material 3 ecosystem, and the pioneer author of Mika.*

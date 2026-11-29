@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project
- * Licensed under the Apache License, Version 2.0.
+ * Licensed under the Sol Next Source-Available License v1.0 (see LICENSE). Prior written consent required for derivative works.
  */
 
 package ai.sol.next.personal

@@ -1,4 +1,4 @@
-// Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (Apache-2.0)
+// Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (Source-Available License v1.0 — Prior Written Consent Required for Derivative Works)
 
 //! Sol-Next Zero-Dependency 64-bit (`f64`) Hi-Res Audio DSP Kernel (`hires_audio_dsp`).
 //!

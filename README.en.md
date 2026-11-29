@@ -4,15 +4,15 @@
 
 # Sol Next
 
-**An Open-Source Rust 2024 + Kotlin Mobile AI Agent & Clean-Room On-Device Systems Stack for Android 10–16 (`v0.2.0-beta`)**  
+**An Open-Source Rust 2024 + Kotlin Mobile AI Agent & Clean-Room On-Device Systems Stack for Android 10–16 (`v0.2.0`)**  
 *Android 10–16 Only (HarmonyOS is not supported) · Native Rust 2024 + Kotlin · Jetpack Compose · AGSL 120Hz · Material 3*
 
 [![CI](https://github.com/chongyangzhang92-hub/Sol-Next/actions/workflows/ci.yml/badge.svg)](https://github.com/chongyangzhang92-hub/Sol-Next/actions/workflows/ci.yml)
 [![Rust 2024](https://img.shields.io/badge/built%20with-Rust%202024%20%2B%20Kotlin-dea584?style=flat-square&logo=rust&logoColor=white)](https://github.com/chongyangzhang92-hub/Sol-Next)
-[![Release](https://img.shields.io/badge/release-v0.2.0--beta-2563eb?style=flat-square)](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0-beta)
+[![Release](https://img.shields.io/badge/release-v0.2.0--beta-2563eb?style=flat-square)](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0)
 [![Tests](https://img.shields.io/badge/tests-459%2F459%20passing%20%C2%B7%200%20lint-16a34a?style=flat-square)](https://github.com/chongyangzhang92-hub/Sol-Next/actions/workflows/ci.yml)
-[![ARM64 APK](https://img.shields.io/badge/ARM64%20APK-42%20MB%20(-57%20MB)-0284c7?style=flat-square)](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0-beta)
-[![License](https://img.shields.io/badge/license-Apache--2.0-059669?style=flat-square)](LICENSE)
+[![ARM64 APK](https://img.shields.io/badge/ARM64%20APK-42%20MB%20(-57%20MB)-0284c7?style=flat-square)](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0)
+[![License](https://img.shields.io/badge/license-Source--Available%20(Consent%20Required)-d97706?style=flat-square)](LICENSE)
 
 [简体中文](README.md) · [Homepage](https://chongyangzhang92-hub.github.io/Sol-Next/) · [Live Demo Page](https://chongyangzhang92-hub.github.io/Sol-Next/demo.html) · [🔒 Encrypted Paper Portal (Password From Author)](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html) · [Security](SECURITY.md) · [BYOK Guide](docs/guides/BYOK_SETUP.md) · [Changelog](CHANGELOG.md)
 
@@ -21,12 +21,12 @@
 
 ---
 
-## `v0.2.0-beta` Live On-Device UI Showcase
+## `v0.2.0` Live On-Device UI Showcase
 
 <div align="center">
-  <img src="docs/media/v020/sol-next-v020-showcase-banner.png" alt="Sol Next v0.2.0-beta 5-Panel Live Android Showcase: Home + 3D Dynamic Island, 3D Pet Gallery, Rust 64-bit Hi-Res EQ, Pure Compose Canvas Offline Map, OKLCH + APCA Optics Themes" width="100%" />
+  <img src="docs/media/v020/sol-next-v020-showcase-banner.png" alt="Sol Next v0.2.0 5-Panel Live Android Showcase: Home + 3D Dynamic Island, 3D Pet Gallery, Rust 64-bit Hi-Res EQ, Pure Compose Canvas Offline Map, OKLCH + APCA Optics Themes" width="100%" />
   <br/>
-  <sub>▲ Unretouched 5-panel live Android captures from <code>v0.2.0-beta</code>: Home Workspace &amp; 3D Dynamic Island · 3D Living Companion Gallery · Rust 64-bit Hi-Res EQ Console · Pure Compose Canvas Quadtree Map · OKLCH + APCA Optics Theme Studio</sub>
+  <sub>▲ Unretouched 5-panel live Android captures from <code>v0.2.0</code>: Home Workspace &amp; 3D Dynamic Island · 3D Living Companion Gallery · Rust 64-bit Hi-Res EQ Console · Pure Compose Canvas Quadtree Map · OKLCH + APCA Optics Theme Studio</sub>
 </div>
 
 <br/>
@@ -73,7 +73,7 @@
 
 > In everyday life, meaningful systems engineering is quiet and practical: a multi-step phone task that completes swiftly rather than dragging on for a minute, a light API bill that remains sustainable day after day, and a voice readout that falls silent the moment you press a volume key.
 >
-> **To every real-world user who tested early builds from `v0.1.0-beta` to `v0.2.0-beta` and offered honest feedback: thank you.** We also extend humble gratitude to **Google & the Android / Jetpack Compose / AGSL / Material 3 open-source ecosystem**, pay sincere respect to **the author of Mika**, pioneer of background virtual-display mobile execution, and thank the global **Rust, Kotlin, ONNX Runtime, and Alibaba SenseVoice** open-source communities.
+> **To every real-world user who tested early builds from `v0.1.0-beta` to `v0.2.0` and offered honest feedback: thank you.** We also extend humble gratitude to **Google & the Android / Jetpack Compose / AGSL / Material 3 open-source ecosystem**, pay sincere respect to **the author of Mika**, pioneer of background virtual-display mobile execution, and thank the global **Rust, Kotlin, ONNX Runtime, and Alibaba SenseVoice** open-source communities.
 >
 > — **Chongyang (重阳)**
 
@@ -88,7 +88,7 @@ Evaluating mobile AI agents outside curated video clips exposes two recurring pa
 
 **Sol Next** follows a strict systems principle: **execute everything deterministic locally in zero-token native Rust/JVM code; reserve cloud LLMs for genuinely open-ended cross-app planning on an isolated background virtual display.**
 
-| Dimension | Typical Mobile Agents on the Market | **Sol Next `v0.2.0-beta` (Measured Daily-Driver Engineering)** |
+| Dimension | Typical Mobile Agents on the Market | **Sol Next `v0.2.0` (Measured Daily-Driver Engineering)** |
 | :--- | :--- | :--- |
 | **Execution Speed** | Tens of seconds to over a minute for routine cross-app flows | Unedited **26.2 s** real-device run across 20 cross-app steps (including 2 human safety approvals) + **unbounded parallel multi-agent tasks** |
 | **Cloud Token Cost** | Steep token burn per run across routine utilities | **54 pure-JVM zero-token offline tools** + **Knowledge-to-Skill compiler**, sharply cutting daily cloud token consumption |
@@ -100,7 +100,7 @@ Evaluating mobile AI agents outside curated video clips exposes two recurring pa
 
 ## 2. Task-Handling & Engineering Leap Over `v0.1.0-beta`
 
-| Capability | `v0.1.0-beta` (First Public Beta) | **`v0.2.0-beta` (Current Release)** |
+| Capability | `v0.1.0-beta` (First Public Beta) | **`v0.2.0` (Current Release)** |
 | :--- | :--- | :--- |
 | **Parallel Orchestration** | Primarily single-lane sequential task execution | **Unbounded parallel multi-agent tasks** running concurrently without blocking one another |
 | **Skill Reuse** | General prompts & built-in actions | **Knowledge-to-Skill compiler** distilling user knowledge & SOPs into reusable low-token skills |
@@ -206,13 +206,13 @@ All viewing paths for the companion research monograph by **Chongyang (重阳)**
 
 ---
 
-## 6. Release Download & Verification (`v0.2.0-beta`)
+## 6. Release Download & Verification (`v0.2.0`)
 
 - **Platform Support**: **Android 10–16 (API 29–36) only** (**HarmonyOS is not supported**).
-- **Latest GitHub Release**: [`v0.2.0-beta`](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0-beta) (ARM64 APK slimmed to **42 MB** with on-demand SenseVoice-Small Pro download; zero embedded API keys).
+- **Latest GitHub Release**: [`v0.2.0`](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0) (ARM64 APK slimmed to **42 MB** with on-demand SenseVoice-Small Pro download; zero embedded API keys).
 - **Signing Cert SHA-256**: `d7a6fed0ff42843a20329944f2b1741060048610546df6cf2ad8179cfe335478`
-- **ARM64 SHA-256 (`Sol-Next-v0.2.0-beta-arm64.apk`, 43,624,809 bytes · ~41.6 MB)**: `eadc79c0e915587bf1fb79fea5c1b1c50c5af29db7dffc9c6e5c0243ffa7264b`
-- **Universal SHA-256 (`Sol-Next-v0.2.0-beta-universal.apk`, 76,479,137 bytes · ~72.9 MB)**: `1a0d3bdaf83ed0bdc5b8d8cecae4c78af040b02bd9ecdea960c135003f480001`
+- **ARM64 SHA-256 (`Sol-Next-v0.2.0-arm64.apk`, 43,624,801 bytes · ~41.6 MB)**: `d07b7f1707dfdbe1d71e4b7c9fdcc695563411c5dd7ee10334f857587f558dba`
+- **Universal SHA-256 (`Sol-Next-v0.2.0-universal.apk`, 76,479,129 bytes · ~72.9 MB)**: `52dc3fd512eae671473d1d1057119b01eeff370bc8c4a5717096009be84eace1`
 
 <details>
 <summary>▶ Archived v0.1.0-beta Checksums</summary>
@@ -227,6 +227,6 @@ All viewing paths for the companion research monograph by **Chongyang (重阳)**
 
 ## 7. Open Source & Gratitude
 
-**Sol Next** is **100% open-sourced** under the [Apache License 2.0](LICENSE) — we warmly **encourage you to download, fork, optimize, build secondary developments upon, and share it widely** (simply retain attribution to **重阳 / Chongyang** per [NOTICE](NOTICE)). Contact: `chongyangzhang92@gmail.com`. Deepest gratitude to everyone who builds and shares with care and goodwill.
+**Sol Next** is published under the [Sol Next Source-Available License v1.0](LICENSE) (All Rights Reserved): **personal non-commercial use, official build installation, and reading/studying the source code are free and welcome**; however, **any secondary/derivative development, modification, redistribution, integration, or commercial use strictly requires prior written consent from the author 重阳 (Chongyang)** (contact `chongyangzhang92@gmail.com` or [GitHub Discussions](https://github.com/chongyangzhang92-hub/Sol-Next/discussions), and retain attribution per [NOTICE](NOTICE)). Deepest gratitude to everyone who respects original authorship and builds with goodwill.
 
 The companion research paper is archived in encrypted form ([online reader](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html)); readers are welcome to contact the author via `chongyangzhang92@gmail.com` or [GitHub Discussions](https://github.com/chongyangzhang92-hub/Sol-Next/discussions) for the access password.
