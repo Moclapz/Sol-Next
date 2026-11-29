@@ -1,41 +1,14 @@
-# Sol Next — Hardened R8 / ProGuard Obfuscation & Release Build Rules
-# Copyright (c) 2026 重阳 (Chongyang). Licensed under Apache-2.0 (see LICENSE and NOTICE).
-#
-# Public Extension SDK (`ai.sol.next.core.open.**`) remains clean and readable for secondary
-# development, while internal runtime modules are aggressively shrunk and obfuscated in release APKs.
+# Sol Next 9.0.1 — Production R8 / ProGuard Keep Rules
 
--optimizationpasses 5
--allowaccessmodification
--overloadaggressively
--repackageclasses 'ai.sol.next.o'
--renamesourcefileattribute SolNext
--keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
-
-# Strip verbose / debug logs in release artifacts
--assumenosideeffects class android.util.Log {
-    public static boolean isLoggable(java.lang.String, int);
-    public static int v(...);
-    public static int d(...);
-}
-
-# 0. Public Secondary-Development Extension SDK (kept readable for plugins & AI analysis)
--keep public interface ai.sol.next.core.open.** { *; }
--keep public class ai.sol.next.core.open.SolExtensionRegistry { public *; }
--keep public class ai.sol.next.core.open.SolBuildProfile { *; }
--keep public class ai.sol.next.core.open.SolPlannerContext { *; }
--keep public interface ai.sol.next.core.open.SolPlannerDecision { *; }
--keep public class ai.sol.next.core.open.SolPlannerDecision$** { *; }
--keep public class ai.sol.next.core.SolNextAuthorship { public *; }
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
 
 # 1. JNI Native Kernel (`libsol_kernel.so` Rust 2024 bridge)
--keep class ai.sol.next.kernel.SolNativeKernel {
-    native <methods>;
-}
+-keep class ai.sol.next.kernel.SolNativeKernel { *; }
 -keepclasseswithmembernames,includedescriptorclasses class * {
     native <methods>;
 }
 
-# 2. Android Background Shell Helper (`app_process` entry point & AIDL Binder)
+# 2. Android 16 Background Shell Helper (`app_process` entry point & AIDL Binder)
 -keep class ai.sol.next.bg.SolBgHelperMain {
     public static void main(java.lang.String[]);
 }
@@ -89,7 +62,7 @@
     volatile <fields>;
 }
 
-# 6. OkHttp / Okio / ML Kit / On-Device Neural Voice JNI
+# 6. OkHttp / Okio / ML Kit / Android Hidden Platform Reflection
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -dontwarn javax.annotation.**
@@ -99,6 +72,16 @@
 -dontwarn android.net.http.**
 -dontwarn com.google.mlkit.**
 -dontwarn com.google.android.gms.**
--keep class com.k2fsa.sherpa.onnx.** { *; }
--dontwarn com.k2fsa.sherpa.onnx.**
+
+# 7. Standard ONNX Runtime Android JNI Bridge (powers Self-Developed Rust SenseVoice-Small Pro)
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**
 -keep interface kotlin.jvm.functions.Function1 { *; }
+
+# 8. Singularity Frontier Engines & Serialization Models (prevent aggressive R8 register/serializer mangling)
+-keep class ai.sol.next.core.agent.** { *; }
+-keep class ai.sol.next.core.frontier.** { *; }
+-keep class ai.sol.next.core.memory.** { *; }
+-keep class ai.sol.next.core.plugins.** { *; }
+-keep class ai.sol.next.core.rsi.** { *; }
+-keep class ai.sol.next.core.chat.** { *; }

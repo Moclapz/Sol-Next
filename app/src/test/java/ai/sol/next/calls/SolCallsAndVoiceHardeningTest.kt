@@ -1,8 +1,3 @@
-/*
- * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project
- * Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
- */
-
 package ai.sol.next.calls
 
 import ai.sol.next.bg.SolShellCallAudio
@@ -10,14 +5,17 @@ import ai.sol.next.os.SolAudioDeviceDetector
 import ai.sol.next.os.SolAudioDeviceDetector.OutputRoute
 import ai.sol.next.os.SolVoiceSpeaker
 import ai.sol.next.settings.SolSettingsStore
+import ai.sol.next.voice.SolAcousticVad
+import ai.sol.next.voice.SolAsrProvider
 import ai.sol.next.voice.SolEnergyVad
 import ai.sol.next.voice.SolLiveVoiceEngine
 import ai.sol.next.voice.SolLocalNeuralAsr
 import ai.sol.next.voice.SolLocalNeuralTts
-import ai.sol.next.voice.SolLocalNeuralVad
-import ai.sol.next.voice.SolNeuralExecutionProvider
+import ai.sol.next.voice.SolTtsProvider
+import ai.sol.next.voice.SolVoiceTts
 import ai.sol.next.voice.encodePcm16ToWav
 import ai.sol.next.voice.pcm16Rms
+import ai.sol.next.voice.pcm16ToWavBytes
 import android.media.AudioDeviceInfo
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -520,48 +518,31 @@ class SolCallsAndVoiceHardeningTest {
         assertEquals("Hello world, 今天天气很好！", SolLocalNeuralAsr.cleanDecodedText("▁Hello ▁world ▁, ▁今 ▁天 ▁天 ▁气 ▁很 ▁好 ▁！"))
         assertEquals("打开 Sol Next，查一下电量。", SolLocalNeuralAsr.cleanDecodedText("▁打开 ▁Sol ▁Next ▁， ▁查 ▁一 ▁下 ▁电 ▁量 ▁。"))
 
-        // SOTA asset capability detection (Transducer + Kokoro v1.1 + legacy fallback)
-        assertTrue(
-            SolLocalNeuralAsr.hasTransducerAssets(
-                setOf("encoder.int8.onnx", "decoder.onnx", "joiner.int8.onnx", "tokens.txt"),
-            ),
-        )
-        assertTrue(SolLocalNeuralAsr.hasLegacyCtcAssets(setOf("model.int8.onnx", "tokens.txt")))
-        assertTrue(
-            SolLocalNeuralTts.hasMatchaAssets(
-                setOf("model-steps-3.onnx", "vocos-16khz-univ.onnx", "tokens.txt", "lexicon.txt"),
-            ),
-        )
-        assertTrue(
-            SolLocalNeuralTts.hasKokoroAssets(
-                setOf("model.int8.onnx", "voices.bin", "tokens.txt", "lexicon-us-en.txt", "lexicon-zh.txt", "espeak-ng-data", "dict"),
-            ),
-        )
+        // Zero-ONNX SOTA provider enums, default rates, and Acoustic VAD + WAV builder
+        assertEquals(7, SolAsrProvider.entries.size)
+        assertEquals(SolAsrProvider.GROQ_WHISPER_TURBO, SolAsrProvider.fromId("groq_whisper_turbo"))
+        assertEquals(SolAsrProvider.DEEPGRAM_NOVA3, SolAsrProvider.fromId("deepgram_nova3"))
+        assertEquals(SolAsrProvider.SYSTEM_NATIVE, SolAsrProvider.fromId("unknown_provider"))
+        assertEquals(3, SolTtsProvider.entries.size)
+        assertEquals(SolTtsProvider.SYSTEM_BUILTIN, SolTtsProvider.fromId("system_builtin"))
         assertEquals(24_000, SolLocalNeuralTts.DEFAULT_SAMPLE_RATE)
         assertEquals(SolLocalNeuralTts.SID_ZH_FEMALE_CLEAR, SolLocalNeuralTts.DEFAULT_SID)
         assertEquals(1.12f, SolLocalNeuralTts.DEFAULT_SPEED, 1e-4f)
         assertEquals(1.00f, SolLocalNeuralTts.resolveEffectiveSpeed(SolLocalNeuralTts.DEFAULT_SPEED, 5, numSpeakers = 1), 1e-4f)
         assertEquals(1.22f, SolLocalNeuralTts.resolveEffectiveSpeed(SolLocalNeuralTts.DEFAULT_SPEED, 58, numSpeakers = 1), 1e-4f)
 
-        // FP32 XNNPACK-first & INT8 MLAS-CPU-first provider cascades + Qualcomm QNN HTP telemetry probe
-        assertEquals(listOf("xnnpack", "cpu"), SolNeuralExecutionProvider.providerCascade())
-        assertEquals(listOf("cpu", "xnnpack"), SolNeuralExecutionProvider.int8ProviderCascade())
-        assertTrue(SolNeuralExecutionProvider.isQnnHtpAvailable { it == "/vendor/lib64/libQnnHtp.so" })
-        assertFalse(SolNeuralExecutionProvider.isQnnHtpAvailable { false })
+        // Pure-Kotlin pcm16ToWavBytes round-trips cleanly through SolLocalNeuralAsr.parseWavPcm16Mono16k
+        val sampleShorts = ShortArray(320) { idx -> ((idx - 160) * 80).toShort() }
+        val builtWav = pcm16ToWavBytes(sampleShorts, sampleRate = 16_000)
+        assertEquals(44 + sampleShorts.size * 2, builtWav.size)
+        assertEquals(sampleShorts.size, SolLocalNeuralAsr.parseWavPcm16Mono16k(builtWav).size)
 
-        // Kokoro lexicon OOV normalizer prevents `OOV word skipped` on CamelCase apps & tech acronyms
-        assertEquals(
-            "你好，我是 Sol Next，支持 we chat 和 wi-fi 以及 a p i 连接。",
-            SolLocalNeuralTts.normalizeForKokoroLexicon("你好，我是 Sol Next，支持 WeChat 和 WiFi 以及 API 连接。"),
-        )
-        assertEquals(
-            "deep seek 和 git hub 以及 open ai 都支持 i phone。",
-            SolLocalNeuralTts.normalizeForKokoroLexicon("DeepSeek 和 GitHub 以及 OpenAI 都支持 iPhone。"),
-        )
-        assertEquals(
-            "打开 My Custom App 查看 a p k 和 p d f。",
-            SolLocalNeuralTts.normalizeForKokoroLexicon("打开 MyCustomApp 查看 APK 和 PDF。"),
-        )
+        // Smart sentence-chunked streaming splitter for Android built-in TextToSpeech (QUEUE_ADD)
+        val split = SolVoiceTts.splitIntoSentences("好的，已经为你打开设置。请问还有什么需要帮忙的吗？随时告诉我！")
+        assertEquals(3, split.size)
+        assertEquals("好的，已经为你打开设置。", split[0])
+        assertEquals("https://api.openai.com/v1/audio/speech", SolVoiceTts.buildCloudTtsSpeechUrl("https://api.openai.com/v1"))
+        assertEquals("https://api.openai.com/v1/audio/speech", SolVoiceTts.buildCloudTtsSpeechUrl("https://api.openai.com/v1/audio/speech"))
 
         // 3ms micro-ramp fades chunk edges cleanly to 0 while preserving interior amplitude
         val rampAudio = FloatArray(480) { 1.0f } // 20ms @ 24kHz -> 72-sample ramp at both ends
@@ -654,10 +635,6 @@ class SolCallsAndVoiceHardeningTest {
         assertEquals("你好，我是 Sol Next，很高兴为你服务。", SolLocalNeuralTts.previewSampleText(3))
         assertEquals("你好，我是 Sol Next，很高兴为你服务。", SolLocalNeuralTts.previewSampleText(58))
         assertEquals("Hello, I am Sol Next, glad to help you today.", SolLocalNeuralTts.previewSampleText(1))
-        assertEquals(
-            "Hello, I am Sol Next, glad to help you today.",
-            SolLocalNeuralTts.normalizeForKokoroLexicon(SolLocalNeuralTts.previewSampleText(1)),
-        )
 
         // Process-wide preview slot prevents concurrent overlapping audio across SolVoiceSpeaker & SolVoiceTts
         val stoppedA = AtomicInteger(0)
@@ -682,10 +659,14 @@ class SolCallsAndVoiceHardeningTest {
 
     @Test
     fun playbackStopGuardShakeDetectorVolumeKeysAndTenVadAssetsWorkDeterministically() {
-        // TEN-VAD 16ms SOTA & Silero VAD v5 asset capability checks
-        assertTrue(SolLocalNeuralVad.hasTenVadAssets(setOf("ten-vad.onnx")))
-        assertFalse(SolLocalNeuralVad.hasTenVadAssets(setOf("silero_vad_v5.onnx")))
-        assertTrue(SolLocalNeuralVad.hasSileroVadAssets(setOf("silero_vad_v5.onnx")))
+        // Pure-Kotlin zero-dependency SolAcousticVad high-pass + spectral noise gate attenuates 50 Hz rumble
+        val dsp = SolAcousticVad()
+        val dcAndRumble = ShortArray(320) { i ->
+            (kotlin.math.sin(2.0 * kotlin.math.PI * 50.0 * i / 16_000.0) * 4_000.0).toInt().toShort()
+        }
+        val denoised = dsp.denoisePcm16(dcAndRumble)
+        assertEquals(320, denoised.size)
+        assertTrue("Denoised 50 Hz rumble RMS should be reduced", pcm16Rms(denoised) < pcm16Rms(dcAndRumble))
 
         // Volume & headset stop keys are matched cleanly; navigation keys are never hijacked
         assertTrue(ai.sol.next.os.SolPlaybackStopGuard.isStopKeyCode(android.view.KeyEvent.KEYCODE_VOLUME_UP))

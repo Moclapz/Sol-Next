@@ -1,8 +1,3 @@
-/*
- * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project
- * Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
- */
-
 package ai.sol.next.voice
 
 import okhttp3.OkHttpClient
@@ -667,5 +662,293 @@ class SolLiveVoiceEngineTest {
         assertEquals(180, SolLiveVoiceEngine.sanitizeForSpeech("长".repeat(500)).length)
         assertEquals("看这里 好的", SolVoiceTts.sanitize("[看这里](https://x.io) 好的 https://y.io/a"))
         assertTrue(SolVoiceTts.estimateMaxSpeechMs("你好") >= 4_000L)
+    }
+
+    // ------------------------------------------------------------------ v9.5.0 Semantic EOT & Stream Stitching
+
+    @Test
+    fun semanticTurnDetectorHoldsBareAppLeadInsAndDanglingClausesWhileKeepingAtomicCommandsSnappy() {
+        // 1. Atomic terminal commands & hardware toggles commit snappily (520ms)
+        for (cmd in listOf("停止", "打开手电筒", "关闭蓝牙", "现在几点了", "返回桌面", "查一下电量", "今天北京天气怎么样")) {
+            assertEquals(
+                "Expected COMPLETE_ATOMIC for '$cmd'",
+                SolSemanticTurnDetector.TurnTier.COMPLETE_ATOMIC,
+                SolSemanticTurnDetector.classify(cmd),
+            )
+            val snap = SolSemanticTurnDetector.evaluate(
+                fullText = cmd,
+                continuousSilenceMs = 560,
+                quietSinceLastCharMs = 260,
+                speechActiveNow = false,
+            )
+            assertTrue("Expected snappy commit for '$cmd'", snap.shouldCommit)
+        }
+
+        // 2. Bare app lead-ins ("打开抖音", "帮我打开淘宝", "去小红书", "打开设置") MUST hold past 800ms pause!
+        for (lead in listOf("打开抖音", "帮我打开淘宝", "先去小红书", "进微信", "打开设置", "打开计算器")) {
+            assertEquals(
+                "Expected INCOMPLETE_LEAD_IN for '$lead'",
+                SolSemanticTurnDetector.TurnTier.INCOMPLETE_LEAD_IN,
+                SolSemanticTurnDetector.classify(lead),
+            )
+            val earlyPause = SolSemanticTurnDetector.evaluate(
+                fullText = lead,
+                continuousSilenceMs = 900,
+                quietSinceLastCharMs = 900,
+                speechActiveNow = false,
+            )
+            assertFalse("Must NOT prematurely commit '$lead' during a 900ms pause", earlyPause.shouldCommit)
+            assertTrue(earlyPause.statusHint.contains("继续说"))
+
+            val fullSilence = SolSemanticTurnDetector.evaluate(
+                fullText = lead,
+                continuousSilenceMs = 1_600,
+                quietSinceLastCharMs = 1_600,
+                speechActiveNow = false,
+            )
+            assertTrue("Should commit standalone '$lead' after 1.6s silence", fullSilence.shouldCommit)
+        }
+
+        // 3. Dangling unfinished clauses ("打开抖音帮我", "打开抖音搜一下", "给张三", "然后") hold up to 1.85s
+        for (dangling in listOf("打开抖音帮我", "打开抖音搜一下", "给张三", "在淘宝上", "帮我", "打开微信，", "搜一下")) {
+            assertEquals(
+                "Expected INCOMPLETE_DANGLING for '$dangling'",
+                SolSemanticTurnDetector.TurnTier.INCOMPLETE_DANGLING,
+                SolSemanticTurnDetector.classify(dangling),
+            )
+            assertFalse(
+                SolSemanticTurnDetector.evaluate(dangling, continuousSilenceMs = 1_400, quietSinceLastCharMs = 1_400, speechActiveNow = false).shouldCommit,
+            )
+            assertTrue(
+                SolSemanticTurnDetector.evaluate(dangling, continuousSilenceMs = 1_900, quietSinceLastCharMs = 1_900, speechActiveNow = false).shouldCommit,
+            )
+        }
+
+        // 4. Complete compound instructions commit smoothly at standard window (820ms) — NOT held as bare lead-in!
+        for (full in listOf("打开抖音搜雷军", "打开抖音帮我搜一下雷军", "去淘宝买一个手机壳", "打开微信给妈妈发消息说晚上回家")) {
+            assertEquals(
+                "Expected COMPLETE_STANDARD for '$full'",
+                SolSemanticTurnDetector.TurnTier.COMPLETE_STANDARD,
+                SolSemanticTurnDetector.classify(full),
+            )
+            assertTrue(
+                SolSemanticTurnDetector.evaluate(full, continuousSilenceMs = 860, quietSinceLastCharMs = 300, speechActiveNow = false).shouldCommit,
+            )
+        }
+
+        // 5. Force manual tap commits immediately even on incomplete lead-in
+        assertTrue(
+            SolSemanticTurnDetector.evaluate("打开抖音", continuousSilenceMs = 0, quietSinceLastCharMs = 0, speechActiveNow = true, forceCommit = true).shouldCommit,
+        )
+    }
+
+    @Test
+    fun semanticTurnStitcherMergesPausedSegmentsCleansFillersAndDedupsOverlap() {
+        assertEquals(
+            "打开抖音帮我搜一下雷军",
+            SolSemanticTurnDetector.stitchSegments(listOf("打开抖音"), "嗯，帮我搜一下雷军"),
+        )
+        assertEquals(
+            "打开抖音搜雷军",
+            SolSemanticTurnDetector.stitchSegments(listOf("打开抖音"), "抖音搜雷军"),
+        )
+        assertEquals(
+            "去淘宝找一个卖5090显卡的商家",
+            SolSemanticTurnDetector.stitchSegments(listOf("去淘宝", "呃，找一个"), "卖5090显卡的商家"),
+        )
+        assertEquals(
+            "open Chrome search Sol Next",
+            SolSemanticTurnDetector.stitchSegments(listOf("open Chrome"), "search Sol Next"),
+        )
+        assertEquals("打开抖音搜一下雷军", SolLiveVoiceEngine.normalizeVoiceUtterance("打开豆音搜一下雷军"))
+        assertEquals("打开支付宝和饿了么", SolLiveVoiceEngine.normalizeVoiceUtterance("打开支负宝和鹅了么"))
+    }
+
+    // ------------------------------------------------------------------ v9.5.0 Wake-Word, Custom Realtime API & Starling Pet
+
+    @Test
+    fun wakeWordMatcherDetectsHiAbibiVariantsAndOneShotCommandsCleanly() {
+        val m1 = SolWakeWordMatcher.match("Hi, 阿比比")
+        assertTrue(m1.matched)
+        assertEquals("", m1.followUpCommand)
+
+        val m2 = SolWakeWordMatcher.match("嗨阿比比，打开抖音帮我搜一下雷军")
+        assertTrue(m2.matched)
+        assertEquals("打开抖音帮我搜一下雷军", m2.followUpCommand)
+
+        val m3 = SolWakeWordMatcher.match("海啊比比查一下电量")
+        assertTrue(m3.matched)
+        assertEquals("查一下电量", m3.followUpCommand)
+
+        val m4 = SolWakeWordMatcher.match("hi abibi open calendar")
+        assertTrue(m4.matched)
+        assertEquals("open calendar", m4.followUpCommand)
+
+        // Custom user wake phrase works cleanly
+        val custom = SolWakeWordMatcher.match("你好星宝，今天天气怎么样", customPhrase = "你好星宝")
+        assertTrue(custom.matched)
+        assertEquals("今天天气怎么样", custom.followUpCommand)
+
+        // Unrelated speech must NOT falsely wake
+        assertFalse(SolWakeWordMatcher.match("今天下午去超市买苹果").matched)
+        assertFalse(SolWakeWordMatcher.match("打开淘宝对比一下价格").matched)
+    }
+
+    @Test
+    fun customRealtimeVoiceEndpointValidationAndUrlBuilderEnforceSecurity() {
+        assertTrue(SolRealtimeVoiceConfig.isAllowedRealtimeWsUrl("wss://api.openai.com/v1/realtime"))
+        assertTrue(SolRealtimeVoiceConfig.isAllowedRealtimeWsUrl("wss://dashscope.aliyuncs.com/api-ws/v1/realtime"))
+        assertTrue(SolRealtimeVoiceConfig.isAllowedRealtimeWsUrl("ws://192.168.1.50:8080/v1/realtime"))
+        assertFalse(SolRealtimeVoiceConfig.isAllowedRealtimeWsUrl("ws://evil.example.com/realtime"))
+        assertFalse(SolRealtimeVoiceConfig.isAllowedRealtimeWsUrl("javascript:alert(1)"))
+
+        val built = ai.sol.next.calls.VolcRealtimeClient.buildOpenAiRealtimeUrl(
+            "wss://dashscope.aliyuncs.com/api-ws/v1/realtime",
+            "qwen-omni-turbo-realtime",
+        )
+        assertEquals("https://dashscope.aliyuncs.com/api-ws/v1/realtime?model=qwen-omni-turbo-realtime", built.toString())
+    }
+
+    @Test
+    fun starPetZeroTokenCommandParserHandlesCareWardrobeAndRename() {
+        assertEquals(ai.sol.next.pet.SolStarPetCommandParser.PetCommand.PetHead, ai.sol.next.pet.SolStarPetCommandParser.parse("摸摸阿比比"))
+        assertEquals(ai.sol.next.pet.SolStarPetCommandParser.PetCommand.FeedStardust, ai.sol.next.pet.SolStarPetCommandParser.parse("喂阿比比吃星尘"))
+        assertEquals(
+            ai.sol.next.pet.SolStarPetCommandParser.PetCommand.ChangeSkin(ai.sol.next.pet.StarPetSkin.AURORA_VIOLET),
+            ai.sol.next.pet.SolStarPetCommandParser.parse("把小星人换成极光紫"),
+        )
+        assertEquals(
+            ai.sol.next.pet.SolStarPetCommandParser.PetCommand.ChangeAccessory(ai.sol.next.pet.StarPetAccessory.GEEK_HEADSET),
+            ai.sol.next.pet.SolStarPetCommandParser.parse("给阿比比戴上耳机"),
+        )
+        assertEquals(
+            ai.sol.next.pet.SolStarPetCommandParser.PetCommand.Rename("小星宝"),
+            ai.sol.next.pet.SolStarPetCommandParser.parse("把小星人改名叫小星宝"),
+        )
+        assertNull(ai.sol.next.pet.SolStarPetCommandParser.parse("打开淘宝买一个耳机"))
+    }
+
+    // ------------------------------------------------------------------ Zero-ONNX SOTA Cloud BYOK ASR Engine & Acoustic VAD
+
+    @Test
+    fun cloudAsrEngineSupportsGroqOpenAiAliyunDeepgramCustomAndSystemFallback() {
+        val engine = SolCloudAsrEngine(http)
+        val pcm16 = ShortArray(320) { i -> (kotlin.math.sin(2.0 * kotlin.math.PI * 500.0 * i / 16_000.0) * 8_000.0).toInt().toShort() }
+        val wav = pcm16ToWavBytes(pcm16, sampleRate = 16_000)
+        assertEquals(44 + pcm16.size * 2, wav.size)
+
+        // 1. Groq Whisper v3 Turbo (multipart/form-data + Bearer token)
+        server.enqueue(MockResponse().setBody("""{"text":"打开抖音搜雷军"}"""))
+        val groqCfg = VoiceAsrConfig(
+            baseUrl = server.url("/openai/v1/audio/transcriptions").toString(),
+            apiKey = "gsk_test_key_1234",
+            model = "whisper-large-v3-turbo",
+            provider = SolAsrProvider.GROQ_WHISPER_TURBO,
+            language = "zh",
+        )
+        val groqOutcome = engine.transcribeAuto(pcm16, config = groqCfg)
+        assertFalse(groqOutcome.shouldFallbackToSystem)
+        assertEquals(SolAsrResult.Text("打开抖音搜雷军", "groq:whisper-large-v3-turbo"), groqOutcome.result)
+        val groqReq = server.takeRequest()
+        assertEquals("/openai/v1/audio/transcriptions", groqReq.path)
+        assertEquals("Bearer gsk_test_key_1234", groqReq.getHeader("Authorization"))
+        assertTrue(groqReq.body.readUtf8().contains("whisper-large-v3-turbo"))
+
+        // 2. OpenAI GPT-4o Transcribe with automatic fallback to whisper-1 on 400
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"model unavailable"}"""))
+        server.enqueue(MockResponse().setBody("""{"text":"帮我定明天八点闹钟"}"""))
+        val openAiCfg = VoiceAsrConfig(
+            baseUrl = server.url("/v1/audio/transcriptions").toString(),
+            apiKey = "sk-openai-test-1234",
+            model = "gpt-4o-transcribe",
+            provider = SolAsrProvider.OPENAI_GPT4O_TRANSCRIBE,
+            language = "zh",
+        )
+        val openAiOutcome = engine.transcribeAuto(pcm16, config = openAiCfg)
+        assertFalse(openAiOutcome.shouldFallbackToSystem)
+        assertEquals(SolAsrResult.Text("帮我定明天八点闹钟", "openai:whisper-1"), openAiOutcome.result)
+        assertTrue(server.takeRequest().body.readUtf8().contains("gpt-4o-transcribe"))
+        assertTrue(server.takeRequest().body.readUtf8().contains("whisper-1"))
+
+        // 3. Aliyun FunASR / Paraformer
+        server.enqueue(MockResponse().setBody("""{"text":"查一下手机剩余电量"}"""))
+        val aliyunCfg = VoiceAsrConfig(
+            baseUrl = server.url("/compatible-mode/v1/audio/transcriptions").toString(),
+            apiKey = "sk-dashscope-test",
+            model = "paraformer-v2",
+            provider = SolAsrProvider.ALIYUN_FUNASR,
+        )
+        val aliyunOutcome = engine.transcribeAuto(pcm16, config = aliyunCfg)
+        assertEquals(SolAsrResult.Text("查一下手机剩余电量", "aliyun:paraformer-v2"), aliyunOutcome.result)
+        assertEquals("/compatible-mode/v1/audio/transcriptions", server.takeRequest().path)
+
+        // 4. Deepgram Nova-3 (binary audio/wav + Token auth + nested JSON results)
+        server.enqueue(
+            MockResponse().setBody(
+                """{"results":{"channels":[{"alternatives":[{"transcript":"Hello Sol Next, open calendar."}]}]}}""",
+            ),
+        )
+        val dgCfg = VoiceAsrConfig(
+            baseUrl = server.url("/v1/listen?model=nova-3&smart_format=true&detect_language=true").toString(),
+            apiKey = "dg_secret_key",
+            model = "nova-3",
+            provider = SolAsrProvider.DEEPGRAM_NOVA3,
+            language = "auto",
+        )
+        val dgOutcome = engine.transcribeAuto(pcm16, config = dgCfg)
+        assertFalse(dgOutcome.shouldFallbackToSystem)
+        assertEquals(SolAsrResult.Text("Hello Sol Next, open calendar.", "deepgram:nova-3"), dgOutcome.result)
+        val dgReq = server.takeRequest()
+        assertEquals("Token dg_secret_key", dgReq.getHeader("Authorization"))
+        assertTrue(dgReq.getHeader("Content-Type")!!.startsWith("audio/wav"))
+        assertTrue(dgReq.path!!.contains("model=nova-3"))
+        assertTrue(dgReq.path!!.contains("detect_language=true"))
+
+        // 5. Custom OpenAI-Compatible (SiliconFlow SenseVoiceSmall)
+        server.enqueue(MockResponse().setBody("""{"text":"<|zh|><|NEUTRAL|>打开高德地图"}"""))
+        val customCfg = VoiceAsrConfig(
+            baseUrl = server.url("/v1").toString(),
+            apiKey = "sk-sf-test",
+            model = "FunAudioLLM/SenseVoiceSmall",
+            provider = SolAsrProvider.CUSTOM_OPENAI_COMPAT,
+        )
+        val customOutcome = engine.transcribeAuto(pcm16, config = customCfg)
+        assertEquals(SolAsrResult.Text("打开高德地图", "custom:FunAudioLLM/SenseVoiceSmall"), customOutcome.result)
+        assertEquals("/v1/audio/transcriptions", server.takeRequest().path)
+
+        // 6. Zero-Key SYSTEM_NATIVE automatically signals Android built-in SpeechRecognizer fallback
+        val systemOutcome = engine.transcribeAuto(pcm16, config = VoiceAsrConfig(provider = SolAsrProvider.SYSTEM_NATIVE))
+        assertEquals(SolAsrProvider.SYSTEM_NATIVE, systemOutcome.provider)
+        assertTrue(systemOutcome.shouldFallbackToSystem)
+    }
+
+    @Test
+    fun builtInTtsSentenceChunkingAndOptionalCloudTtsConfigWorkCleanly() {
+        val chunks = SolVoiceTts.splitIntoSentences("你好！我已经帮你查到今天的天气了。北京晴，二十五度；记得多喝水\n还有什么需要吗？")
+        assertEquals(5, chunks.size)
+        assertEquals("你好！", chunks[0])
+        assertEquals("我已经帮你查到今天的天气了。", chunks[1])
+        assertEquals("北京晴，二十五度；", chunks[2])
+        assertEquals("记得多喝水", chunks[3])
+        assertEquals("还有什么需要吗？", chunks[4])
+
+        val defaultCfg = SolRealtimeVoiceConfig()
+        assertFalse(defaultCfg.cloudTtsEnabled)
+        assertEquals(SolTtsProvider.SYSTEM_BUILTIN, defaultCfg.cloudTtsProvider)
+        assertFalse(defaultCfg.hasCloudTtsConfigured)
+
+        val enabledCloudTts = defaultCfg.copy(
+            cloudTtsEnabled = true,
+            cloudTtsProvider = SolTtsProvider.OPENAI_COMPAT_TTS,
+            cloudTtsBaseUrl = "https://api.openai.com/v1",
+            cloudTtsApiKey = "sk-test-tts-key",
+            cloudTtsModel = "gpt-4o-mini-tts",
+            cloudTtsVoice = "nova",
+        )
+        assertTrue(enabledCloudTts.hasCloudTtsConfigured)
+        val body = SolVoiceTts.buildCloudTtsRequestJson("gpt-4o-mini-tts", "nova", "测试")
+        assertTrue(body.contains("\"model\":\"gpt-4o-mini-tts\""))
+        assertTrue(body.contains("\"voice\":\"nova\""))
+        assertTrue(body.contains("\"response_format\":\"mp3\""))
     }
 }

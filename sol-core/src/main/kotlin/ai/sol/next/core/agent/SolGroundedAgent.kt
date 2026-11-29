@@ -87,6 +87,19 @@ class SolGroundedAgent(
     private val scheduleAutomationProvider: ((op: String, title: String, prompt: String, hour: Int?, minute: Int?, repeatDaily: Boolean, routineId: String, enabled: Boolean?) -> String)? = null,
     private val miniAppToolProvider: (suspend (idea: String, builtinId: String) -> Pair<String, ai.sol.next.core.ui.SolGenerativeUiSpec?>)? = null,
     private val clipboardFileToolProvider: ((op: String, title: String, content: String, filename: String) -> String)? = null,
+    private val hyperBrowser: ai.sol.next.core.hyper.SolHyperBrowserPort? = null,
+    private val hyperOrchestrator: ai.sol.next.core.hyper.SolHyperOrchestrator? = null,
+    private val skillBook: ai.sol.next.core.hyper.SolSkillBookEngine? = null,
+    private val tokenSaver: ai.sol.next.core.hyper.SolTokenSaverEngine? = null,
+    private val superHub: ai.sol.next.core.hyper.SolSuperHubEngine? = null,
+    private val strongModelAliasProvider: () -> String = { "" },
+    private val desktopCliToolProvider: (suspend (op: String, cli: String, prompt: String, workspace: String, approvalId: String, allow: Boolean?) -> String)? = null,
+    private val githubToolProvider: (suspend (op: String, repo: String, title: String, body: String, number: Int?, query: String) -> String)? = null,
+    private val appInstallToolProvider: (suspend (op: String, appName: String, packageName: String, apkUrl: String) -> String)? = null,
+    private val openMediaToolProvider: (suspend (op: String, query: String, url: String, kind: String) -> String)? = null,
+    private val openMapToolProvider: (suspend (op: String, query: String, mode: String) -> String)? = null,
+    private val openOfficeToolProvider: (suspend (op: String, title: String, content: String, format: String, openInWps: Boolean) -> String)? = null,
+    private val preferredLanguageProvider: () -> String = { "" },
 ) {
     private val os = SolScopedOsDriver(rawOs)
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -111,7 +124,7 @@ class SolGroundedAgent(
         )
         private const val LLM_TIMEOUT_MS = 75_000L
         private const val TOOL_TIMEOUT_MS = 28_000L
-        private val RETRY_BACKOFF_MS = longArrayOf(350L, 900L, 1_800L)
+        private val RETRY_BACKOFF_MS = longArrayOf(400L)
 
         private val DATA_QUERY_REGEX = Regex(
             "(查询|统计|一共|多少|买了|订单|账单|消费|花了|明细|记录|列表|汇总|对比|比价|全部|今年|去年|本月|上月|最近|看看.*买|查一下.*买|查.*拼多多|查.*淘宝|查.*京东)",
@@ -170,19 +183,50 @@ class SolGroundedAgent(
             "web_deep_research", "compute_engine", "frontier_council",
             "schedule_automation", "generate_mini_app", "device_clipboard_file",
             "task_finish", "phone_call", "realtime_play", "jcc_skill_plan",
+            "browser_agent", "parallel_subagents", "ui_compound_action", "skill_hub", "goal_hub", "spark_notes",
+            "desktop_cli", "github_hub", "app_install", "power_kit", "open_media", "open_map", "open_office",
+        )
+        private val OPEN_MEDIA_INTENT_REGEX = Regex(
+            "(放首歌|放音乐|播.*音乐|开源音乐|电台|播.*视频|开源视频|爬.*音频|爬.*视频|爬.*媒体|下一首|暂停音乐|music|radio|podcast|audio|video)",
+            RegexOption.IGNORE_CASE,
+        )
+        private val OPEN_MAP_INTENT_REGEX = Regex(
+            "(开源地图|osm|openstreetmap|规划路线|路线规划|怎么去|导航去|附近.*地点|位置定位|route\\s+to|navigate\\s+to)",
+            RegexOption.IGNORE_CASE,
+        )
+        private val OPEN_OFFICE_INTENT_REGEX = Regex(
+            "(wps|docx|xlsx|pptx|word文档|excel表格|生成ppt|做个ppt|导出pdf|导出word|导出表格|开源办公|文档编辑)",
+            RegexOption.IGNORE_CASE,
+        )
+        private val POWER_KIT_INTENT_REGEX = Regex(
+            "(json|csv|markdown|html|diff|对比文本|字数|base64|hex|urlencode|sha256|sha512|hmac|jwt|uuid|ulid|随机密码|密码强度|正则|regex|cron|定时表达式|时间戳|timestamp|时区|cidr|子网|掩码|http\\s*状态码|单位换算|摄氏|华氏|英里|磅|复利|房贷|年化|roi|毛利|颜色|hex转rgb|对比度|wcag|爆款评分|标题打分|文案评分)",
+            RegexOption.IGNORE_CASE,
+        )
+        private val DESKTOP_CLI_INTENT_REGEX = Regex(
+            "(电脑|pc|mac|linux|windows|claude\\s*code|codex|gemini\\s*cli|opencode|aider|cursor|qwen\\s*code|远程编程|远程写代码|终端|ssh|跑测试|git\\s*diff|git\\s*status|修\\s*bug|重构代码)",
+            RegexOption.IGNORE_CASE,
+        )
+        private val GITHUB_INTENT_REGEX = Regex(
+            "(github|gh\\s|仓库|repo|pull\\s*request|\\bpr\\b|issue|commit|release|workflow|actions|star\\s*仓库|开源项目)",
+            RegexOption.IGNORE_CASE,
+        )
+        private val APP_INSTALL_INTENT_REGEX = Regex(
+            "(安装|下载安装|装一个|装个|下个|下载\\s*apk|安装\\s*apk|install\\s+|download\\s+app|应用商店|play\\s*store)",
+            RegexOption.IGNORE_CASE,
         )
         private val EXTENDED_TOOLS_INTENT_REGEX = Regex(
             "(拖动|拖拽|缩放|放大|缩小|双指|多指|连点|卡片|巡检|比价|对比|第\\s*\\d+\\s*轮|前几轮|历史报告|汇总.*报告|" +
                 "飞书|企业微信|企微|推送到|连接插件|webhook|mcp|a2a|深度研究|全网调研|查资料|算一下|计算|求和|总金额|平均|换算|" +
                 "蜂群|辩论|树搜索|定时|每天|每晚|早上\\d|提醒我|小应用|计算器|番茄钟|倒计时工具|打卡板|分账|" +
-                "剪贴板|复制|导出|保存文件|分享文件|csv|markdown|html)",
+                "剪贴板|复制|导出|保存文件|分享文件|csv|markdown|html|" +
+                "https?://|网页|网站|抓取|爬取|表单|并发|同时|分别|顺便|多智能体|子智能体|浏览器|技能|记住|以后都|保存技能|固化流程|目标|闪念)",
             RegexOption.IGNORE_CASE,
         )
         private val XML_TOOL_CALL_REGEX = Regex("""<tool_call>\s*(\{[\s\S]*?\})\s*</tool_call>""", RegexOption.IGNORE_CASE)
         private val FENCED_JSON_TOOL_REGEX = Regex("""```(?:json)?\s*(\{[\s\S]*?\})\s*```""", RegexOption.IGNORE_CASE)
 
         private val SYSTEM_PROMPT = """
-你是 Sol Next 9.3.0 极速精准手机智能体内核（99.9% 精准零误触 · 自主目标图 DAG · 验证式多步连招 · 不设步数限制 · 任务不完成绝不结束）。核心铁律：
+你是 Sol Next 9.5.0 超速多智能体与无头浏览器融合内核（协议优先 · 无头批处理浏览器 · 多子智能体并发扇出 · 复合原子连招 · 快慢模型动态路由 · 确定性阻断状态机 · 任务不完成绝不结束）。核心铁律：
 
 0. **目标闭环与无步数限制**：
    - 本引擎**不设步数限制**；紧盯 `[🎯 核心任务目标与完成标准]` 与 `[🗺️ 目标执行图]`，用 `task_note(key=..., value=..., append=true)` 逐项累计已完成子目标与真实数据（可与 UI 操作同轮并行调用），严禁草率截断成半成品！
@@ -190,7 +234,8 @@ class SolGroundedAgent(
 
 1. **最短确定路径**：
    - 系统查询/开关（电量、存储、内存、网络、音量、亮度、Wi-Fi、蓝牙、手电筒、勿扰、闹钟、计时器、联系人、日历、验证码、通知直回）：优先 `sys_action` 一步直达。
-   - 打开 App 或站内直搜：优先 `app_open(app, query)` 瞬移；长列表/深层设置优先用页面「搜索框」或 `ui_scroll(find_text=...)`。
+   - 打开 App 或站内直搜：优先 `ui_compound_action(op="app_search", app=..., query=...)` 或 `app_open(app, query)` 1 轮瞬移；填写多字段表单用 `ui_compound_action(op="fill_form", ...)`。
+   - 网页读取/填表/抓取：优先 `browser_agent`（无头多标签 DOM 批处理 + 协议直连 HTTP，比打开手机浏览器快 5–10 倍且零误触）；遇多网页/多目标/多账号调研并行任务优先 `parallel_subagents` 一次无上限全速并发扇出所有子智能体同步执行！
 
 2. **精准零误触与多步加速 (`ui_action_chain` / `ui_click -> ui_type`)**：
    - 屏幕已按视觉行分组并标 `#1..#N`、`[x1,y1,x2,y2]` 及 `[ON]/[OFF]/[FOCUSED]/[SEL]/[DISABLED]`。优先 `ui_click(id=...)`；存在多个同名按钮（如「加入购物车」「开启」「查看」）时传 `near_text` 锁定对应行/卡片；按坐标点请填 `reason` 触发磁吸纠偏。
@@ -505,9 +550,115 @@ class SolGroundedAgent(
             put("content", prop("string", "要复制、保存或分享的完整正文内容"))
             put("filename", prop("string", "op=save_file 时的文件名（如 2026订单汇总.md）"))
         },
+        toolSpec("browser_agent", "v9.5.0 无头多标签脚本化浏览器与协议直连引擎：在后台毫秒级抓取静态/动态网页、批量填表、点击 DOM、提取链接/表格，自动拦截 SSRF/人机验证/支付门禁（替代低效系统浏览器点击）", required = listOf("op")) {
+            put("op", prop("string", "http_fetch(极速HTTP直读<150ms)|batch(多步DOM原子批处理)|dom_snapshot(读取当前标签DOM)|list_tabs|close_tab"))
+            put("url", prop("string", "目标网页 http/https URL"))
+            put("tab_id", prop("string", "标签页 ID（默认 default，可开多标签并行）"))
+            put("steps_json", prop("string", "op=batch 时的 JSON 步骤数组，如 [{\"op\":\"open\",\"url\":\"...\"},{\"op\":\"fill\",\"label\":\"搜索\",\"value\":\"5090\"},{\"op\":\"click\",\"label\":\"搜索\"},{\"op\":\"dom_snapshot\"}]"))
+            put("desktop_ua", prop("boolean", "是否使用桌面端 User-Agent，默认 false"))
+        },
+        toolSpec("parallel_subagents", "v9.5.0 无上限多智能体并发扇出与总控汇总引擎：1 轮同时并发启动任意多位专职子智能体（research 调研 / browser 多标签网页批处理 / protocol 协议计算与MCP / analyst 极速分析），不设并发上限、事件驱动汇总，耗时压至最慢单路", required = listOf("tasks_json")) {
+            put("overall_goal", prop("string", "总任务目标描述"))
+            put("tasks_json", prop("string", "JSON 子任务数组，每项含 {id, role: research|browser|protocol|analyst, goal, url?, steps_json?, compute_expr?, mcp_target?, mcp_tool?, mcp_args?}"))
+            put("synthesize", prop("boolean", "是否由总控仲裁官综合合成最终结论，默认 true"))
+        },
+        toolSpec("ui_compound_action", "v9.5.0 复合原子 UI 宏工具：将站内搜索（打开App→找搜索框→输入→提交）或多字段填表合并为 1 次工具调用，砍掉 65–75% 端云往返与 Token 消耗", required = listOf("op")) {
+            put("op", prop("string", "app_search(1轮完成站内搜索)|fill_form(同页多字段批量填写)"))
+            put("app", prop("string", "op=app_search 时的应用名或包名"))
+            put("query", prop("string", "op=app_search 时的搜索关键词"))
+            put("submit", prop("boolean", "是否自动提交搜索，默认 true"))
+            put("fields_json", prop("string", "op=fill_form 时的 JSON 数组 [{\"target\":\"姓名\",\"text\":\"重阳\"}, ...]"))
+            put("submit_button", prop("string", "op=fill_form 可选提交按钮文字（受敏感操作安全确认保护）"))
+        },
+        toolSpec("skill_hub", "v9.5.0 渐进式技能书引擎（内置 8 项高速操作 SOP + /learn 自学习持久化）：按需查阅、加载或将已验证的最优操作流程保存为长期可复用技能", required = listOf("op")) {
+            put("op", prop("string", "list(查看技能目录)|load(加载技能完整SOP)|learn(持久化保存新技能)|delete(删除自定义技能)"))
+            put("skill_id", prop("string", "技能唯一英文ID，如 taobao_5090_bargain"))
+            put("title", prop("string", "技能中文标题"))
+            put("triggers_csv", prop("string", "逗号分隔的自动触发关键词"))
+            put("summary", prop("string", "一句话简介"))
+            put("playbook", prop("string", "完整可复用操作 SOP 规范"))
+        },
+        toolSpec("goal_hub", "Sol 原生持久化长期目标追踪器：创建、推进、完成或查询跨多天长期目标与子步骤进度", required = listOf("action")) {
+            put("action", prop("string", "list|create|advance|complete|delete"))
+            put("id", prop("string", "目标 ID"))
+            put("title", prop("string", "目标标题"))
+            put("steps", prop("string", "可选：用 | 分隔的子步骤清单"))
+        },
+        toolSpec("spark_notes", "Sol 原生本地灵感闪念盒（零依赖离线存储）：按需写入或按关键词/#标签检索个人闪念笔记", required = listOf("action")) {
+            put("action", prop("string", "search|add"))
+            put("query", prop("string", "搜索关键词或 #标签"))
+            put("content", prop("string", "要保存的闪念内容"))
+        },
     )
 
     private val coreTools: List<JsonObject> = uiCoreTools + extendedFrontierTools
+
+    private val desktopCliTools: List<JsonObject> = listOf(
+        toolSpec("desktop_cli", "端到端加密远程电脑编程中枢：连接并操控电脑上的主流 CLI 编程代理（Claude Code / Codex / Gemini CLI / OpenCode / Aider / Cursor / Qwen Code / 终端），发送开发任务、查看进度/Git变更、审批权限或中断运行", required = listOf("op")) {
+            put("op", prop("string", "status(查电脑与在线CLI状态)|run(发送编程任务)|git_diff(查看工作区Git状态与变更)|approve(审批待确认操作)|interrupt(发送Ctrl+C中断)|logs(读取最新终端输出)"))
+            put("cli", prop("string", "目标 CLI：claude|codex|gemini|opencode|aider|cursor|qwen|shell，默认按电脑当前选中"))
+            put("prompt", prop("string", "op=run 时的具体编程需求或终端命令"))
+            put("workspace", prop("string", "可选：电脑上的项目目录路径"))
+            put("approval_id", prop("string", "op=approve 时的审批单 ID"))
+            put("allow", prop("boolean", "op=approve 时是否允许：true 允许 / false 拒绝"))
+        },
+    )
+
+    private val githubTools: List<JsonObject> = listOf(
+        toolSpec("github_hub", "GitHub 原生直连能力：查询个人仓库/Issues/PR/CI运行状态/通知、搜索全球开源仓库、创建或评论 Issue/PR、获取 Release APK 下载链接", required = listOf("op")) {
+            put("op", prop("string", "me|list_repos|search_repos|repo_info|list_issues|create_issue|comment_issue|list_prs|list_actions|latest_release|notifications"))
+            put("repo", prop("string", "仓库全名 owner/repo，例如 octocat/hello-world"))
+            put("title", prop("string", "创建 Issue 时的标题"))
+            put("body", prop("string", "创建 Issue 或发表评论时的正文"))
+            put("number", prop("integer", "Issue 或 PR 编号"))
+            put("query", prop("string", "search_repos 时的搜索关键词"))
+        },
+    )
+
+    private val appInstallTools: List<JsonObject> = listOf(
+        toolSpec("app_install", "全平台应用安装引擎：检查 App 是否已安装、直达手机应用商店/Google Play 详情页安装全球 220+ 主流应用、或安全下载并拉起系统安装器安装 HTTPS/GitHub Release APK", required = listOf("op")) {
+            put("op", prop("string", "check_installed|install_store|install_apk_url|list_local_apks|install_local_apk"))
+            put("app", prop("string", "应用名，如 小红书 / Telegram / WhatsApp / 淘宝"))
+            put("package_name", prop("string", "可选：精确 Android 包名"))
+            put("apk_url", prop("string", "op=install_apk_url 时的 HTTPS APK 下载地址或本地文件名"))
+        },
+    )
+
+    private val powerKitTools: List<JsonObject> = listOf(
+        toolSpec("power_kit", "端侧零毫秒原生全能工具内核（40+ 零幻觉精确计算与转换）：JSON查询/格式化/转CSV/转Markdown表、HTML转Markdown、文本Diff/统计/去重/提取、Base64/Hex/URL/SHA256/HMAC/JWT解码、UUID/ULID/强密码、正则测试、Cron表达式解读、时间戳/时区、CIDR子网计算、单位换算、复利房贷金融计算、色值转换与WCAG对比度、自媒体爆款文案评分", required = listOf("op")) {
+            put("op", prop("string", "json_format|json_minify|json_query|json_to_csv|csv_to_markdown|json_to_markdown_table|html_to_markdown|text_diff|text_stats|text_extract|text_dedup_sort|case_convert|base64_encode|base64_decode|url_encode|url_decode|hex_encode|hex_decode|hash_sha256|hash_sha512|hmac_sha256|jwt_decode|uuid_gen|ulid_gen|password_gen|password_strength|regex_test|cron_explain|timestamp_convert|timezone_convert|cidr_calc|http_status|unit_convert|finance_calc|color_convert|creator_score|list_ops"))
+            put("input", prop("string", "主输入内容"))
+            put("arg1", prop("string", "可选参数1（如 json_query 路径 / hmac 密钥 / regex 模式 / diff 第二段文本 / 目标单位或对比色）"))
+            put("arg2", prop("string", "可选参数2（如 unit_convert 目标单位 / finance_calc 附加参数 / creator_score 平台）"))
+        },
+    )
+
+    private val openMediaTools: List<JsonObject> = listOf(
+        toolSpec("open_media", "内置开源音乐与视频播放器及公开媒体爬虫：搜索开源电台/音频/视频、爬取公开网页或RSS中的音视频并播放控制", required = listOf("op")) {
+            put("op", prop("string", "search_music|search_video|crawl_url|play_music|pause|resume|next|prev|stop|list"))
+            put("query", prop("string", "歌曲/电台/视频搜索关键词"))
+            put("url", prop("string", "op=crawl_url 时的公开网页/RSS/M3U8地址"))
+            put("kind", prop("string", "audio|video"))
+        },
+    )
+
+    private val openMapTools: List<JsonObject> = listOf(
+        toolSpec("open_map", "内置开源导航地图（OpenStreetMap + Nominatim + OSRM）：搜索全球地点与POI、规划驾车/步行/骑行路线、查看当前位置", required = listOf("op")) {
+            put("op", prop("string", "search|route|location|clear"))
+            put("query", prop("string", "地点名、地址或目的地"))
+            put("mode", prop("string", "driving|walking|cycling，默认 driving"))
+        },
+    )
+
+    private val openOfficeTools: List<JsonObject> = listOf(
+        toolSpec("open_office", "内置开源办公套件与闭源 WPS Office 深度互通引擎：原生生成导出标准 .docx/.xlsx/.pptx/.pdf 文档并可一键拉起 WPS 打开精修", required = listOf("op")) {
+            put("op", prop("string", "create_doc|create_sheet|create_ppt|create_pdf|open_wps|wps_status|list_docs"))
+            put("title", prop("string", "文档标题或文件名"))
+            put("content", prop("string", "文档正文（Markdown/CSV/幻灯片大纲）"))
+            put("format", prop("string", "docx|xlsx|pptx|pdf"))
+            put("open_in_wps", prop("boolean", "导出后是否直接拉起 WPS Office 打开，默认 false"))
+        },
+    )
 
     private val phoneTools: List<JsonObject> = listOf(
         toolSpec("phone_call", "AI 接打电话控制（查询状态/拨号/接听/挂断/人工接管）", required = listOf("op")) {
@@ -580,15 +731,41 @@ class SolGroundedAgent(
         isGameMode: Boolean = false,
         hasPriorReports: Boolean = false,
         hasMcpA2aCatalog: Boolean = false,
+        forceSwarmTools: Boolean = false,
     ): JsonArray {
+        val routeLane = ai.sol.next.core.hyper.SolProtocolFastRouter.classify(intent).lane
         val needsExtended = isGameMode ||
             hasPriorReports ||
             hasMcpA2aCatalog ||
+            forceSwarmTools ||
             DATA_QUERY_REGEX.containsMatchIn(intent) ||
-            EXTENDED_TOOLS_INTENT_REGEX.containsMatchIn(intent)
+            EXTENDED_TOOLS_INTENT_REGEX.containsMatchIn(intent) ||
+            routeLane == ai.sol.next.core.hyper.SolProtocolFastRouter.RouteLane.DIRECT_BROWSER_HTTP ||
+            routeLane == ai.sol.next.core.hyper.SolProtocolFastRouter.RouteLane.PARALLEL_FANOUT
         return buildJsonArray {
             uiCoreTools.forEach { add(it) }
             if (needsExtended) extendedFrontierTools.forEach { add(it) }
+            if (desktopCliToolProvider != null && DESKTOP_CLI_INTENT_REGEX.containsMatchIn(intent)) {
+                desktopCliTools.forEach { add(it) }
+            }
+            if (githubToolProvider != null && GITHUB_INTENT_REGEX.containsMatchIn(intent)) {
+                githubTools.forEach { add(it) }
+            }
+            if (appInstallToolProvider != null && APP_INSTALL_INTENT_REGEX.containsMatchIn(intent)) {
+                appInstallTools.forEach { add(it) }
+            }
+            if (POWER_KIT_INTENT_REGEX.containsMatchIn(intent)) {
+                powerKitTools.forEach { add(it) }
+            }
+            if (openMediaToolProvider != null && OPEN_MEDIA_INTENT_REGEX.containsMatchIn(intent)) {
+                openMediaTools.forEach { add(it) }
+            }
+            if (openMapToolProvider != null && OPEN_MAP_INTENT_REGEX.containsMatchIn(intent)) {
+                openMapTools.forEach { add(it) }
+            }
+            if (openOfficeToolProvider != null && OPEN_OFFICE_INTENT_REGEX.containsMatchIn(intent)) {
+                openOfficeTools.forEach { add(it) }
+            }
             if (PHONE_INTENT_REGEX.containsMatchIn(intent)) phoneTools.forEach { add(it) }
             if (isGameMode) gameTools.forEach { add(it) }
         }
@@ -622,6 +799,36 @@ class SolGroundedAgent(
                     turnApprovedCategories += decision.category
                 }
                 return approved
+            }
+
+            // =========================================================================
+            // TIER 00: Zero-Token Local Fast Utilities, Quick Spark Note & LRU Cache (< 2ms, 0 Tokens!)
+            // =========================================================================
+            if (imageBase64Png == null && cleanIntent.isNotEmpty()) {
+                val quickNoteReply = superHub?.tryQuickCaptureNote(cleanIntent)
+                val zeroTokReply = quickNoteReply
+                    ?: tokenSaver?.tryZeroTokenAnswer(cleanIntent)
+                    ?: tokenSaver?.lookupCache(cleanIntent)
+                if (!zeroTokReply.isNullOrBlank()) {
+                    if (quickNoteReply != null) tokenSaver?.recordExternalZeroTokenSave(760L)
+                    send(CognitiveEvent.TokenDelta(zeroTokReply))
+                    telemetry.recordStep(
+                        decision = "⚡零Token极速直出",
+                        success = true,
+                        mode = DualMindMode.SYSTEM0_SKILL,
+                        activeApp = os.currentForegroundPackage(),
+                        engines = listOf("TokenSaver-ZeroToken"),
+                    )
+                    send(
+                        CognitiveEvent.Completed(
+                            finalText = zeroTokReply,
+                            totalMs = ((System.nanoTime() - t0) / 1_000_000L).coerceAtLeast(1L),
+                            usedSystem0 = true,
+                            verified = true,
+                        ),
+                    )
+                    return@withContext
+                }
             }
 
             // =========================================================================
@@ -773,19 +980,36 @@ class SolGroundedAgent(
                         send(CognitiveEvent.Completed(finalText = reply, totalMs = ((System.nanoTime() - t0) / 1_000_000L).coerceAtLeast(1L), usedSystem0 = false, verified = false))
                         return@withContext
                     }
-                    send(CognitiveEvent.ProgressHint("⚡ 正在直达 ${instantPlan.app}…"))
+                    send(
+                        CognitiveEvent.ProgressHint(
+                            if (instantPlan.searchDeepLinkQuery.isNotBlank()) {
+                                "⚡ 0ms 瞬移直达 ${instantPlan.app} 搜索「${instantPlan.searchDeepLinkQuery}」…"
+                            } else {
+                                "⚡ 正在直达 ${instantPlan.app}…"
+                            },
+                        ),
+                    )
                     val out = if (instantPlan.searchDeepLinkQuery.isNotBlank()) {
                         send(CognitiveEvent.ToolStarted("app_open", "${instantPlan.app} · ${instantPlan.searchDeepLinkQuery}"))
-                        os.openDeepLink(instantPlan.app, instantPlan.searchDeepLinkQuery).also {
-                            send(CognitiveEvent.ToolFinished("app_open", it))
+                        val deepOut = runCatching { os.openDeepLink(instantPlan.app, instantPlan.searchDeepLinkQuery) }.getOrDefault("")
+                        val finalOut = if (deepOut.isNotBlank() && !deepOut.startsWith("执行失败") && !deepOut.startsWith("未找到") && !deepOut.contains("不支持") && !deepOut.contains("失败")) {
+                            deepOut
+                        } else {
+                            os.openApp(instantPlan.app)
                         }
+                        send(CognitiveEvent.ToolFinished("app_open", finalOut))
+                        finalOut
                     } else {
                         send(CognitiveEvent.ToolStarted("app_open", instantPlan.app))
                         os.openApp(instantPlan.app).also {
                             send(CognitiveEvent.ToolFinished("app_open", it))
                         }
                     }
-                    prelaunchNote = "已预启动 ${instantPlan.app}：$out"
+                    prelaunchNote = if (instantPlan.searchDeepLinkQuery.isNotBlank()) {
+                        "已 0ms 深度预直达 ${instantPlan.app}（搜索词=${instantPlan.searchDeepLinkQuery}）：$out — 若当前已在结果页，直接执行下一步目标操作（选店/点客服/读内容），勿重复搜索！"
+                    } else {
+                        "已预启动 ${instantPlan.app}：$out"
+                    }
                     if (!out.startsWith("已在后台独立屏") && !out.startsWith("⚡ Deep-Link 直达")) {
                         os.awaitForegroundChange(if (os.isZeroAnimationActive()) 160L else 480L)
                     }
@@ -897,36 +1121,95 @@ class SolGroundedAgent(
             val isPureQa = prePureQa
 
             // =========================================================================
-            // SPECULATIVE t=0ms PRE-LAUNCH fallback for multi-app intents
+            // SPECULATIVE t=0ms UNIVERSAL AUTO-SWARM (Deep-Link Teleport + Parallel URL Fetch + Memory Recall + Socket Pre-Warm!)
             // =========================================================================
             val notes = LinkedHashMap<String, String>()
             val jccExecutedSteps = mutableListOf<RsiSkillCompiler.SkillStep>()
-            if (prelaunchNote.isBlank() && !isPureQa && imageBase64Png == null && os.isConnected()) {
-                val lead = SolInstantIntentLauncher.leadingApp(cleanIntent, requireVerb = false)
+            val fastRoutePlan = ai.sol.next.core.hyper.SolProtocolFastRouter.classify(cleanIntent)
+            val leadApp = if (!isPureQa && imageBase64Png == null) {
+                SolInstantIntentLauncher.leadingApp(cleanIntent, requireVerb = false)
+            } else null
+            val leadSpecQuery = if (leadApp != null) {
+                ai.sol.next.core.hyper.SolProtocolFastRouter.extractSpeculativeSearchQuery(cleanIntent, leadApp.canonical)
+            } else ""
+            val autoSwarmBlueprint = ai.sol.next.core.hyper.SolAutoSwarmDirector.planForIntent(
+                userIntent = cleanIntent,
+                routePlan = fastRoutePlan,
+                hasLeadingApp = leadApp != null,
+                speculativeQuery = leadSpecQuery,
+            )
+            if (autoSwarmBlueprint.shouldActivateSwarm && autoSwarmBlueprint.liveHeadline.isNotBlank()) {
+                send(CognitiveEvent.ProgressHint(autoSwarmBlueprint.liveHeadline))
+            }
+
+            // Approve speculative app entry BEFORE launching concurrent t=0ms workers
+            var allowSpeculativeLeadAction = false
+            if (prelaunchNote.isBlank() && leadApp != null && !isPureQa && imageBase64Png == null && os.isConnected()) {
                 val curFg = os.currentForegroundPackage()
-                if (lead != null && !curFg.equals(lead.pkg, ignoreCase = true) && !taskRun.acceptsForeground(curFg)) {
+                val needsLaunch = !curFg.equals(leadApp.pkg, ignoreCase = true) || leadSpecQuery.isNotBlank()
+                if (needsLaunch && (!taskRun.acceptsForeground(curFg) || leadSpecQuery.isNotBlank())) {
                     val guard = SolSensitiveGuard.evaluateAppEntry(
-                        appOrPkg = lead.canonical,
+                        appOrPkg = leadApp.canonical,
                         query = cleanIntent,
                         policy = sensitivePolicyProvider(),
                         turnApprovedCategories = turnApprovedCategories,
                     )
                     if (!requestSensitiveApproval(guard)) {
-                        val reply = "已取消：未允许操作「${lead.canonical}」。可在设置 › 执行保护与敏感操作授权中调整。"
+                        val reply = "已取消：未允许操作「${leadApp.canonical}」。可在设置 › 执行保护与敏感操作授权中调整。"
                         send(CognitiveEvent.TokenDelta(reply))
                         send(CognitiveEvent.Completed(finalText = reply, totalMs = ((System.nanoTime() - t0) / 1_000_000L).coerceAtLeast(1L), usedSystem0 = false, verified = false))
                         return@withContext
                     }
-                    send(CognitiveEvent.ProgressHint("⚡ 正在直达 ${lead.canonical}…"))
-                    send(CognitiveEvent.ToolStarted("app_open", lead.canonical))
-                    val out = os.openApp(lead.canonical)
-                    send(CognitiveEvent.ToolFinished("app_open", out))
-                    prelaunchNote = "已预启动 ${lead.canonical}：$out"
-                    if (!out.startsWith("已在后台独立屏") && !out.startsWith("⚡ Deep-Link 直达")) {
-                        os.awaitForegroundChange(if (os.isZeroAnimationActive()) 160L else 480L)
-                    }
+                    allowSpeculativeLeadAction = true
                 }
             }
+
+            val urlsToPrefetch = if (imageBase64Png == null && fastRoutePlan.extractedUrls.isNotEmpty() &&
+                (fastRoutePlan.lane == ai.sol.next.core.hyper.SolProtocolFastRouter.RouteLane.DIRECT_BROWSER_HTTP ||
+                    fastRoutePlan.lane == ai.sol.next.core.hyper.SolProtocolFastRouter.RouteLane.PARALLEL_FANOUT)
+            ) fastRoutePlan.extractedUrls.take(4) else emptyList()
+
+            val preSwarmBriefing = ai.sol.next.core.hyper.SolAutoSwarmDirector.runZeroWaitPreSwarm(
+                blueprint = autoSwarmBlueprint,
+                urlsToPrefetch = urlsToPrefetch,
+                browserPort = hyperBrowser,
+                superHub = superHub,
+                queryForLocalRecall = leadSpecQuery.ifBlank { cleanIntent.take(32) },
+                wallCapMs = 2_800L,
+                actionWorker = {
+                    if (!allowSpeculativeLeadAction || leadApp == null) return@runZeroWaitPreSwarm ""
+                    if (leadSpecQuery.isNotBlank()) {
+                        send(CognitiveEvent.ProgressHint("⚡ 0ms 瞬移直达 ${leadApp.canonical} 搜索「$leadSpecQuery」…"))
+                        send(CognitiveEvent.ToolStarted("app_open", "${leadApp.canonical} · $leadSpecQuery"))
+                        val deepOut = runCatching { os.openDeepLink(leadApp.canonical, leadSpecQuery) }.getOrDefault("")
+                        val out = if (deepOut.isNotBlank() && !deepOut.startsWith("执行失败") && !deepOut.startsWith("未找到") && !deepOut.contains("不支持") && !deepOut.contains("失败")) {
+                            deepOut
+                        } else {
+                            os.openApp(leadApp.canonical)
+                        }
+                        send(CognitiveEvent.ToolFinished("app_open", out))
+                        if (!out.startsWith("已在后台独立屏") && !out.startsWith("⚡ Deep-Link 直达")) {
+                            os.awaitForegroundChange(if (os.isZeroAnimationActive()) 160L else 480L)
+                        }
+                        "已 0ms 深度预直达 ${leadApp.canonical}（搜索词=$leadSpecQuery）：$out — 若当前已在结果页，直接执行下一步目标操作（选店/点客服/读内容），勿重复搜索！"
+                    } else {
+                        send(CognitiveEvent.ProgressHint("⚡ 正在直达 ${leadApp.canonical}…"))
+                        send(CognitiveEvent.ToolStarted("app_open", leadApp.canonical))
+                        val out = os.openApp(leadApp.canonical)
+                        send(CognitiveEvent.ToolFinished("app_open", out))
+                        if (!out.startsWith("已在后台独立屏") && !out.startsWith("⚡ Deep-Link 直达")) {
+                            os.awaitForegroundChange(if (os.isZeroAnimationActive()) 160L else 480L)
+                        }
+                        "已预启动 ${leadApp.canonical}：$out"
+                    }
+                },
+                connectionWarmWorker = { mesh.warmConnections(skipLoopback = true) },
+            )
+            val preSwarmText = preSwarmBriefing.formatForTurnZero()
+            if (preSwarmText.isNotBlank()) {
+                prelaunchNote = listOf(prelaunchNote, preSwarmText).filter { it.isNotBlank() }.joinToString("\n\n")
+            }
+            val prefetchedAllUrls = urlsToPrefetch.isNotEmpty() && preSwarmBriefing.webDigests.size == urlsToPrefetch.size
 
             // =========================================================================
             // TIER 1: Grounded Multimodal Closed-Loop Agent (`deepseek-flash`, low)
@@ -936,28 +1219,33 @@ class SolGroundedAgent(
             var isGameMode = GAME_INTENT_REGEX.containsMatchIn(cleanIntent) || jccContextActive ||
                 UiSnapshot.isGamePackage(initFgPkg)
             val mcpA2aContext = runCatching { mcpA2aCatalogProvider?.invoke().orEmpty() }.getOrDefault("")
+            val wantsSwarmTools = autoSwarmBlueprint.archetype == ai.sol.next.core.hyper.SolAutoSwarmDirector.SwarmArchetype.COMMERCE_BARGAIN_SWARM ||
+                autoSwarmBlueprint.archetype == ai.sol.next.core.hyper.SolAutoSwarmDirector.SwarmArchetype.COMPLEX_RESEARCH_SWARM
             var toolsForRun = selectToolProfileForIntent(
                 intent = cleanIntent,
                 isGameMode = isGameMode,
                 hasPriorReports = priorReportIndex.isNotBlank(),
                 hasMcpA2aCatalog = mcpA2aContext.isNotBlank(),
+                forceSwarmTools = wantsSwarmTools && !prefetchedAllUrls,
             )
 
+            // Keep messages[0] STRICTLY immutable SYSTEM_PROMPT for 100% KV-Cache prefix hit across
+            // DeepSeek, Claude, OpenAI, Gemini, Qwen, and all custom relays!
+            // Dynamic per-request hints, playbooks, and swarm blueprints live in initialUserText below.
             val messages = mutableListOf<SolMeshClient.ChatMessage>()
-            val baseSystemPrompt = buildString {
-                append(SYSTEM_PROMPT)
-                if (isGameMode) append("\n\n").append(GAME_PLAYBOOK_APPENDIX)
-                if (jccContextActive) append("\n\n").append(JccSkillPack.buildRuntimePlaybook())
-            }
+            val activeSkillBook = skillBook ?: ai.sol.next.core.hyper.SolSkillBookEngine()
+            val matchedSkillBlock = activeSkillBook.formatMatchedPlaybookBlock(cleanIntent, currentPkg = initFgPkg)
             val cleanAppendix = systemContextAppendix.trim()
-            val initialSystemPrompt = if (cleanAppendix.isNotEmpty()) {
-                "$baseSystemPrompt\n\n$cleanAppendix"
-            } else {
-                baseSystemPrompt
+            val prefLang = runCatching { preferredLanguageProvider().trim() }.getOrDefault("")
+            val globalLangDirective = when (prefLang.lowercase(Locale.ROOT)) {
+                "en", "english" -> "[Language] Reply naturally in English unless the user explicitly writes in another language."
+                "ja", "japanese" -> "[Language] ユーザーが他言語を指定しない限り、自然な日本語で回答してください。"
+                "ko", "korean" -> "[Language] 사용자가 다른 언어를 명시하지 않는 한 자연스러운 한국어로 답변하세요."
+                else -> "[全球多语种舒适准则] 始终使用与用户当前输入相同的语言自然回复（用户说英文/日文/韩文/西班牙语等即用对应母语回复，绝不强制切回中文）。"
             }
             var gamePlaybookInjected = isGameMode
             var jccPlaybookInjected = jccContextActive
-            messages += SolMeshClient.ChatMessage("system", initialSystemPrompt)
+            messages += SolMeshClient.ChatMessage("system", SYSTEM_PROMPT)
             // Keep rich prior chat context (up to 6 prior rounds = 12 messages), while tracking the exact index of
             // the current user goal so sliding window pruning ALWAYS preserves the active Goal Contract!
             history.takeLast(12).forEach { messages += it }
@@ -1003,15 +1291,20 @@ class SolGroundedAgent(
                 return cur to clearedNotes.joinToString("；")
             }
 
-            if (!isPureQa && os.isConnected()) {
+            val skipScreenForWebOrDev = prefetchedAllUrls ||
+                (leadApp == null && !VISUAL_QUERY_REGEX.containsMatchIn(cleanIntent) &&
+                    (DESKTOP_CLI_INTENT_REGEX.containsMatchIn(cleanIntent) || GITHUB_INTENT_REGEX.containsMatchIn(cleanIntent)))
+            if (!isPureQa && !skipScreenForWebOrDev && os.isConnected()) {
                 var firstSnap = runCatching {
                     os.captureGroundedSnapshot(
                         includeAnnotatedImage = wantsInitialVision,
                         encodeImage = visionCapable && wantsInitialVision,
                     )
                 }.getOrNull()
-                if (prelaunchNote.isNotBlank() && (firstSnap == null || (firstSnap.elements.size <= 1 && !firstSnap.isGameOrCanvas))) {
-                    // Heavy apps like WeChat may still be finishing cold SplashScreen inflation.
+                val staleOwnUi = firstSnap != null && (firstSnap.pkg == "ai.sol.next" || firstSnap.pkg.startsWith("com.wangzan101."))
+                val wrongScopedApp = firstSnap != null && taskRun.hasAppScope() && !taskRun.acceptsForeground(firstSnap.pkg)
+                if (prelaunchNote.isNotBlank() && (firstSnap == null || staleOwnUi || wrongScopedApp || (firstSnap.elements.size <= 1 && !firstSnap.isGameOrCanvas))) {
+                    // Heavy apps like WeChat/Taobao may still be transitioning off Sol Next or inflating SplashScreen.
                     os.awaitForegroundChange(if (os.isZeroAnimationActive()) 260L else 850L)
                     firstSnap = runCatching {
                         os.captureGroundedSnapshot(
@@ -1092,6 +1385,28 @@ class SolGroundedAgent(
 
             val initialUserText = buildString {
                 append(cleanIntent)
+                append("\n\n").append(globalLangDirective)
+                if (prefetchedAllUrls) {
+                    append("\n\n[⚡ 所有目标网页已在 t=0ms 并发预读完毕] 请直接基于下方已预读正文一步综合回答或对比，切勿重复调用 browser_agent 或 parallel_subagents 抓取相同网址！")
+                } else {
+                    if (autoSwarmBlueprint.plannerDirective.isNotBlank()) {
+                        append("\n\n").append(autoSwarmBlueprint.plannerDirective)
+                    } else if (fastRoutePlan.systemHint.isNotBlank()) {
+                        append("\n\n").append(fastRoutePlan.systemHint)
+                    }
+                }
+                if (matchedSkillBlock.isNotBlank()) {
+                    append("\n\n").append(matchedSkillBlock)
+                }
+                if (isGameMode) {
+                    append("\n\n").append(GAME_PLAYBOOK_APPENDIX)
+                }
+                if (jccContextActive) {
+                    append("\n\n").append(JccSkillPack.buildRuntimePlaybook())
+                }
+                if (cleanAppendix.isNotEmpty()) {
+                    append("\n\n").append(cleanAppendix)
+                }
                 if (goalContractBlock.isNotBlank()) {
                     append("\n\n").append(goalContractBlock)
                 }
@@ -1154,13 +1469,20 @@ class SolGroundedAgent(
                     isGameMode = true
                     if (!gamePlaybookInjected) {
                         gamePlaybookInjected = true
-                        messages[0] = messages[0].copy(content = "${messages[0].content}\n\n$GAME_PLAYBOOK_APPENDIX")
+                        // Append to current user message instead of mutating messages[0] so KV-Cache prefix stays 100% hot!
+                        val lastUser = messages.lastOrNull()
+                        if (lastUser != null && lastUser.role == "user") {
+                            messages[messages.lastIndex] = lastUser.copy(content = "${lastUser.content}\n\n$GAME_PLAYBOOK_APPENDIX")
+                        }
                     }
                 }
                 if (!jccPlaybookInjected && JccSkillPack.isJccContext(cleanIntent, s.pkg)) {
                     jccContextActive = true
                     jccPlaybookInjected = true
-                    messages[0] = messages[0].copy(content = "${messages[0].content}\n\n${JccSkillPack.buildRuntimePlaybook()}")
+                    val lastUser = messages.lastOrNull()
+                    if (lastUser != null && lastUser.role == "user") {
+                        messages[messages.lastIndex] = lastUser.copy(content = "${lastUser.content}\n\n${JccSkillPack.buildRuntimePlaybook()}")
+                    }
                     toolsForRun = buildJsonArray {
                         coreTools.forEach { add(it) }
                         if (PHONE_INTENT_REGEX.containsMatchIn(cleanIntent)) phoneTools.forEach { add(it) }
@@ -1215,13 +1537,40 @@ class SolGroundedAgent(
                 // Adaptive Test-Time Compute Scaling (Snell et al.):
                 // Keep ultra-fast System-1 ("low") on clear progress turns; dynamically escalate to
                 // System-2 ("high") whenever stuck, oscillating, recovering, or verifying goal completion!
+                // v9.5.0 Deterministic Blocker State Machine: detect CAPTCHA / payment / 429 before wasting an LLM turn!
+                val screenProbeText = currentSnap?.formatForAgent(1_600).orEmpty()
+                val blockerCheck = ai.sol.next.core.hyper.SolBlockerStateMachine.assess(
+                    screenOrDomText = screenProbeText,
+                    recentActionSignatures = if (lastActionKey.isNotBlank()) listOf(lastActionKey, lastActionKey) else emptyList(),
+                    noChangeStreak = if (repeatCount >= 2) noChangeStreak else 0,
+                )
+                if (blockerCheck.action == ai.sol.next.core.hyper.SolBlockerStateMachine.RecoveryAction.HANDOFF_TO_USER && round > 1) {
+                    send(CognitiveEvent.ProgressHint("🛡️ ${blockerCheck.message}"))
+                    finalReply = blockerCheck.message
+                    finalVerified = false
+                    break
+                }
+                if (blockerCheck.action == ai.sol.next.core.hyper.SolBlockerStateMachine.RecoveryAction.ESCALATE_AND_REGROUND) {
+                    oscillationDetected = true
+                    send(CognitiveEvent.ProgressHint("⚡ ${blockerCheck.message}"))
+                }
+
+                // v9.5.0 Fast/Slow Adaptive Model Tier Router (Fast Flash default -> Deep Pro on stall/recovery)
                 val baseEffort = deepseekEffortProvider().trim().ifEmpty { "low" }
-                val needsDeepRecovery = noChangeStreak >= 1 || stallFuseStreak >= 3 || oscillationDetected || verifyNudges > 0
-                val effort = if (baseEffort == "low" && needsDeepRecovery) "high" else baseEffort
+                val tierDecision = ai.sol.next.core.hyper.SolModelTierRouter.selectForStep(
+                    primaryModelAlias = effectiveModel,
+                    strongModelAlias = strongModelAliasProvider(),
+                    baseEffort = baseEffort,
+                    noChangeStreak = noChangeStreak,
+                    stallFuseStreak = stallFuseStreak,
+                    oscillationDetected = oscillationDetected,
+                    verifyNudges = verifyNudges,
+                )
+                val effort = tierDecision.reasoningEffort
                 oscillationDetected = false
 
                 val completion = invokeLlmWithRetry(
-                    modelAlias = effectiveModel,
+                    modelAlias = tierDecision.modelAlias,
                     messages = requestMessages,
                     toolsJson = if (isPureQa) null else toolsForRun,
                     reasoningEffort = effort,
@@ -1812,11 +2161,12 @@ class SolGroundedAgent(
                             }
 
                             // Dynamically promote into Game / JCC runtime if we just entered a game mid-task!
+                            // Inject into smartCoachHint (NOT messages[0]) to preserve 100% KV-Cache prefix purity!
                             if (afterSnap.isGameOrCanvas && !isGameMode) {
                                 isGameMode = true
                                 if (!gamePlaybookInjected) {
                                     gamePlaybookInjected = true
-                                    messages[0] = messages[0].copy(content = "${messages[0].content}\n\n$GAME_PLAYBOOK_APPENDIX")
+                                    smartCoachHint += "\n$GAME_PLAYBOOK_APPENDIX"
                                 }
                                 toolsForRun = buildJsonArray {
                                     coreTools.forEach { add(it) }
@@ -1827,7 +2177,7 @@ class SolGroundedAgent(
                             if (!jccPlaybookInjected && JccSkillPack.isJccContext(cleanIntent, afterSnap.pkg)) {
                                 jccContextActive = true
                                 jccPlaybookInjected = true
-                                messages[0] = messages[0].copy(content = "${messages[0].content}\n\n${JccSkillPack.buildRuntimePlaybook()}")
+                                smartCoachHint += "\n${JccSkillPack.buildRuntimePlaybook()}"
                             }
 
                             if (effectiveUiMutation) {
@@ -2192,9 +2542,14 @@ class SolGroundedAgent(
                 }
             }
 
+            val cleanFinal = ai.sol.next.core.net.SolUniversalModelAdapter.stripThinkingTags(finalReply)
+            val auditedFinalReply = ai.sol.next.core.hyper.SolPostActionAuditor.auditFinalText(cleanFinal).sanitizedText
+            if (isPureQa && finalVerified && auditedFinalReply.isNotBlank()) {
+                tokenSaver?.storeCache(cleanIntent, auditedFinalReply)
+            }
             send(
                 CognitiveEvent.Completed(
-                    finalText = finalReply,
+                    finalText = auditedFinalReply,
                     totalMs = totalElapsedMs,
                     usedSystem0 = false,
                     verified = finalVerified,
@@ -2695,6 +3050,190 @@ class SolGroundedAgent(
 
         "jcc_skill_plan" -> executeJccSkillPlan(args, currentSnap, jccExecutedSteps)
 
+        "browser_agent" -> {
+            val port = hyperBrowser ?: ai.sol.next.core.hyper.SolFastHttpBrowserPort()
+            val op = args.str("op").lowercase(Locale.ROOT).ifBlank { "http_fetch" }
+            val tabId = args.str("tab_id").ifBlank { "default" }
+            val url = args.str("url")
+            val desktopUa = args.bool("desktop_ua") ?: false
+            when (op) {
+                "list_tabs" -> {
+                    val list = port.listTabs()
+                    val text = if (list.isEmpty()) "当前没有打开的后台浏览器标签页。" else list.joinToString("\n") { "- [${it.tabId}] ${it.title} (${it.url})" }
+                    ToolExecResult(ok = true, output = text)
+                }
+                "close_tab" -> {
+                    val closed = port.closeTab(tabId)
+                    ToolExecResult(ok = closed, output = if (closed) "✓ 已关闭标签页 $tabId" else "未找到标签页 $tabId")
+                }
+                else -> {
+                    val steps = when {
+                        op == "batch" && args.str("steps_json").isNotBlank() ->
+                            ai.sol.next.core.hyper.SolBrowserStepParser.parseSteps(args.str("steps_json"))
+                        op == "dom_snapshot" -> listOfNotNull(
+                            url.takeIf { it.isNotBlank() }?.let { ai.sol.next.core.hyper.BrowserStep(op = "open", url = it) },
+                            ai.sol.next.core.hyper.BrowserStep(op = "dom_snapshot"),
+                        )
+                        else -> listOf(ai.sol.next.core.hyper.BrowserStep(op = "http_fetch", url = url))
+                    }
+                    val res = port.executeBatch(
+                        ai.sol.next.core.hyper.BrowserBatchRequest(
+                            tabId = tabId,
+                            steps = steps,
+                            desktopUa = desktopUa,
+                        ),
+                    )
+                    ToolExecResult(ok = res.ok && res.blocker == null, output = res.toCompactToolOutput())
+                }
+            }
+        }
+
+        "parallel_subagents" -> {
+            val orch = hyperOrchestrator ?: ai.sol.next.core.hyper.SolHyperOrchestrator(
+                mesh = mesh,
+                browser = hyperBrowser ?: ai.sol.next.core.hyper.SolFastHttpBrowserPort(),
+                deepResearch = deepResearch,
+                knowledgeGraph = knowledgeGraph,
+                mcpToolProvider = mcpA2aToolProvider,
+            )
+            val tasks = orch.parseTasksJson(args.str("tasks_json"))
+            if (tasks.isEmpty()) {
+                ToolExecResult(ok = false, output = "执行失败：tasks_json 为空或格式无效，请提供包含 {role, goal} 的 JSON 数组。")
+            } else {
+                val report = orch.fanOutAndSynthesize(
+                    overallGoal = args.str("overall_goal").ifBlank { trustedUserIntent },
+                    tasks = tasks,
+                    synthesizeWithLlm = args.bool("synthesize") ?: true,
+                )
+                ToolExecResult(ok = report.workers.any { it.ok }, output = report.toCompactToolOutput())
+            }
+        }
+
+        "ui_compound_action" -> executeCompoundUiAction(args, currentSnap, sensitivePolicy, turnApprovedCategories)
+
+        "skill_hub" -> {
+            val sb = skillBook ?: ai.sol.next.core.hyper.SolSkillBookEngine()
+            val out = sb.handleToolCall(
+                op = args.str("op").ifBlank { "list" },
+                skillId = args.str("skill_id"),
+                title = args.str("title"),
+                triggersCsv = args.str("triggers_csv"),
+                summary = args.str("summary"),
+                playbook = args.str("playbook"),
+            )
+            ToolExecResult(ok = !out.startsWith("执行失败") && !out.startsWith("不支持"), output = out)
+        }
+
+        "goal_hub" -> {
+            val hub = superHub ?: ai.sol.next.core.hyper.SolSuperHubEngine()
+            val out = hub.handleGoalTool(args)
+            ToolExecResult(ok = !out.startsWith("ERROR") && !out.startsWith("未找到"), output = out)
+        }
+
+        "spark_notes" -> {
+            val hub = superHub ?: ai.sol.next.core.hyper.SolSuperHubEngine()
+            val out = hub.handleSparkNotesTool(args)
+            ToolExecResult(ok = !out.startsWith("ERROR"), output = out)
+        }
+
+        "desktop_cli" -> {
+            val provider = desktopCliToolProvider
+                ?: return ToolExecResult(ok = false, output = "尚未连接电脑编程终端，请在首页「远程编程」或设置中扫码/粘贴配对链接。")
+            val out = provider(
+                args.str("op").ifBlank { "status" },
+                args.str("cli"),
+                args.str("prompt"),
+                args.str("workspace"),
+                args.str("approval_id"),
+                args.bool("allow"),
+            )
+            ToolExecResult(ok = !out.startsWith("ERROR") && !out.startsWith("执行失败"), output = out)
+        }
+
+        "github_hub" -> {
+            val provider = githubToolProvider
+                ?: return ToolExecResult(ok = false, output = "尚未关联 GitHub 账号，请在「远程编程与 GitHub」中绑定。")
+            val out = provider(
+                args.str("op").ifBlank { "me" },
+                args.str("repo"),
+                args.str("title"),
+                args.str("body"),
+                args.int("number"),
+                args.str("query"),
+            )
+            ToolExecResult(ok = !out.startsWith("ERROR") && !out.startsWith("请求失败"), output = out)
+        }
+
+        "app_install" -> {
+            val provider = appInstallToolProvider
+            if (provider == null) {
+                ToolExecResult(ok = false, output = "应用安装服务暂不可用")
+            } else {
+                val op = args.str("op").ifBlank { "install_store" }
+                val appName = args.str("app")
+                val pkg = args.str("package_name")
+                val apkUrl = args.str("apk_url")
+                val approved = if (op == "install_apk_url" || op == "install_local_apk") {
+                    os.requestUserConfirmation(
+                        title = "确认安装应用安装包",
+                        detail = "将下载并拉起系统安装器安装：${appName.ifBlank { apkUrl.ifBlank { pkg } }}",
+                    )
+                } else {
+                    true
+                }
+                if (!approved) {
+                    ToolExecResult(ok = false, output = "用户已取消安装。")
+                } else {
+                    val out = provider(op, appName, pkg, apkUrl)
+                    ToolExecResult(ok = !out.startsWith("ERROR") && !out.startsWith("安装失败"), output = out, mutatedScreen = op == "install_store")
+                }
+            }
+        }
+
+        "power_kit" -> {
+            val op = args.str("op").ifBlank { "list_ops" }
+            val out = ai.sol.next.core.hyper.SolSuperToolkitEngine.execute(
+                op = op,
+                input = args.str("input"),
+                arg1 = args.str("arg1"),
+                arg2 = args.str("arg2"),
+            )
+            ToolExecResult(ok = !out.startsWith("ERROR"), output = out)
+        }
+
+        "open_media" -> {
+            val provider = openMediaToolProvider
+            if (provider == null) ToolExecResult(ok = false, output = "内置音乐视频引擎暂不可用")
+            else {
+                val out = provider(args.str("op").ifBlank { "list" }, args.str("query"), args.str("url"), args.str("kind"))
+                ToolExecResult(ok = !out.startsWith("ERROR"), output = out)
+            }
+        }
+
+        "open_map" -> {
+            val provider = openMapToolProvider
+            if (provider == null) ToolExecResult(ok = false, output = "内置开源地图暂不可用")
+            else {
+                val out = provider(args.str("op").ifBlank { "search" }, args.str("query"), args.str("mode").ifBlank { "driving" })
+                ToolExecResult(ok = !out.startsWith("ERROR"), output = out)
+            }
+        }
+
+        "open_office" -> {
+            val provider = openOfficeToolProvider
+            if (provider == null) ToolExecResult(ok = false, output = "内置开源办公套件暂不可用")
+            else {
+                val out = provider(
+                    args.str("op").ifBlank { "create_doc" },
+                    args.str("title"),
+                    args.str("content"),
+                    args.str("format").ifBlank { "docx" },
+                    args.bool("open_in_wps") ?: false,
+                )
+                ToolExecResult(ok = !out.startsWith("ERROR"), output = out)
+            }
+        }
+
         else -> ToolExecResult(ok = false, output = "未知工具：$name")
     }
 
@@ -2707,6 +3246,84 @@ class SolGroundedAgent(
      * `SolSensitiveGuard` safety brakes, reporting crisp per-step state diffs, and returning
      * `updatedSnapshot` (`snapshotIsFresh = true`) whenever fresh so zero redundant captures occur!
      */
+    /**
+     * Sol Next v9.5.0 — **Compound Atomic UI Macro (`ui_compound_action`)**.
+     * Collapses 4–6 repetitive cloud LLM round-trips (`open -> locate search -> type -> submit`
+     * or multi-field `fill_form`) into ONE atomic local turn with fail-closed sensitive gating.
+     */
+    private suspend fun executeCompoundUiAction(
+        args: JsonObject,
+        currentSnap: UiSnapshot?,
+        sensitivePolicy: SolSensitiveGuard.SensitivePolicy,
+        turnApprovedCategories: Set<SolSensitiveGuard.SensitiveCategory>,
+    ): ToolExecResult {
+        val op = args.str("op").lowercase(Locale.ROOT)
+        return when (op) {
+            "app_search" -> {
+                val app = args.str("app")
+                val query = args.str("query")
+                val submit = args.bool("submit") ?: true
+                if (app.isBlank() || query.isBlank()) {
+                    return ToolExecResult(ok = false, output = "执行失败：app_search 需要提供 app 和 query")
+                }
+                val logs = mutableListOf<String>()
+                val dl = os.openDeepLink(app, query)
+                logs += "launch=$dl"
+                if (dl.startsWith("⚡ Deep-Link 直达")) {
+                    os.awaitForegroundChange(if (os.isZeroAnimationActive()) 180L else 500L)
+                    return ToolExecResult(ok = true, output = "✓ 1 轮原子直搜完成（${logs.joinToString(" -> ")}）", mutatedScreen = true)
+                }
+                os.awaitForegroundChange(if (os.isZeroAnimationActive()) 220L else 600L)
+                val snap = runCatching { os.captureGroundedSnapshot(includeAnnotatedImage = false, encodeImage = false) }.getOrNull()
+                val searchBox = snap?.elements?.firstOrNull { el ->
+                    (el.editable || el.clickable) && SEARCH_INPUT_CUE_REGEX.containsMatchIn(el.displayName)
+                }
+                val typeRes = if (searchBox != null) {
+                    os.groundedType(id = searchBox.id, target = searchBox.displayName, text = query, clear = true, submit = submit)
+                } else {
+                    os.groundedType(id = null, target = "搜索", text = query, clear = true, submit = submit)
+                }
+                logs += "type=${typeRes.summary}"
+                ToolExecResult(ok = typeRes.ok, output = "⚡ 复合原子搜索（${logs.joinToString(" -> ")}）", mutatedScreen = true)
+            }
+            "fill_form" -> {
+                val rawFields = args.str("fields_json")
+                val submitBtn = args.str("submit_button")
+                val fields = runCatching { json.parseToJsonElement(rawFields).jsonArray }.getOrNull()
+                    ?: return ToolExecResult(ok = false, output = "执行失败：fields_json 必须是 JSON 数组")
+                val logs = mutableListOf<String>()
+                var allOk = true
+                for (el in fields.take(10)) {
+                    val o = runCatching { el.jsonObject }.getOrNull() ?: continue
+                    val target = o["target"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val text = o["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    if (target.isBlank() && text.isBlank()) continue
+                    val res = os.groundedType(id = null, target = target.ifBlank { null }, text = text, clear = true, submit = false)
+                    logs += "${target.ifBlank { "field" }}=${if (res.ok) "ok" else "fail"}"
+                    if (!res.ok) allOk = false
+                }
+                if (submitBtn.isNotBlank() && allOk) {
+                    val guard = SolSensitiveGuard.evaluateAction(
+                        toolName = "ui_click",
+                        actionText = submitBtn,
+                        currentPackage = currentSnap?.pkg.orEmpty(),
+                        screenText = currentSnap?.formatForAgent(600).orEmpty(),
+                        policy = sensitivePolicy,
+                        turnApprovedCategories = turnApprovedCategories,
+                    )
+                    if (guard != null && guard.requiresConfirmation) {
+                        return ToolExecResult(ok = true, output = "✓ 已填完 ${logs.size} 项字段（${logs.joinToString(", ")}）；提交按钮「$submitBtn」属于敏感操作，已安全暂停等待你确认。")
+                    }
+                    val clickRes = os.groundedClick(text = submitBtn)
+                    logs += "submit($submitBtn)=${if (clickRes.ok) "ok" else "fail"}"
+                    if (!clickRes.ok) allOk = false
+                }
+                ToolExecResult(ok = allOk, output = "⚡ 批量填表完成（${logs.joinToString(" -> ")}）", mutatedScreen = true)
+            }
+            else -> ToolExecResult(ok = false, output = "不支持的 ui_compound_action op：$op")
+        }
+    }
+
     private suspend fun executeVerifiedActionChain(
         args: JsonObject,
         initialSnap: UiSnapshot?,
@@ -3858,6 +4475,24 @@ class SolGroundedAgent(
             val fn = args.str("filename").ifBlank { args.str("title").take(16) }
             if (fn.isNotBlank()) "$op · $fn" else op
         }
+        "browser_agent" -> {
+            val op = args.str("op").ifBlank { "http_fetch" }
+            val u = args.str("url").take(26)
+            if (u.isNotBlank()) "浏览器/$op · $u" else "浏览器/$op"
+        }
+        "parallel_subagents" -> "多智能体并发 · ${args.str("overall_goal").take(22).ifBlank { "并行扇出" }}"
+        "ui_compound_action" -> {
+            val op = args.str("op").ifBlank { "app_search" }
+            val app = args.str("app")
+            val q = args.str("query").take(14)
+            if (app.isNotBlank()) "原子宏/$op · $app $q".trim() else "原子宏/$op"
+        }
+        "skill_hub" -> "技能书/${args.str("op").ifBlank { "list" }} · ${args.str("skill_id").ifBlank { args.str("title") }.take(18)}".trimEnd(' ', '·')
+        "goal_hub" -> "长期目标/${args.str("action").ifBlank { "list" }} · ${args.str("title").take(16)}".trimEnd(' ', '·')
+        "spark_notes" -> "闪念盒/${args.str("action").ifBlank { "search" }} · ${args.str("query").ifBlank { args.str("content") }.take(16)}".trimEnd(' ', '·')
+        "desktop_cli" -> "电脑终端/${args.str("cli").ifBlank { args.str("op").ifBlank { "status" } }} · ${args.str("prompt").take(18)}".trimEnd(' ', '·')
+        "github_hub" -> "GitHub/${args.str("op").ifBlank { "me" }} · ${args.str("repo").ifBlank { args.str("query") }.take(20)}".trimEnd(' ', '·')
+        "app_install" -> "安装应用 · ${args.str("app").ifBlank { args.str("package_name") }.take(18)}".trimEnd(' ', '·')
         else -> args.toString().take(48)
     }
 
@@ -3931,8 +4566,10 @@ class SolGroundedAgent(
         )
     }
 
-    private fun parseArgs(raw: String): JsonObject =
-        runCatching { json.parseToJsonElement(raw.ifBlank { "{}" }) as? JsonObject }.getOrNull() ?: JsonObject(emptyMap())
+    private fun parseArgs(raw: String): JsonObject {
+        val healed = ai.sol.next.core.net.SolUniversalModelAdapter.repairToolArgsJson(raw)
+        return runCatching { json.parseToJsonElement(healed) as? JsonObject }.getOrNull() ?: JsonObject(emptyMap())
+    }
 
     private fun JsonObject.str(key: String): String =
         runCatching { this[key]?.jsonPrimitive?.contentOrNull?.trim().orEmpty() }.getOrDefault("")

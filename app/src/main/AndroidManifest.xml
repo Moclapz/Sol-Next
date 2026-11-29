@@ -10,10 +10,16 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
-    <!-- Core Voice Interaction -->
+    <!-- Core Voice Interaction & Bluetooth Earbuds Wake-Word Routing -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <!-- On-Demand AI Phone Calls (ONLY requested when user uses AI Call) -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
@@ -87,6 +93,9 @@
                 <data
                     android:host="v1"
                     android:scheme="solnext" />
+                <data
+                    android:host="v1"
+                    android:scheme="solbridge" />
             </intent-filter>
         </activity>
 
@@ -190,13 +199,15 @@
             </intent-filter>
         </service>
 
-        <!-- Boot / Upgrade Receiver for Standby Recovery -->
+        <!-- Boot / Upgrade / Timezone Receiver for Multi-Year Goal & Standby Recovery -->
         <receiver
             android:name=".os.SolBootCompletedReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
 
@@ -215,6 +226,12 @@
             android:name=".personal.SolRoutineReceiver"
             android:exported="false" />
 
+        <!-- OS-Persisted Multi-Year Autonomous Goal Watchdog JobService -->
+        <service
+            android:name=".personal.SolRoutineWatchdogJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Notification & Assistant Voice Broadcast 1-Tap Stop Receiver -->
         <receiver
             android:name=".os.SolBroadcastStopReceiver"
@@ -227,6 +244,86 @@
             android:exported="true"
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <!-- Android System Default Digital Assistant Trampoline & VoiceInteractionService -->
+        <activity
+            android:name=".os.SolAssistActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VOICE_COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".os.SolVoiceInteractionService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/sol_voice_interaction_service" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".os.SolVoiceInteractionSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <service
+            android:name=".os.SolRecognitionService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_RECOGNITION_SERVICE">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+        </service>
+
+        <!-- Ultra-Low-Power Offline Wake-Word Standby Service (Hi, 阿比比) -->
+        <service
+            android:name=".voice.SolWakeWordService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- Official Android Auto Car Projection Descriptor (Templates + Media + Driving Notifications) -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
+
+        <!-- Android Auto Car App Projection Service (USB / Wireless Head Unit Dashboard) -->
+        <service
+            android:name=".auto.SolCarAppService"
+            android:exported="true"
+            android:label="Sol Next 车载助手">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.POI" />
+            </intent-filter>
+        </service>
+
+        <!-- Android Auto & Steering-Wheel MediaBrowserService (Open Music + Voice Wake) -->
+        <service
+            android:name=".auto.SolCarMediaBrowserService"
+            android:exported="true"
+            android:label="Sol Next 车载影音">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
 
         <!-- In-App OTA APK Installer FileProvider -->
         <provider

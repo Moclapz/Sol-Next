@@ -1,8 +1,3 @@
-/*
- * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project
- * Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
- */
-
 package ai.sol.next.core
 
 import ai.sol.next.core.brain.BrainLobe
@@ -1140,7 +1135,7 @@ class SolNextCoreTest {
     fun solCoreMainSourcesHaveZeroPikafishAndZeroLegacyIdentifiers() {
         val mainDir = File("src/main")
         assertTrue("Expected sol-core/src/main directory at ${mainDir.absolutePath}", mainDir.isDirectory)
-        val forbidden = Regex("(pikafish|xiangqi|皮卡鱼|象棋)", RegexOption.IGNORE_CASE)
+        val forbidden = Regex("(\\bmika\\b|pikafish|xiangqi|皮卡鱼|象棋)", RegexOption.IGNORE_CASE)
         mainDir.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .forEach { f ->

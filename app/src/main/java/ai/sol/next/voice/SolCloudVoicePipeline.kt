@@ -223,9 +223,9 @@ object SolVoiceTiers {
     /**
      * Builds the 4-tier cascade in priority order:
      *  1. `REALTIME_S2S` (Seeduplex 3.0 or OpenAI Realtime)
-     *  2. `CLOUD_ASR` (dedicated `asrPrefs` key or allowlisted audio host)
-     *  3. `LOCAL_NEURAL_ASR` (on-device streaming sherpa-onnx Zipformer-CTC — zero voice API key!)
-     *  4. `SYSTEM_RECOGNIZER` (ultimate fallback)
+     *  2. `CLOUD_ASR` (BYOK Cloud ASR: Groq / OpenAI / Aliyun FunASR / Deepgram / Doubao / Custom)
+     *  3. `LOCAL_NEURAL_ASR` (optional bridged acoustic-VAD + cloud ASR stream tier)
+     *  4. `SYSTEM_RECOGNIZER` (zero-config Android native `SpeechRecognizer` fallback)
      */
     fun plan(
         hasRealtimeCredentials: Boolean,
@@ -588,7 +588,7 @@ class SolCloudAsrClient(
 
         fun normalizeBaseUrl(raw: String): String {
             var s = raw.trim().trimEnd('/')
-            for (suffix in listOf("/chat/completions", "/audio/transcriptions")) {
+            for (suffix in listOf("/chat/completions", "/audio/transcriptions", "/audio/speech")) {
                 if (s.endsWith(suffix, ignoreCase = true)) s = s.dropLast(suffix.length).trimEnd('/')
             }
             return s

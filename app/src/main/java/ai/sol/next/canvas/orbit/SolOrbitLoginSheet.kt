@@ -8,6 +8,11 @@ package ai.sol.next.canvas.orbit
 import ai.sol.next.auth.SolAccountAuthManager
 import ai.sol.next.auth.SolAccountAuthManager.PasswordStrength
 import ai.sol.next.canvas.v8.SolOrbitLogoMark
+import ai.sol.next.ui.graphics.Sol3DFloatingPill
+import ai.sol.next.ui.graphics.Sol3DSegmentedTrack
+import ai.sol.next.ui.graphics.Sol3DSpatialCard
+import ai.sol.next.ui.graphics.sol3DFresnelRimBrush
+import ai.sol.next.ui.graphics.sol3DTouchTilt
 import ai.sol.next.ui.theme.SolShapes
 import ai.sol.next.ui.theme.SolType
 import androidx.compose.animation.AnimatedVisibility
@@ -18,6 +23,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -162,7 +168,7 @@ private fun StepBadgePill(
         } else {
             Text(
                 text = "$stepNumber",
-                style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Bold),
+                style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
                 color = fg,
             )
         }
@@ -178,7 +184,49 @@ private fun StepBadgePill(
 }
 
 /**
- * Full-Screen Native Material 3 Mandatory Login & Registration Gate (Stage 1 of 2: Login -> Permissions -> Workspace).
+ * Luminous 3D VisionOS Glass Pedestal showcasing the flagship 3D Research Spirit Fox Logo Mark.
+ */
+@Composable
+private fun Orbit3DFoxBrandShowcase(
+    palette: OrbitPalette,
+    logoSize: Dp,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .sol3DTouchTilt(maxTiltDeg = 8f, pressedScale = 0.96f),
+    ) {
+        // Soft ambient optical bloom behind the 3D Fox medallion
+        Box(
+            modifier = Modifier
+                .size(logoSize + 36.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            OrbitBrandColors.Cyan.copy(alpha = if (palette.isDark) 0.24f else 0.22f),
+                            palette.blue.copy(alpha = if (palette.isDark) 0.14f else 0.10f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
+        )
+        Sol3DSpatialCard(
+            shape = RoundedCornerShape(24.dp),
+            containerColor = if (palette.isDark) palette.surfaceHigh else Color.White,
+            borderColor = palette.blue.copy(alpha = 0.35f),
+            isDark = palette.isDark,
+            accentTint = OrbitBrandColors.Cyan,
+            elevation = if (palette.isDark) 10.dp else 14.dp,
+            contentPadding = PaddingValues(6.dp),
+        ) {
+            SolOrbitLogoMark(size = logoSize)
+        }
+    }
+}
+
+/**
+ * Full-Screen Native Spatial 3D Liquid-Glass Mandatory Login & Registration Gate (Stage 1 of 2: Login -> Permissions -> Workspace).
  * Real cloud password authentication + native Google Sign-In; unlocks built-in DeepSeek V4.1 Flash upon sign-in.
  */
 @Composable
@@ -201,7 +249,7 @@ fun SolOrbitLoginGateScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(260.dp)
+                .height(280.dp)
                 .align(Alignment.BottomCenter)
                 .background(
                     Brush.verticalGradient(
@@ -219,61 +267,76 @@ fun SolOrbitLoginGateScreen(
                 .navigationBarsPadding()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp, vertical = 18.dp),
+                .padding(horizontal = 20.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             OrbitOnboardingStepHeader(palette = palette, activeStep = 1)
-            Spacer(Modifier.height(2.dp))
-            SolOrbitLogoMark(size = 52.dp)
+            Orbit3DFoxBrandShowcase(palette = palette, logoSize = 72.dp)
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = "欢迎使用 Sol Next",
-                    style = SolType.Title.copy(fontSize = 24.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.3).sp),
+                    style = SolType.Title.copy(fontSize = 25.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
                     color = palette.ink,
                 )
                 Text(
                     text = "登录或注册 Sol Next 账号，下一步完成基础权限即可开始体验",
-                    style = SolType.Body.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
+                    style = SolType.Body.copy(fontSize = 14.sp, lineHeight = 20.sp),
                     color = palette.ink2,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 8.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp),
                 )
             }
 
             DeepseekEntitlementBanner(palette = palette)
 
-            OrbitPasswordAuthForm(
-                palette = palette,
-                authManager = authManager,
-                externalNotice = googleFallbackNotice,
-                onClearExternalNotice = { googleFallbackNotice = null },
-                onRequestGooglePicker = {
-                    googleFallbackNotice = null
-                    onRequestGooglePicker {
-                        googleFallbackNotice = "当前设备未登录系统 Google 账号，请使用上方手机号或邮箱注册/登录"
-                    }
-                },
-                onSignedIn = { msg -> onSignedInToast(msg) },
-            )
+            Sol3DSpatialCard(
+                shape = RoundedCornerShape(26.dp),
+                containerColor = if (palette.isDark) palette.surface else Color.White,
+                borderColor = palette.border,
+                isDark = palette.isDark,
+                elevation = if (palette.isDark) 8.dp else 12.dp,
+                contentPadding = PaddingValues(20.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    OrbitPasswordAuthForm(
+                        palette = palette,
+                        authManager = authManager,
+                        externalNotice = googleFallbackNotice,
+                        onClearExternalNotice = { googleFallbackNotice = null },
+                        onRequestGooglePicker = {
+                            googleFallbackNotice = null
+                            onRequestGooglePicker {
+                                googleFallbackNotice = "当前设备未登录系统 Google 账号，请使用上方手机号或邮箱注册/登录"
+                            }
+                        },
+                        onSignedIn = { msg -> onSignedInToast(msg) },
+                    )
+                }
+            }
 
-            Spacer(Modifier.height(2.dp))
             Text(
                 text = "密码经 PBKDF2-SHA256 安全哈希校验 · 本机会话由 Android Keystore AES-256-GCM 硬件加密",
-                style = SolType.Micro.copy(fontSize = 11.sp),
+                style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 17.sp),
                 color = palette.ink3,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 8.dp),
             )
+            Spacer(Modifier.height(6.dp))
         }
     }
 }
 
 /**
- * Native Material 3 Account Center & Login Bottom Sheet:
+ * Native Spatial 3D Account Center & Login Bottom Sheet:
  * - Signed out: `账号登录` | `注册新账号` + Google system picker + Terms & Privacy modal reader.
  * - Signed in: Full Account Center with `✓ 免费内置 DeepSeek 已激活`, Edit Nickname, Change Password,
  *   Model/App Settings shortcuts, Sign Out, and compliant Delete Account with password verification.
@@ -300,7 +363,7 @@ internal fun OrbitLoginBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = if (palette.isDark) palette.surface else Color.White,
+        containerColor = if (palette.isDark) palette.sheetBg else Color(0xFFF8FAFE),
         contentColor = palette.ink,
     ) {
         Column(
@@ -309,30 +372,33 @@ internal fun OrbitLoginBottomSheet(
                 .navigationBarsPadding()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 22.dp, end = 22.dp, bottom = 22.dp)
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
                 .testTag("orbit-login-sheet"),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            SolOrbitLogoMark(size = 44.dp)
+            Orbit3DFoxBrandShowcase(palette = palette, logoSize = 60.dp)
 
             if (currentAccount != null) {
                 Text(
                     text = "Sol Next 账号中心",
-                    style = SolType.Title.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium),
+                    style = SolType.Title.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
                     color = palette.ink,
                 )
 
                 // Account Summary Card + Built-in DeepSeek Active Badge
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = if (palette.isDark) palette.surfaceHigh else palette.surface,
-                    border = BorderStroke(0.8.dp, palette.border),
+                Sol3DSpatialCard(
+                    shape = RoundedCornerShape(24.dp),
+                    containerColor = if (palette.isDark) palette.surfaceHigh else Color.White,
+                    borderColor = palette.border,
+                    isDark = palette.isDark,
+                    accentTint = providerAccent(currentAccount.provider),
+                    elevation = if (palette.isDark) 6.dp else 10.dp,
+                    contentPadding = PaddingValues(18.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -340,7 +406,7 @@ internal fun OrbitLoginBottomSheet(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(50.dp)
                                     .clip(CircleShape)
                                     .background(providerAccent(currentAccount.provider)),
                                 contentAlignment = Alignment.Center,
@@ -351,14 +417,14 @@ internal fun OrbitLoginBottomSheet(
                                     color = Color.White,
                                 )
                             }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Text(
                                         text = currentAccount.displayName,
-                                        style = SolType.BodyStrong.copy(fontSize = 16.sp),
+                                        style = SolType.BodyStrong.copy(fontSize = 16.5.sp),
                                         color = palette.ink,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -366,12 +432,12 @@ internal fun OrbitLoginBottomSheet(
                                     )
                                     Text(
                                         text = currentAccount.provider.label,
-                                        style = SolType.Micro.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
+                                        style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                         color = palette.onBlueContainer,
                                         modifier = Modifier
                                             .clip(SolShapes.Pill)
                                             .background(palette.blueContainer)
-                                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                                            .padding(horizontal = 9.dp, vertical = 2.dp),
                                     )
                                 }
                                 Text(
@@ -395,7 +461,7 @@ internal fun OrbitLoginBottomSheet(
                                 .testTag("orbit-account-deepseek-active"),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
@@ -413,7 +479,7 @@ internal fun OrbitLoginBottomSheet(
                 // Profile & Security Management Row: 修改昵称 | 修改密码
                 val isPasswordAccount = currentAccount.provider == SolAccountAuthManager.AuthProvider.PHONE ||
                     currentAccount.provider == SolAccountAuthManager.AuthProvider.EMAIL
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     AccountActionOutlinePill(
                         palette = palette,
                         label = "修改昵称",
@@ -431,7 +497,7 @@ internal fun OrbitLoginBottomSheet(
                 }
 
                 // Settings Shortcuts Row
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     AccountActionOutlinePill(
                         palette = palette,
                         label = "模型与订阅 ›",
@@ -447,37 +513,39 @@ internal fun OrbitLoginBottomSheet(
                 }
 
                 // Primary Actions Row: 退出登录 | 完成
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface(
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Sol3DFloatingPill(
                         onClick = {
                             authManager.signOut()
                             onDismiss()
                             onSignedInToast("已安全退出登录")
                         },
-                        shape = SolShapes.Pill,
-                        color = palette.redSoft,
+                        containerColor = palette.redSoft,
+                        contentColor = palette.red,
+                        isDark = palette.isDark,
+                        extruded = false,
+                        contentPadding = PaddingValues(vertical = 13.dp),
                         modifier = Modifier.weight(1f).testTag("orbit-account-sign-out"),
                     ) {
                         Text(
                             text = "退出登录",
                             style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
-                            color = palette.red,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 13.dp),
                         )
                     }
-                    Surface(
+                    Sol3DFloatingPill(
                         onClick = onDismiss,
-                        shape = SolShapes.Pill,
-                        color = palette.blue,
+                        containerColor = palette.blue,
+                        contentColor = palette.onBlue,
+                        isDark = palette.isDark,
+                        extruded = true,
+                        contentPadding = PaddingValues(vertical = 13.dp),
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(
                             text = "完成",
                             style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
-                            color = palette.onBlue,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 13.dp),
                         )
                     }
                 }
@@ -495,16 +563,16 @@ internal fun OrbitLoginBottomSheet(
             } else {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
                         text = "登录或注册 Sol Next",
-                        style = SolType.Title.copy(fontSize = 20.sp, fontWeight = FontWeight.Medium),
+                        style = SolType.Title.copy(fontSize = 21.sp, fontWeight = FontWeight.SemiBold),
                         color = palette.ink,
                     )
                     Text(
-                        text = "支持手机验证码、邮箱密码及微信 / QQ / 飞书 / Google 登录",
-                        style = SolType.Micro.copy(fontSize = 12.5.sp),
+                        text = "支持手机号 / 邮箱安全注册登录，以及已就绪的快捷授权方式",
+                        style = SolType.Micro.copy(fontSize = 13.sp, lineHeight = 19.sp),
                         color = palette.ink2,
                         textAlign = TextAlign.Center,
                     )
@@ -512,22 +580,37 @@ internal fun OrbitLoginBottomSheet(
 
                 DeepseekEntitlementBanner(palette = palette)
 
-                OrbitPasswordAuthForm(
-                    palette = palette,
-                    authManager = authManager,
-                    externalNotice = googleFallbackNotice,
-                    onClearExternalNotice = { googleFallbackNotice = null },
-                    onRequestGooglePicker = {
-                        googleFallbackNotice = null
-                        onRequestGooglePicker {
-                            googleFallbackNotice = "当前设备未登录系统 Google 账号，请使用上方手机号或邮箱注册/登录"
-                        }
-                    },
-                    onSignedIn = { msg ->
-                        onSignedInToast(msg)
-                        onDismiss()
-                    },
-                )
+                Sol3DSpatialCard(
+                    shape = RoundedCornerShape(24.dp),
+                    containerColor = if (palette.isDark) palette.surface else Color.White,
+                    borderColor = palette.border,
+                    isDark = palette.isDark,
+                    elevation = if (palette.isDark) 6.dp else 10.dp,
+                    contentPadding = PaddingValues(18.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        OrbitPasswordAuthForm(
+                            palette = palette,
+                            authManager = authManager,
+                            externalNotice = googleFallbackNotice,
+                            onClearExternalNotice = { googleFallbackNotice = null },
+                            onRequestGooglePicker = {
+                                googleFallbackNotice = null
+                                onRequestGooglePicker {
+                                    googleFallbackNotice = "当前设备未登录系统 Google 账号，请使用上方手机号或邮箱注册/登录"
+                                }
+                            },
+                            onSignedIn = { msg ->
+                                onSignedInToast(msg)
+                                onDismiss()
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -584,7 +667,10 @@ private fun AccountActionOutlinePill(
         onClick = onClick,
         shape = SolShapes.Pill,
         color = if (palette.isDark) palette.surface else Color.White,
-        border = BorderStroke(0.8.dp, palette.border),
+        border = BorderStroke(
+            0.9.dp,
+            sol3DFresnelRimBrush(isDark = palette.isDark, borderColor = palette.border),
+        ),
         modifier = modifier,
     ) {
         Text(
@@ -592,30 +678,33 @@ private fun AccountActionOutlinePill(
             style = SolType.Micro.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
             color = palette.ink,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(vertical = 10.dp),
+            modifier = Modifier.padding(vertical = 11.dp),
         )
     }
 }
 
 @Composable
 private fun DeepseekEntitlementBanner(palette: OrbitPalette) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = palette.blueContainer.copy(alpha = if (palette.isDark) 0.55f else 0.72f),
-        border = BorderStroke(0.8.dp, palette.blue.copy(alpha = 0.25f)),
+    Sol3DSpatialCard(
+        shape = RoundedCornerShape(18.dp),
+        containerColor = palette.blueContainer.copy(alpha = if (palette.isDark) 0.58f else 0.78f),
+        borderColor = palette.blue.copy(alpha = 0.28f),
+        isDark = palette.isDark,
+        accentTint = palette.blue,
+        elevation = if (palette.isDark) 4.dp else 6.dp,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("orbit-login-deepseek-banner"),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             OrbitIcon(OrbitIconKind.CHECK, palette.onBlueContainer, 15.dp)
             Text(
                 text = "正常登录即免费畅享内置 DeepSeek V4.1 Flash · 无需配置 API Key",
-                style = SolType.Micro.copy(fontSize = 12.2.sp, fontWeight = FontWeight.SemiBold, lineHeight = 17.sp),
+                style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp),
                 color = palette.onBlueContainer,
             )
         }
@@ -638,7 +727,7 @@ private fun OrbitPasswordAuthForm(
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
 
-    var activeTab by remember { mutableStateOf(AuthFormTab.OTP) }
+    var activeTab by remember { mutableStateOf(AuthFormTab.PASSWORD_LOGIN) }
     var countryCode by remember { mutableStateOf("+86") }
     var ccMenuOpen by remember { mutableStateOf(false) }
     var identifier by remember { mutableStateOf("") }
@@ -758,20 +847,41 @@ private fun OrbitPasswordAuthForm(
         }
     }
 
-    // 1. Mature 3-Tab Auth Mode Selector: `验证码登录` | `密码登录` | `注册账号`
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(SolShapes.Pill)
-            .background(palette.surface)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    // Live server-verified capabilities: ONLY render genuinely working channels (zero dead buttons!)
+    var authCaps by remember { mutableStateOf(SolAccountAuthManager.AuthCapabilities()) }
+    LaunchedEffect(authManager) {
+        val fetched = runCatching { authManager.fetchAuthCapabilities() }.getOrNull()
+        if (fetched != null) {
+            authCaps = fetched
+            // Auto-select OTP tab ONLY when the server has an active SMS or Email OTP gateway!
+            if ((fetched.phoneOtpReady || fetched.emailOtpReady) && activeTab == AuthFormTab.PASSWORD_LOGIN) {
+                activeTab = AuthFormTab.OTP
+            } else if (!fetched.phoneOtpReady && !fetched.emailOtpReady && activeTab == AuthFormTab.OTP) {
+                activeTab = AuthFormTab.PASSWORD_LOGIN
+            }
+        }
+    }
+    val otpChannelAvailable = authCaps.phoneOtpReady || authCaps.emailOtpReady
+    var githubDialogOpen by remember { mutableStateOf(false) }
+    var githubTokenDraft by remember { mutableStateOf("") }
+    var githubBusy by remember { mutableStateOf(false) }
+    var githubErr by remember { mutableStateOf<String?>(null) }
+
+    // 1. Mature Adaptive Auth Mode Selector (shows 验证码登录 ONLY when server SMS/Email OTP is live!)
+    val visibleTabs = remember(otpChannelAvailable) {
+        buildList {
+            if (otpChannelAvailable) add(Triple(AuthFormTab.OTP, "验证码登录", "orbit-auth-tab-otp"))
+            add(Triple(AuthFormTab.PASSWORD_LOGIN, "密码登录", "orbit-auth-tab-login"))
+            add(Triple(AuthFormTab.REGISTER, "注册账号", "orbit-auth-tab-register"))
+        }
+    }
+    Sol3DSegmentedTrack(
+        isDark = palette.isDark,
+        trackColor = palette.surface,
+        borderColor = palette.border,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        listOf(
-            Triple(AuthFormTab.OTP, "验证码登录", "orbit-auth-tab-otp"),
-            Triple(AuthFormTab.PASSWORD_LOGIN, "密码登录", "orbit-auth-tab-login"),
-            Triple(AuthFormTab.REGISTER, "注册账号", "orbit-auth-tab-register"),
-        ).forEach { (tab, label, tag) ->
+        visibleTabs.forEach { (tab, label, tag) ->
             val selected = activeTab == tab
             Surface(
                 onClick = {
@@ -783,7 +893,12 @@ private fun OrbitPasswordAuthForm(
                 },
                 shape = SolShapes.Pill,
                 color = if (selected) (if (palette.isDark) palette.surfaceHigh else Color.White) else Color.Transparent,
-                shadowElevation = if (selected && !palette.isDark) 2.dp else 0.dp,
+                border = if (selected) {
+                    BorderStroke(0.85.dp, sol3DFresnelRimBrush(isDark = palette.isDark, borderColor = palette.border))
+                } else {
+                    null
+                },
+                shadowElevation = if (selected && !palette.isDark) 3.dp else 0.dp,
                 modifier = Modifier
                     .weight(1f)
                     .testTag(tag),
@@ -798,7 +913,7 @@ private fun OrbitPasswordAuthForm(
                     maxLines = 1,
                     softWrap = false,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(vertical = 8.dp),
+                    modifier = Modifier.padding(vertical = 9.dp),
                 )
             }
         }
@@ -876,8 +991,42 @@ private fun OrbitPasswordAuthForm(
         )
     }
 
-    // 3a. Verification Code Row (when in `验证码登录` tab)
+    // 3a. Self-Written 6-Digit OTP Verification Section (auto-activates when SMS/Email OTP gateway is live!)
     if (isOtpMode) {
+        val otpHintLabel = when {
+            authCaps.phoneOtpReady && authCaps.emailOtpReady -> "6 位短信 / 邮箱验证码"
+            authCaps.emailOtpReady -> "6 位邮箱验证码"
+            else -> "6 位短信验证码"
+        }
+        // Visual 6-box segmented OTP digit preview bar synced with real keyboard input
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            repeat(6) { idx ->
+                val ch = otpCode.getOrNull(idx)?.toString().orEmpty()
+                val focusedBox = otpCode.length == idx
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (palette.isDark) palette.surface else Color.White,
+                    border = BorderStroke(
+                        if (focusedBox) 1.5.dp else 0.8.dp,
+                        if (focusedBox) palette.blue else palette.border,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = ch.ifEmpty { "•" },
+                            style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+                            color = if (ch.isNotEmpty()) palette.ink else palette.ink3.copy(alpha = 0.45f),
+                        )
+                    }
+                }
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -890,8 +1039,8 @@ private fun OrbitPasswordAuthForm(
                     statusMessage = null
                     onClearExternalNotice()
                 },
-                label = { Text("6 位短信 / 邮箱验证码") },
-                placeholder = { Text("输入 6 位数字") },
+                label = { Text(otpHintLabel) },
+                placeholder = { Text("输入或粘贴 6 位数字") },
                 singleLine = true,
                 enabled = !busy,
                 keyboardOptions = KeyboardOptions(
@@ -935,7 +1084,7 @@ private fun OrbitPasswordAuthForm(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum",
                         ),
-                        color = if (otpCooldownSec > 0 || sendingCode) palette.ink3 else palette.blue,
+                        color = if (otpCooldownSec > 0 || sendingCode) palette.ink3 else palette.onBlueContainer,
                         maxLines = 1,
                         softWrap = false,
                     )
@@ -943,7 +1092,7 @@ private fun OrbitPasswordAuthForm(
             }
         }
         Text(
-            text = "未注册手机号或邮箱通过验证后将自动创建账号并启用内置模型",
+            text = "未注册账号通过验证码验证后将自动创建并激活内置服务",
             style = SolType.Micro.copy(fontSize = 11.5.sp),
             color = palette.ink3,
             modifier = Modifier.fillMaxWidth(),
@@ -1148,106 +1297,182 @@ private fun OrbitPasswordAuthForm(
     }
 
     // 6. Primary Submit Capsule Button with Loading Spinner
-    Surface(
+    Sol3DFloatingPill(
         onClick = ::submitAuth,
-        shape = SolShapes.Pill,
-        color = if (busy) palette.blue.copy(alpha = 0.72f) else palette.blue,
+        enabled = !busy,
+        containerColor = if (busy) palette.blue.copy(alpha = 0.72f) else palette.blue,
+        contentColor = palette.onBlue,
+        isDark = palette.isDark,
+        extruded = true,
+        contentPadding = PaddingValues(vertical = 14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("orbit-login-submit"),
     ) {
-        Row(
-            modifier = Modifier.padding(vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            if (busy) {
-                CircularProgressIndicator(
-                    color = palette.onBlue,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(
-                text = when {
-                    busy && isRegisterMode -> "正在创建账号并激活权益…"
-                    busy && isOtpMode -> "正在校验验证码…"
-                    busy -> "正在验证登录…"
-                    isOtpMode -> "验证并登录"
-                    isRegisterMode -> "立即注册并登录"
-                    else -> "立即登录"
-                },
-                style = SolType.BodyStrong.copy(fontSize = 15.5.sp),
+        if (busy) {
+            CircularProgressIndicator(
                 color = palette.onBlue,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(18.dp),
             )
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(
+            text = when {
+                busy && isRegisterMode -> "正在创建账号并激活权益…"
+                busy && isOtpMode -> "正在校验验证码…"
+                busy -> "正在验证登录…"
+                isOtpMode -> "验证并登录"
+                isRegisterMode -> "立即注册并登录"
+                else -> "立即登录"
+            },
+            style = SolType.BodyStrong.copy(fontSize = 15.5.sp),
+        )
+    }
+
+    // 7. Live-Only Multi-Channel Login Dock (ONLY renders channels that are genuinely working right now!)
+    val liveProviders = remember(authCaps) {
+        buildList {
+            if (authCaps.googleReady) add(SolAccountAuthManager.AuthProvider.GOOGLE)
+            add(SolAccountAuthManager.AuthProvider.GITHUB)
+            if (authCaps.wechatReady) add(SolAccountAuthManager.AuthProvider.WECHAT)
+            if (authCaps.qqReady) add(SolAccountAuthManager.AuthProvider.QQ)
+            if (authCaps.feishuReady) add(SolAccountAuthManager.AuthProvider.FEISHU)
         }
     }
+    if (liveProviders.isNotEmpty()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            HorizontalDivider(Modifier.weight(1f), thickness = 0.5.dp, color = palette.hairline)
+            Text(
+                text = "已就绪快捷登录渠道",
+                style = SolType.Micro.copy(fontSize = 12.sp),
+                color = palette.ink3,
+            )
+            HorizontalDivider(Modifier.weight(1f), thickness = 0.5.dp, color = palette.hairline)
+        }
 
-    // 7. Mainstream 4-Channel Social OAuth Dock (微信 · QQ · 飞书 · Google)
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        HorizontalDivider(Modifier.weight(1f), color = palette.hairline)
-        Text(
-            text = "其他主流方式一键登录",
-            style = SolType.Micro.copy(fontSize = 12.sp),
-            color = palette.ink3,
-        )
-        HorizontalDivider(Modifier.weight(1f), color = palette.hairline)
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("orbit-social-oauth-row"),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        listOf(
-            SolAccountAuthManager.AuthProvider.WECHAT,
-            SolAccountAuthManager.AuthProvider.QQ,
-            SolAccountAuthManager.AuthProvider.FEISHU,
-            SolAccountAuthManager.AuthProvider.GOOGLE,
-        ).forEach { prov ->
-            val loadingThis = oauthBusyProvider == prov
-            Surface(
-                onClick = { triggerThirdPartyOAuth(prov) },
-                shape = RoundedCornerShape(16.dp),
-                color = if (palette.isDark) palette.surface else Color.White,
-                border = BorderStroke(0.8.dp, palette.border),
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("orbit-login-${prov.code}"),
-            ) {
-                Column(
-                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                        if (loadingThis) {
-                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp), color = providerAccent(prov))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("orbit-social-oauth-row"),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            liveProviders.forEach { prov ->
+                val loadingThis = oauthBusyProvider == prov
+                Sol3DSpatialCard(
+                    onClick = {
+                        if (prov == SolAccountAuthManager.AuthProvider.GITHUB) {
+                            if (!agreedLegal) {
+                                isError = true
+                                statusMessage = "请先阅读并勾选同意《用户服务协议》与《隐私政策》"
+                            } else {
+                                githubErr = null
+                                githubDialogOpen = true
+                            }
                         } else {
-                            when (prov) {
-                                SolAccountAuthManager.AuthProvider.WECHAT -> WeChatBrandLogo(22.dp)
-                                SolAccountAuthManager.AuthProvider.QQ -> QqBrandLogo(22.dp)
-                                SolAccountAuthManager.AuthProvider.FEISHU -> FeishuBrandLogo(22.dp)
-                                else -> GoogleBrandLogo(20.dp)
+                            triggerThirdPartyOAuth(prov)
+                        }
+                    },
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = if (palette.isDark) palette.surfaceHigh else Color.White,
+                    borderColor = palette.border,
+                    isDark = palette.isDark,
+                    elevation = if (palette.isDark) 4.dp else 6.dp,
+                    interactiveTilt = true,
+                    maxTiltDeg = 5f,
+                    contentPadding = PaddingValues(vertical = 12.dp, horizontal = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("orbit-login-${prov.code}"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                            if (loadingThis) {
+                                CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp), color = providerAccent(prov))
+                            } else {
+                                when (prov) {
+                                    SolAccountAuthManager.AuthProvider.WECHAT -> WeChatBrandLogo(20.dp)
+                                    SolAccountAuthManager.AuthProvider.QQ -> QqBrandLogo(20.dp)
+                                    SolAccountAuthManager.AuthProvider.FEISHU -> FeishuBrandLogo(20.dp)
+                                    SolAccountAuthManager.AuthProvider.GITHUB -> Text("⌘", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = palette.ink)
+                                    else -> GoogleBrandLogo(18.dp)
+                                }
                             }
                         }
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            text = if (prov == SolAccountAuthManager.AuthProvider.GITHUB) "GitHub" else prov.label,
+                            style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
+                            color = palette.ink,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                     }
-                    Text(
-                        text = prov.label,
-                        style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
-                        color = palette.ink2,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
                 }
             }
         }
+    }
+
+    if (githubDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!githubBusy) githubDialogOpen = false },
+            containerColor = palette.sheetBg,
+            title = { Text("GitHub 账号快捷登录", style = SolType.Title.copy(fontSize = 17.sp), color = palette.ink) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "粘贴你的 GitHub Personal Access Token（本地硬件级加密存储），一次登录同时打通 Sol Next 账号与 GitHub 仓库协作。",
+                        style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                        color = palette.ink2,
+                    )
+                    OutlinedTextField(
+                        value = githubTokenDraft,
+                        onValueChange = { githubTokenDraft = it.trim(); githubErr = null },
+                        label = { Text("GitHub Token (ghp_ / github_pat_)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        colors = orbitLoginFieldColors(palette),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (!githubErr.isNullOrBlank()) {
+                        Text(githubErr!!, style = SolType.Micro.copy(fontSize = 12.sp), color = palette.red)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !githubBusy && githubTokenDraft.length >= 16,
+                    onClick = {
+                        scope.launch {
+                            githubBusy = true
+                            val res = authManager.signInWithGitHubToken(githubTokenDraft)
+                            if (res.ok) {
+                                // Also connect SolGitHubManager automatically so repos/issues work right away!
+                                val appCtx = context.applicationContext as? ai.sol.next.SolNextApp
+                                appCtx?.githubHub?.connectWithToken(githubTokenDraft)
+                                githubBusy = false
+                                githubDialogOpen = false
+                                onSignedIn(res.message)
+                            } else {
+                                githubBusy = false
+                                githubErr = res.message
+                            }
+                        }
+                    },
+                ) { Text(if (githubBusy) "验证中…" else "登录") }
+            },
+            dismissButton = {
+                TextButton(enabled = !githubBusy, onClick = { githubDialogOpen = false }) { Text("取消") }
+            },
+        )
     }
 
     legalDocDialog?.let { kind ->

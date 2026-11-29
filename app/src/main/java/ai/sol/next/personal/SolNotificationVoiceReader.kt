@@ -7,21 +7,15 @@ package ai.sol.next.personal
 
 import ai.sol.next.SolNextApp
 import ai.sol.next.calls.CallPhase
-import ai.sol.next.voice.SolLocalNeuralTts
 import android.app.Notification
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
-import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
-import android.media.AudioFormat
 import android.media.AudioManager
-import android.media.AudioTrack
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.service.notification.StatusBarNotification
-import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,11 +32,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * cooking, or busy hands when looking at the phone is inconvenient.
  *
  * Architecture:
- * - **100% On-Device & Zero Cloud API**: Primary synthesis via bundled Apache-2.0 AISHELL-3
- *   neural VITS TTS (`SolLocalNeuralTts`), with seamless automatic fallback to `SolVoiceSpeaker`
- *   (Android system TTS).
- * - **Car & Earbud Friendly**: Acquires `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` to smoothly duck
- *   music/navigation during readout and immediately restore volume after speaking.
+ * - **Zero-Model-Bloat Built-In TTS**: Speaks directly via `SolVoiceSpeaker` (Android built-in
+ *   `TextToSpeech` default with smart ZH/EN local voice selection, or optional BYOK Cloud TTS).
+ * - **Car & Earbud Friendly**: Acquires `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` (or transient pause)
+ *   to smoothly manage music/navigation during readout and immediately restore volume afterward.
  * - **Zero Interruption Guarantee**: Never speaks over an active phone call, VoIP call, or live
  *   real-time voice conversation.
  * - **Privacy & Anti-Spam**: Automatically redacts OTP verification codes / bank-card numbers
@@ -59,15 +52,11 @@ class SolNotificationVoiceReader(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val audioManager: AudioManager? = app.getSystemService(AudioManager::class.java)
-    private val neuralTts: SolLocalNeuralTts by lazy { SolLocalNeuralTts(app) }
 
     private val queueLock = Any()
-    private val trackLock = Any()
     private val queue = ArrayDeque<QueuedAnnouncement>()
     @Volatile private var workerJob: Job? = null
     private val activeCancelled = AtomicBoolean(false)
-    @Volatile private var currentTrack: AudioTrack? = null
-    @Volatile private var activeTailLatch: java.util.concurrent.CountDownLatch? = null
     @Volatile private var activeSystemTtsLatch: java.util.concurrent.CountDownLatch? = null
     private val focusLock = Any()
     private var duckFocusRequest: AudioFocusRequest? = null
@@ -142,14 +131,6 @@ class SolNotificationVoiceReader(
             workerJob?.cancel()
             workerJob = null
         }
-        activeTailLatch?.countDown()
-        synchronized(trackLock) {
-            runCatching {
-                currentTrack?.pause()
-                currentTrack?.flush()
-                currentTrack?.stop()
-            }
-        }
         activeSystemTtsLatch?.countDown()
         app.voiceSpeaker.stop()
         _speaking.value = false
@@ -209,8 +190,7 @@ class SolNotificationVoiceReader(
                         showStopNotification = true,
                     )
                 }
-                val spokeLocally = runCatching { speakWithNeuralTts(nextItem.text, nextItem.isManualSample) }.getOrDefault(false)
-                if (!spokeLocally && !shouldAbortCurrentPlayback(nextItem.isManualSample)) {
+                if (!shouldAbortCurrentPlayback(nextItem.isManualSample)) {
                     speakWithSystemTtsBlocking(nextItem.text)
                 }
                 _speaking.value = false
@@ -221,100 +201,20 @@ class SolNotificationVoiceReader(
         }
     }
 
-    private fun speakWithNeuralTts(text: String, isManualSample: Boolean): Boolean {
-        if (!SolLocalNeuralTts.isAvailable(app)) return false
-        acquireDuckFocus()
-        var track: AudioTrack? = null
-        var trackSr = 0
-        try {
-            val preferredSid = neuralTts.currentPreferredSid()
-            val readoutSpeed = app.settings.notificationReadoutSpeed.value.coerceIn(0.8f, 1.6f)
-            val ok = neuralTts.synthesizeStream(text = text, sid = preferredSid, speed = readoutSpeed) { samples, sampleRate ->
-                if (shouldAbortCurrentPlayback(isManualSample)) return@synthesizeStream false
-                if (track == null || trackSr != sampleRate) {
-                    synchronized(trackLock) {
-                        runCatching { track?.stop(); track?.release() }
-                        track = createAssistantTrack(sampleRate)
-                        trackSr = sampleRate
-                        currentTrack = track
-                        track?.play()
-                    }
-                }
-                val liveTrack = track ?: return@synthesizeStream false
-                val pcm16 = SolLocalNeuralTts.floatPcmToPcm16(samples)
-                var offset = 0
-                while (offset < pcm16.size && !shouldAbortCurrentPlayback(isManualSample)) {
-                    val step = minOf(1024, pcm16.size - offset)
-                    val written = runCatching { liveTrack.write(pcm16, offset, step) }.getOrDefault(-1)
-                    if (written <= 0) break
-                    offset += written
-                }
-                !shouldAbortCurrentPlayback(isManualSample)
-            }
-            if (ok && track != null && !shouldAbortCurrentPlayback(isManualSample)) {
-                // Interruptible brief natural tail pause (< 5ms wake on shake/volume-key stop!)
-                val tailLatch = java.util.concurrent.CountDownLatch(1)
-                activeTailLatch = tailLatch
-                try {
-                    if (!shouldAbortCurrentPlayback(isManualSample)) {
-                        runCatching { tailLatch.await(110L, java.util.concurrent.TimeUnit.MILLISECONDS) }
-                    }
-                } finally {
-                    if (activeTailLatch === tailLatch) activeTailLatch = null
-                }
-            }
-            return ok
-        } catch (t: Throwable) {
-            Log.w(TAG, "On-device neural TTS notification readout failed: ${t.message}")
-            return false
-        } finally {
-            synchronized(trackLock) {
-                currentTrack = null
-                runCatching {
-                    track?.stop()
-                    track?.release()
-                }
-            }
-            abandonDuckFocus()
-        }
-    }
-
     private fun speakWithSystemTtsBlocking(text: String) {
+        acquireDuckFocus()
         val latch = java.util.concurrent.CountDownLatch(1)
         activeSystemTtsLatch = latch
         try {
-            app.voiceSpeaker.speak(text, force = true) { latch.countDown() }
+            val readoutSpeed = app.settings.notificationReadoutSpeed.value.coerceIn(0.8f, 1.6f)
+            app.voiceSpeaker.speakWithRate(text, force = true, speedOverride = readoutSpeed) { latch.countDown() }
             runCatching { latch.await(15, java.util.concurrent.TimeUnit.SECONDS) }
         } finally {
             if (activeSystemTtsLatch === latch) {
                 activeSystemTtsLatch = null
             }
+            abandonDuckFocus()
         }
-    }
-
-    private fun createAssistantTrack(sampleRate: Int): AudioTrack {
-        val minBuf = AudioTrack.getMinBufferSize(
-            sampleRate,
-            AudioFormat.CHANNEL_OUT_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-        ).coerceAtLeast(sampleRate / 5)
-        return AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build(),
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(sampleRate)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build(),
-            )
-            .setBufferSizeInBytes(minBuf * 2)
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .build()
     }
 
     private fun acquireDuckFocus() {

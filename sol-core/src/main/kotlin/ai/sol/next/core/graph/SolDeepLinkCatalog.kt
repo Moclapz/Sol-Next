@@ -54,8 +54,12 @@ object SolDeepLinkCatalog {
             )
         }
 
-        val low = target.lowercase()
+        // Normalize package names & aliases (e.g. "com.taobao.taobao", "tb", "点评", "油管") to canonical app name!
+        val normalizedTarget = SolInstantIntentLauncher.exactApp(target)?.canonical ?: target
+        val low = normalizedTarget.lowercase()
         val q = enc(query)
+        val cleanNavDest = query.replace(Regex("""^(?:导航去|导航到|路线去|路线到|怎么去)\s*"""), "").trim()
+        val navQ = enc(cleanNavDest.ifEmpty { query })
         return when {
             // ==========================================
             // 1. MAPS, NAVIGATION & TRAVEL
@@ -64,20 +68,20 @@ object SolDeepLinkCatalog {
                 val wantsRoute = query.contains("导航") || query.contains("路线") || query.contains("怎么走") || low.contains("导航")
                 val uri = when {
                     query.contains("路况") || low.contains("路况") -> "amapuri://openFeature?featureName=Traffic"
-                    query.isNotEmpty() && wantsRoute -> "amapuri://route/plan/?sourceApplication=solnext&dname=$q&dev=0&t=0"
-                    query.isNotEmpty() -> "androidamap://poi?sourceApplication=solnext&keywords=$q&dev=0"
+                    query.isNotEmpty() && wantsRoute -> "amapuri://route/plan/?sourceApplication=solnext&dname=$navQ&dev=0&t=0"
+                    query.isNotEmpty() -> "androidamap://poi?sourceApplication=solnext&keywords=$navQ&dev=0"
                     else -> "amapuri://openFeature?featureName=OnRideNavi"
                 }
-                ResolvedDeepLink("高德地图", uri, "高德地图", if (query.isNotEmpty()) "高德直达：$query" else "打开高德地图")
+                ResolvedDeepLink("高德地图", uri, "高德地图", if (query.isNotEmpty()) "高德直达：${cleanNavDest.ifEmpty { query }}" else "打开高德地图")
             }
             low.contains("百度地图") || low == "baidumap" -> {
                 val wantsRoute = query.contains("导航") || query.contains("路线") || query.contains("怎么走") || low.contains("导航")
                 val uri = when {
-                    query.isNotEmpty() && wantsRoute -> "baidumap://map/direction?destination=$q&mode=driving&src=solnext"
-                    query.isNotEmpty() -> "baidumap://map/place/search?query=$q&src=solnext"
+                    query.isNotEmpty() && wantsRoute -> "baidumap://map/direction?destination=$navQ&mode=driving&src=solnext"
+                    query.isNotEmpty() -> "baidumap://map/place/search?query=$navQ&src=solnext"
                     else -> "baidumap://map/show"
                 }
-                ResolvedDeepLink("百度地图", uri, "百度地图", if (query.isNotEmpty()) "百度地图直达：$query" else "打开百度地图")
+                ResolvedDeepLink("百度地图", uri, "百度地图", if (query.isNotEmpty()) "百度地图直达：${cleanNavDest.ifEmpty { query }}" else "打开百度地图")
             }
             low.contains("腾讯地图") || low == "qqmap" -> {
                 val uri = if (query.isNotEmpty()) "qqmap://map/search?keyword=$q&referer=solnext" else "qqmap://map/marker"
@@ -229,7 +233,7 @@ object SolDeepLinkCatalog {
                 ResolvedDeepLink("得物", uri, "得物", if (query.isNotEmpty()) "得物直搜：$query" else "打开得物")
             }
             low.contains("1688") || low.contains("阿里巴巴") -> {
-                val uri = if (query.isNotEmpty()) "alibaba://search?keywords=$q" else "alibaba://"
+                val uri = if (query.isNotEmpty()) "wireless1688://search?keywords=$q" else "wireless1688://"
                 ResolvedDeepLink("1688", uri, "1688", if (query.isNotEmpty()) "1688直搜：$query" else "打开1688")
             }
             low.contains("淘特") || low.contains("淘宝特价") -> {
@@ -268,8 +272,8 @@ object SolDeepLinkCatalog {
                 val uri = if (query.isNotEmpty()) "dianping://searchshoplist?keyword=$q" else "dianping://home"
                 ResolvedDeepLink("大众点评", uri, "大众点评", if (query.isNotEmpty()) "大众点评直搜：$query" else "打开大众点评")
             }
-            low.contains("盒马") || low == "fresh" -> {
-                val uri = if (query.isNotEmpty()) "fresh://search?keyword=$q" else "fresh://home"
+            low.contains("盒马") || low == "fresh" || low == "hema" -> {
+                val uri = if (query.isNotEmpty()) "hema://search?keyword=$q" else "hema://home"
                 ResolvedDeepLink("盒马", uri, "盒马鲜生", if (query.isNotEmpty()) "盒马直搜：$query" else "打开盒马")
             }
             low.contains("叮咚买菜") || low == "dingdong" -> {
@@ -323,7 +327,7 @@ object SolDeepLinkCatalog {
                 ResolvedDeepLink("抖音", uri, "抖音", if (query.isNotEmpty()) "抖音直达：$query" else "打开抖音")
             }
             low.contains("快手极速版") -> {
-                val uri = if (query.isNotEmpty()) "kuaishou://search?keyword=$q" else "kuaishou://home"
+                val uri = if (query.isNotEmpty()) "ksnebula://search?keyword=$q" else "ksnebula://home"
                 ResolvedDeepLink("快手极速版", uri, "快手极速版", if (query.isNotEmpty()) "快手极速版直搜：$query" else "打开快手极速版")
             }
             low.contains("快手") || low == "kuaishou" || low == "kwai" -> {
@@ -469,7 +473,7 @@ object SolDeepLinkCatalog {
             }
             low == "百度" || low == "baidu" || low.contains("手机百度") -> {
                 val uri = if (query.isNotEmpty()) {
-                    "baiduboxapp://v1/easybrowse/open?url=${enc("https://www.baidu.com/s?wd=$query")}"
+                    "baiduboxapp://v1/easybrowse/open?url=${enc("https://www.baidu.com/s?wd=$q")}"
                 } else {
                     "baiduboxapp://"
                 }
@@ -532,7 +536,8 @@ object SolDeepLinkCatalog {
                 ResolvedDeepLink("腾讯会议", "wemeet://", "腾讯会议", "打开腾讯会议")
             }
             low.contains("boss直聘") || low == "bosszp" -> {
-                ResolvedDeepLink("BOSS直聘", "bosszp://", "BOSS直聘", "打开BOSS直聘")
+                val uri = if (query.isNotEmpty()) "bosszp://bosszhipin.app/search?query=$q" else "bosszp://"
+                ResolvedDeepLink("BOSS直聘", uri, "BOSS直聘", if (query.isNotEmpty()) "BOSS直聘直搜：$query" else "打开BOSS直聘")
             }
             low.contains("菜鸟") || low == "cainiao" -> {
                 ResolvedDeepLink("菜鸟", "cainiao://", "菜鸟", "打开菜鸟")
@@ -541,7 +546,8 @@ object SolDeepLinkCatalog {
                 ResolvedDeepLink("顺丰速运", "sfexpress://", "顺丰速运", "打开顺丰速运")
             }
             low.contains("汽水音乐") -> {
-                ResolvedDeepLink("汽水音乐", "luna://", "汽水音乐", "打开汽水音乐")
+                val uri = if (query.isNotEmpty()) "luna://search?keyword=$q" else "luna://"
+                ResolvedDeepLink("汽水音乐", uri, "汽水音乐", if (query.isNotEmpty()) "汽水音乐直搜：$query" else "打开汽水音乐")
             }
             low.contains("马蜂窝") -> {
                 val uri = if (query.isNotEmpty()) "mafengwo://search?keyword=$q" else "mafengwo://"
@@ -549,6 +555,38 @@ object SolDeepLinkCatalog {
             }
             low.contains("华住会") -> {
                 ResolvedDeepLink("华住会", "htinns://", "华住会", "打开华住会")
+            }
+            low.contains("大麦") -> {
+                val uri = if (query.isNotEmpty()) "damai://search?keyword=$q" else "damai://"
+                ResolvedDeepLink("大麦", uri, "大麦", if (query.isNotEmpty()) "大麦直搜：$query" else "打开大麦")
+            }
+            low.contains("猫眼") -> {
+                val uri = if (query.isNotEmpty()) "meituanmovie://www.meituan.com/search?kw=$q" else "meituanmovie://"
+                ResolvedDeepLink("猫眼", uri, "猫眼", if (query.isNotEmpty()) "猫眼直搜：$query" else "打开猫眼")
+            }
+            low.contains("淘票票") -> {
+                val uri = if (query.isNotEmpty()) "taopiaopiao://search?keyword=$q" else "taopiaopiao://"
+                ResolvedDeepLink("淘票票", uri, "淘票票", if (query.isNotEmpty()) "淘票票直搜：$query" else "打开淘票票")
+            }
+            low.contains("起点") -> {
+                val uri = if (query.isNotEmpty()) "QDReader://search?keyword=$q" else "QDReader://"
+                ResolvedDeepLink("起点读书", uri, "起点读书", if (query.isNotEmpty()) "起点读书直搜：$query" else "打开起点读书")
+            }
+            low == "taptap" -> {
+                val uri = if (query.isNotEmpty()) "taptap://taptap.com/search?kw=$q" else "taptap://"
+                ResolvedDeepLink("TapTap", uri, "TapTap", if (query.isNotEmpty()) "TapTap直搜：$query" else "打开TapTap")
+            }
+            low.contains("酷安") || low == "coolapk" -> {
+                val uri = if (query.isNotEmpty()) "coolmarket://search?q=$q" else "coolmarket://"
+                ResolvedDeepLink("酷安", uri, "酷安", if (query.isNotEmpty()) "酷安直搜：$query" else "打开酷安")
+            }
+            low == "tiktok" -> {
+                val uri = if (query.isNotEmpty()) "https://www.tiktok.com/search?q=$q" else "https://www.tiktok.com"
+                ResolvedDeepLink("TikTok", uri, "TikTok", if (query.isNotEmpty()) "TikTok直搜：$query" else "打开TikTok")
+            }
+            low == "chrome" || low.contains("谷歌浏览器") || low == "浏览器" -> {
+                val uri = if (query.isNotEmpty()) "https://www.baidu.com/s?wd=$q" else "https://www.baidu.com"
+                ResolvedDeepLink("Chrome", uri, "Chrome", if (query.isNotEmpty()) "浏览器直搜：$query" else "打开Chrome")
             }
 
             // ==========================================
@@ -605,6 +643,66 @@ object SolDeepLinkCatalog {
             low == "google play" || low == "play store" || low == "play商店" || low == "谷歌商店" -> {
                 val uri = if (query.isNotEmpty()) "market://search?q=$q" else "https://play.google.com/store"
                 ResolvedDeepLink("Google Play", uri, "Google Play", if (query.isNotEmpty()) "Google Play直搜：$query" else "打开Google Play")
+            }
+            low == "ebay" -> {
+                val uri = if (query.isNotEmpty()) "https://www.ebay.com/sch/i.html?_nkw=$q" else "ebay://"
+                ResolvedDeepLink("eBay", uri, "eBay", if (query.isNotEmpty()) "eBay Search: $query" else "Open eBay")
+            }
+            low == "walmart" -> {
+                val uri = if (query.isNotEmpty()) "https://www.walmart.com/search?q=$q" else "walmart://"
+                ResolvedDeepLink("Walmart", uri, "Walmart", if (query.isNotEmpty()) "Walmart Search: $query" else "Open Walmart")
+            }
+            low == "airbnb" || low == "爱彼迎" -> {
+                val uri = if (query.isNotEmpty()) "https://www.airbnb.com/s/$q/homes" else "airbnb://"
+                ResolvedDeepLink("Airbnb", uri, "Airbnb", if (query.isNotEmpty()) "Airbnb: $query" else "Open Airbnb")
+            }
+            low == "booking.com" || low == "booking" -> {
+                val uri = if (query.isNotEmpty()) "https://www.booking.com/searchresults.html?ss=$q" else "booking://"
+                ResolvedDeepLink("Booking.com", uri, "Booking.com", if (query.isNotEmpty()) "Booking: $query" else "Open Booking.com")
+            }
+            low == "doordash" -> {
+                val uri = if (query.isNotEmpty()) "https://www.doordash.com/search/store/$q/" else "doordash://"
+                ResolvedDeepLink("DoorDash", uri, "DoorDash", if (query.isNotEmpty()) "DoorDash: $query" else "Open DoorDash")
+            }
+            low == "linkedin" || low == "领英" -> {
+                val uri = if (query.isNotEmpty()) "https://www.linkedin.com/search/results/all/?keywords=$q" else "linkedin://"
+                ResolvedDeepLink("LinkedIn", uri, "LinkedIn", if (query.isNotEmpty()) "LinkedIn: $query" else "Open LinkedIn")
+            }
+            low == "mercari" || low == "メルカリ" -> {
+                val uri = if (query.isNotEmpty()) "mercari://search?keyword=$q" else "mercari://"
+                ResolvedDeepLink("Mercari", uri, "Mercari", if (query.isNotEmpty()) "Mercari: $query" else "Open Mercari")
+            }
+            low == "rakuten" || low == "楽天市場" || low == "乐天" -> {
+                val uri = if (query.isNotEmpty()) "https://search.rakuten.co.jp/search/mall/$q/" else "rakutenichiba://"
+                ResolvedDeepLink("Rakuten", uri, "Rakuten", if (query.isNotEmpty()) "Rakuten: $query" else "Open Rakuten")
+            }
+            low == "naver" || low == "네이버" -> {
+                val uri = if (query.isNotEmpty()) "naversearchapp://inappbrowser?url=${enc("https://m.search.naver.com/search.naver?query=$q")}" else "naversearchapp://"
+                ResolvedDeepLink("Naver", uri, "Naver", if (query.isNotEmpty()) "Naver: $query" else "Open Naver")
+            }
+            low == "coupang" || low == "쿠팡" -> {
+                val uri = if (query.isNotEmpty()) "coupang://search?q=$q" else "coupang://"
+                ResolvedDeepLink("Coupang", uri, "Coupang", if (query.isNotEmpty()) "Coupang: $query" else "Open Coupang")
+            }
+            low == "shopee" || low == "虾皮" -> {
+                val uri = if (query.isNotEmpty()) "shopee://search?keyword=$q" else "shopee://"
+                ResolvedDeepLink("Shopee", uri, "Shopee", if (query.isNotEmpty()) "Shopee: $query" else "Open Shopee")
+            }
+            low == "lazada" -> {
+                val uri = if (query.isNotEmpty()) "lazada://search?q=$q" else "lazada://"
+                ResolvedDeepLink("Lazada", uri, "Lazada", if (query.isNotEmpty()) "Lazada: $query" else "Open Lazada")
+            }
+            low == "mercado libre" || low == "mercadolibre" -> {
+                val uri = if (query.isNotEmpty()) "meli://search?q=$q" else "meli://"
+                ResolvedDeepLink("Mercado Libre", uri, "Mercado Libre", if (query.isNotEmpty()) "Mercado Libre: $query" else "Open Mercado Libre")
+            }
+            low == "flipkart" -> {
+                val uri = if (query.isNotEmpty()) "https://www.flipkart.com/search?q=$q" else "flipkart://"
+                ResolvedDeepLink("Flipkart", uri, "Flipkart", if (query.isNotEmpty()) "Flipkart: $query" else "Open Flipkart")
+            }
+            low == "zomato" -> {
+                val uri = if (query.isNotEmpty()) "zomato://search?q=$q" else "zomato://"
+                ResolvedDeepLink("Zomato", uri, "Zomato", if (query.isNotEmpty()) "Zomato: $query" else "Open Zomato")
             }
 
             // ==========================================

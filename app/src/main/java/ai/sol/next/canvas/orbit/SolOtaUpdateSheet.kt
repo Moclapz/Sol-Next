@@ -188,93 +188,118 @@ internal fun SolOtaUpdateSheet(
         label = "ota-progress",
     )
 
+    val hairlineColor = palette.ink.copy(alpha = if (palette.isDark) 0.11f else 0.08f)
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = if (palette.isDark) palette.sheetBg else Color.White,
         contentColor = palette.ink,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(palette.ink3.copy(alpha = 0.25f)),
+            )
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 18.dp)
+                .padding(horizontal = 24.dp)
+                .padding(top = 6.dp, bottom = 22.dp)
                 .testTag("sol-ota-update-sheet"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 1. Hero Upgrade Header
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = palette.blueContainer.copy(alpha = if (palette.isDark) 0.36f else 0.55f),
-                border = BorderStroke(0.8.dp, palette.blue.copy(alpha = 0.28f)),
+            // 1. Apple iOS Software Update-Style Clean Hero Header
+            Row(
                 modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Box(
+                    modifier = Modifier
+                        .size(66.dp)
+                        .background(
+                            brush = Brush.radialGradient(
+                                0.0f to palette.blue.copy(alpha = if (palette.isDark) 0.24f else 0.14f),
+                                1.0f to Color.Transparent,
+                            ),
+                            shape = CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    SolOrbitLogoMark(size = 42.dp)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = "发现新版本 v${info.latestVersion}",
-                                style = SolType.Title.copy(fontSize = 18.5.sp, fontWeight = FontWeight.SemiBold),
-                                color = palette.ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = if (apkReady) "已就绪" else "推荐升级",
-                                style = SolType.Micro.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
-                                color = if (apkReady) palette.green else palette.blue,
-                                modifier = Modifier
-                                    .clip(SolShapes.Pill)
-                                    .background(if (apkReady) palette.greenSoft else palette.menuBg)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = "v${BuildConfig.VERSION_NAME} → v${info.latestVersion}",
-                                style = SolType.Micro.copy(
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    fontFeatureSettings = "tnum",
-                                ),
-                                color = palette.ink2,
-                            )
-                            if (sizeLabel.isNotBlank()) {
-                                Text("·", color = palette.ink3, fontSize = 12.sp)
-                                Text(
-                                    text = sizeLabel,
-                                    style = SolType.Micro.copy(fontSize = 12.sp, fontFeatureSettings = "tnum"),
-                                    color = palette.ink2,
-                                )
-                            }
+                    SolOrbitLogoMark(size = 52.dp)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "Sol Next v${info.latestVersion}",
+                            style = SolType.Title.copy(
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.4).sp,
+                            ),
+                            color = palette.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Text(
+                            text = if (apkReady) "已就绪" else "新版本",
+                            style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                            color = if (apkReady) palette.green else palette.onBlueContainer,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .clip(SolShapes.Pill)
+                                .background(if (apkReady) palette.greenSoft else palette.blueContainer.copy(alpha = 0.85f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME} → v${info.latestVersion}",
+                            style = SolType.Micro.copy(
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = palette.ink2,
+                        )
+                        if (sizeLabel.isNotBlank()) {
                             Text("·", color = palette.ink3, fontSize = 12.sp)
                             Text(
-                                text = abiBadge,
-                                style = SolType.Micro.copy(fontSize = 11.5.sp),
+                                text = sizeLabel,
+                                style = SolType.Micro.copy(fontSize = 12.5.sp, fontFeatureSettings = "tnum"),
                                 color = palette.ink3,
                             )
                         }
+                        Text("·", color = palette.ink3, fontSize = 12.sp)
+                        Text(
+                            text = abiBadge,
+                            style = SolType.Micro.copy(fontSize = 12.sp),
+                            color = palette.ink3,
+                        )
                     }
                 }
             }
 
-            // 2. 4-Stage Visual Upgrade Stepper
+            // 2. Clean Minimal 4-Stage Visual Stepper
             OtaStageStepperRow(palette = palette, activeStage = stage)
 
-            // 3. Live Download Telemetry Card (or Ready / Error Banner)
+            // 3. Live Download Telemetry Card with Crisp Slim Linear Progress Bar
             AnimatedVisibility(visible = otaState.downloading) {
                 val speedTxt = SolI18n.formatSpeed(otaState.speedBytesPerSec)
                 val dlMb = SolI18n.formatSizeMb(otaState.downloadedBytes)
@@ -282,12 +307,12 @@ internal fun SolOtaUpdateSheet(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = palette.surface,
-                    border = BorderStroke(0.8.dp, palette.blue.copy(alpha = 0.35f)),
+                    border = BorderStroke(0.5.dp, palette.blue.copy(alpha = 0.28f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -295,16 +320,16 @@ internal fun SolOtaUpdateSheet(
                         ) {
                             Text(
                                 text = buildString {
-                                    append("Hyper-OTA 极速下载")
+                                    append("正在下载更新")
                                     if (otaState.activeStreams > 1) append(" · ${otaState.activeStreams}× 并行")
                                     if (speedTxt.isNotBlank()) append(" · $speedTxt")
                                 },
                                 style = SolType.Micro.copy(
-                                    fontSize = 12.sp,
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     fontFeatureSettings = "tnum",
                                 ),
-                                color = palette.blue,
+                                color = palette.ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -319,10 +344,10 @@ internal fun SolOtaUpdateSheet(
                             progress = { animatedProgress },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(7.dp)
+                                .height(4.dp)
                                 .clip(SolShapes.Pill),
                             color = palette.blue,
-                            trackColor = palette.blueContainer,
+                            trackColor = palette.ink.copy(alpha = if (palette.isDark) 0.12f else 0.08f),
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -362,18 +387,18 @@ internal fun SolOtaUpdateSheet(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = palette.greenSoft,
-                    border = BorderStroke(0.75.dp, palette.green.copy(alpha = 0.4f)),
+                    border = BorderStroke(0.5.dp, palette.green.copy(alpha = 0.30f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         OrbitIcon(OrbitIconKind.CHECK, palette.green, 16.dp)
                         Text(
                             text = "安装包已通过 SHA-256 与官方证书一致性校验，点击下方按钮立即无损覆盖升级",
-                            style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp),
+                            style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium, lineHeight = 18.sp),
                             color = palette.green,
                         )
                     }
@@ -382,36 +407,36 @@ internal fun SolOtaUpdateSheet(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = palette.redSoft,
-                    border = BorderStroke(0.75.dp, palette.red.copy(alpha = 0.4f)),
+                    border = BorderStroke(0.5.dp, palette.red.copy(alpha = 0.30f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text = otaState.statusText.orEmpty(),
-                        style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                        style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
                         color = palette.red,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }
             }
 
-            // 4. Fully Scrollable Structured Changelog Card (Fixes inability to scroll long release notes!)
+            // 4. Clean Spacious Scrollable Changelog Card
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = palette.surface,
-                border = BorderStroke(0.75.dp, palette.border),
+                border = BorderStroke(0.5.dp, hairlineColor),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 11.dp),
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "更新内容一览",
-                            style = SolType.BodyStrong.copy(fontSize = 14.sp),
+                            text = "本版本更新内容",
+                            style = SolType.BodyStrong.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
                             color = palette.ink,
                         )
                         Text(
@@ -421,27 +446,27 @@ internal fun SolOtaUpdateSheet(
                             modifier = Modifier
                                 .clip(SolShapes.Pill)
                                 .background(palette.greenSoft)
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                     }
-                    HorizontalDivider(color = palette.hairline)
+                    HorizontalDivider(thickness = 0.5.dp, color = hairlineColor)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 120.dp, max = 310.dp),
+                            .heightIn(min = 124.dp, max = 304.dp),
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .verticalScroll(notesScroll)
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .padding(16.dp)
                                 .testTag("sol-ota-changelog-scroll"),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             if (parsedNotes.isEmpty()) {
                                 Text(
                                     text = rawNotes,
-                                    style = SolType.Body.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
+                                    style = SolType.Body.copy(fontSize = 13.5.sp, lineHeight = 20.5.sp),
                                     color = palette.ink,
                                 )
                             } else {
@@ -450,7 +475,7 @@ internal fun SolOtaUpdateSheet(
                                         is OtaChangelogEntry.Section -> {
                                             Text(
                                                 text = entry.title,
-                                                style = SolType.BodyStrong.copy(fontSize = 13.5.sp),
+                                                style = SolType.BodyStrong.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
                                                 color = palette.blue,
                                                 modifier = Modifier.padding(top = 4.dp),
                                             )
@@ -458,15 +483,15 @@ internal fun SolOtaUpdateSheet(
                                         is OtaChangelogEntry.Bullet -> {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                                 verticalAlignment = Alignment.Top,
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .padding(top = 7.dp)
-                                                        .size(5.dp)
+                                                        .padding(top = 8.dp)
+                                                        .size(4.5.dp)
                                                         .clip(CircleShape)
-                                                        .background(palette.blue),
+                                                        .background(palette.blue.copy(alpha = 0.85f)),
                                                 )
                                                 Column(
                                                     modifier = Modifier.weight(1f),
@@ -475,14 +500,14 @@ internal fun SolOtaUpdateSheet(
                                                     if (entry.lead.isNotBlank()) {
                                                         Text(
                                                             text = entry.lead,
-                                                            style = SolType.BodyStrong.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
+                                                            style = SolType.BodyStrong.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
                                                             color = palette.ink,
                                                         )
                                                     }
                                                     if (entry.body.isNotBlank()) {
                                                         Text(
                                                             text = entry.body,
-                                                            style = SolType.Body.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                                                            style = SolType.Body.copy(fontSize = 13.sp, lineHeight = 19.5.sp),
                                                             color = if (entry.lead.isNotBlank()) palette.ink2 else palette.ink,
                                                         )
                                                     }
@@ -492,7 +517,7 @@ internal fun SolOtaUpdateSheet(
                                         is OtaChangelogEntry.Paragraph -> {
                                             Text(
                                                 text = entry.text,
-                                                style = SolType.Body.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                                                style = SolType.Body.copy(fontSize = 13.sp, lineHeight = 19.5.sp),
                                                 color = palette.ink2,
                                             )
                                         }
@@ -524,12 +549,12 @@ internal fun SolOtaUpdateSheet(
                                             listOf(Color.Transparent, palette.surface.copy(alpha = 0.96f)),
                                         ),
                                     )
-                                    .padding(top = 14.dp, bottom = 5.dp),
+                                    .padding(top = 16.dp, bottom = 6.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = "向下滑动查看完整更新日志 ↓",
-                                    style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                                    style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
                                     color = palette.blue,
                                 )
                             }
@@ -538,19 +563,21 @@ internal fun SolOtaUpdateSheet(
                 }
             }
 
-            // 5. Primary & Secondary Actions
+            // 5. Generous 52dp Primary Download/Install Pill & Clean Hairline Secondary Action
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OutlinedButton(
                     onClick = onDismiss,
                     shape = SolShapes.Pill,
-                    modifier = Modifier.weight(0.42f).height(46.dp),
+                    border = BorderStroke(0.5.dp, palette.ink.copy(alpha = if (palette.isDark) 0.16f else 0.12f)),
+                    modifier = Modifier.weight(0.38f).height(52.dp),
                 ) {
                     Text(
                         text = if (otaState.downloading) "后台下载" else i18n.otaLater,
-                        style = SolType.Body.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                        style = SolType.Body.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
+                        color = palette.ink2,
                         maxLines = 1,
                         softWrap = false,
                     )
@@ -564,8 +591,8 @@ internal fun SolOtaUpdateSheet(
                         else -> palette.blue
                     },
                     modifier = Modifier
-                        .weight(0.58f)
-                        .height(46.dp)
+                        .weight(0.62f)
+                        .height(52.dp)
                         .testTag("sol-ota-primary-action-btn"),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -574,9 +601,9 @@ internal fun SolOtaUpdateSheet(
                                 otaState.downloading -> "高速下载中 ${otaState.progressPct}%"
                                 apkReady -> "校验通过 · 立即安装"
                                 hasError -> "切换节点重试更新"
-                                else -> "立即极速更新"
+                                else -> "立即下载并更新"
                             },
-                            style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
+                            style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                             color = Color.White,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
@@ -598,7 +625,7 @@ private fun OtaStageStepperRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         stages.forEachIndexed { idx, st ->
@@ -606,27 +633,27 @@ private fun OtaStageStepperRow(
             val active = idx == activeStage.stepIndex
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(20.dp)
                         .clip(CircleShape)
                         .background(
                             when {
                                 completed -> palette.green
                                 active -> palette.blue
-                                else -> palette.surfaceHigh
+                                else -> palette.ink.copy(alpha = if (palette.isDark) 0.12f else 0.07f)
                             },
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (completed) {
-                        OrbitIcon(OrbitIconKind.CHECK, Color.White, 12.dp)
+                        OrbitIcon(OrbitIconKind.CHECK, Color.White, 11.dp)
                     } else {
                         Text(
                             text = "${idx + 1}",
-                            style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                            style = SolType.Micro.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
                             color = if (active) Color.White else palette.ink3,
                         )
                     }
@@ -634,7 +661,7 @@ private fun OtaStageStepperRow(
                 Text(
                     text = st.label,
                     style = SolType.Micro.copy(
-                        fontSize = 10.5.sp,
+                        fontSize = 11.sp,
                         fontWeight = if (active || completed) FontWeight.SemiBold else FontWeight.Normal,
                     ),
                     color = when {
@@ -650,11 +677,14 @@ private fun OtaStageStepperRow(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 4.dp)
-                        .padding(bottom = 16.dp)
-                        .height(2.dp)
+                        .padding(horizontal = 6.dp)
+                        .padding(bottom = 17.dp)
+                        .height(1.5.dp)
                         .clip(SolShapes.Pill)
-                        .background(if (idx < activeStage.stepIndex) palette.green else palette.border),
+                        .background(
+                            if (idx < activeStage.stepIndex) palette.green
+                            else palette.ink.copy(alpha = if (palette.isDark) 0.12f else 0.08f),
+                        ),
                 )
             }
         }

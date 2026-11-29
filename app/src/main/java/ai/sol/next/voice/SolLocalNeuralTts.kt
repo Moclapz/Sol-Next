@@ -6,67 +6,68 @@
 package ai.sol.next.voice
 
 import android.content.Context
-import android.content.res.AssetManager
+import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Log
-import com.k2fsa.sherpa.onnx.OfflineTts
-import com.k2fsa.sherpa.onnx.OfflineTtsConfig
-import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
-import com.k2fsa.sherpa.onnx.OfflineTtsMatchaModelConfig
-import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
-import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * 100% on-device 2026 SOTA **24 kHz Studio HD Bilingual (ZH + EN) Neural TTS** powered by
- * Apache-2.0/MIT `sherpa-onnx` (**Kokoro-82M v1.1 Multi-Lang INT8**, 103 natural voices).
+ * Zero-ONNX TTS Bridge powering PCM synthesis (e.g. carrier AI Phone Call uplink pipes) and shared
+ * voice preset/preview coordination across [SolVoiceTts] and [ai.sol.next.os.SolVoiceSpeaker].
  *
- * - Shares ONE process-wide native `OfflineTts` handle across Live Voice, Voice Speaker, AI Phone Calls,
- *   and Notification Voice Reader so the 160MB model is mmap-loaded ONCE (zero duplicate RAM / zero OOM).
- * - Atomically extracts only the POSIX directory assets (`espeak-ng-data/` + `dict/`) once off the Main
- *   thread into `noBackupFilesDir/sol_kokoro_v11`, while keeping 109MB `model.int8.onnx` + 51MB `voices.bin`
- *   zero-copy mmap'd directly from APK assets (with automatic full-extraction fallback if any OEM rejects mixed paths).
- * - Uses a double-buffered producer-consumer pipeline (`ArrayBlockingQueue(2)`) so clause `N+1` synthesizes
- *   in parallel while `AudioTrack` plays clause `N` -> **0 ms inter-clause gap** and instant barge-in abort!
- * - Applies a 3ms (`72 samples @ 24 kHz`) linear fade-in/fade-out micro-ramp per chunk to eliminate clicks/pops.
- * - Gracefully supports legacy `model.onnx` AISHELL-3 VITS assets if Kokoro assets are absent.
+ * - **Default mode**: Uses Android built-in `TextToSpeech.synthesizeToFile(...)` to render crisp
+ *   local ZH/EN system voices into PCM chunks with ZERO bundled model assets and ZERO cloud cost.
+ * - **Optional BYOK Cloud TTS**: When `cloudTtsEnabled == true` in [SolRealtimeVoicePrefs], fetches
+ *   PCM/WAV from `/v1/audio/speech` and seamlessly falls back to Android built-in `TextToSpeech` on failure.
  */
 class SolLocalNeuralTts(context: Context) {
 
     private val appContext = context.applicationContext
 
-    val isReady: Boolean get() = sharedEngine != null
-    val activeProvider: String get() = sharedActiveProvider
-    val numSpeakers: Int get() = synchronized(engineLock) {
-        sharedEngine?.let { runCatching { it.numSpeakers() }.getOrDefault(0) } ?: 0
-    }
+    val isReady: Boolean get() = sharedSysTtsReady
+    val activeProvider: String
+        get() {
+            val cfg = runCatching {
+                (appContext as? ai.sol.next.SolNextApp)?.realtimeVoicePrefs?.state?.value
+            }.getOrNull()
+            return if (cfg?.hasCloudTtsConfigured == true) "cloud-tts" else "system-tts"
+        }
+    val numSpeakers: Int get() = VOICE_PRESETS.size
 
-    /** Returns the user's live preferred Kokoro v1.1 voice speaker ID from [ai.sol.next.settings.SolSettingsStore]. */
+    /** Returns the user's live preferred voice preset ID from [ai.sol.next.settings.SolSettingsStore]. */
     fun currentPreferredSid(): Int = resolvePreferredSid(appContext)
 
-    /** Lazily loads the Kokoro v1.1 24kHz HD model on `Dispatchers.Default` (never Main thread). */
+    /** Lazily binds the shared Android `TextToSpeech` instance off the Main thread. */
     suspend fun warmUp(): Boolean = withContext(Dispatchers.Default) {
-        ensureEngine() != null
+        ensureSystemTts() != null
     }
 
     /**
-     * Synthesizes [text] via a double-buffered clause pipeline, delivering `(samples, sampleRate)` to [onChunk].
-     * Return `true` from [onChunk] to continue or `false` to abort synthesis immediately.
+     * Synthesizes [text] into PCM float chunks `(samples, sampleRate)` via a double-buffered clause pipeline.
+     * Primarily used by [ai.sol.next.calls.SolLocalNeuralCallSession] to feed carrier call uplink pipes.
      *
-     * When [sid] is [USE_PREFERRED_SID] (`-1`, default), reads the user's current `SolSettingsStore.neuralVoiceSid`
-     * live so timbre changes in Settings or Live Voice take effect immediately on the very next utterance/clause.
-     *
-     * @return `true` if at least one non-empty audio chunk was synthesized (or aborted cleanly after starting).
+     * Priority:
+     * 1. Optional BYOK Cloud TTS (`/v1/audio/speech`, PCM 24 kHz) ONLY when `cloudTtsEnabled == true`.
+     * 2. Android built-in `TextToSpeech.synthesizeToFile(...)` (default, 0 MB bundled assets!).
      */
     fun synthesizeStream(
         text: String,
@@ -76,50 +77,29 @@ class SolLocalNeuralTts(context: Context) {
     ): Boolean {
         val clean = text.trim()
         if (clean.isEmpty()) return false
-        val initialEngine = ensureEngine() ?: return false
-        val preferredSid = if (sid >= 0) sid else currentPreferredSid()
-        val (sampleRate, safeSid, safeSpeed) = synchronized(engineLock) {
-            val live = sharedEngine ?: return false
-            if (live !== initialEngine) return false
-            val sr = runCatching { live.sampleRate() }.getOrDefault(DEFAULT_SAMPLE_RATE).coerceAtLeast(8_000)
-            val speakers = runCatching { live.numSpeakers() }.getOrDefault(1).coerceAtLeast(1)
-            val effectiveSid = resolveEffectiveSid(sid, preferredSid, speakers)
-            val effectiveSpeed = resolveEffectiveSpeed(speed, if (sid >= 0) sid else preferredSid, speakers)
-            Triple(sr, effectiveSid, effectiveSpeed)
-        }
-
+        val preferredSid = if (sid >= 0) normalizeVoiceSid(sid) else currentPreferredSid()
+        val effectiveSpeed = resolveEffectiveSpeed(speed, preferredSid, numSpeakers = 1)
         val sentences = splitIntoClauses(clean)
         if (sentences.isEmpty()) return false
+
+        val rtCfg = runCatching {
+            (appContext as? ai.sol.next.SolNextApp)?.realtimeVoicePrefs?.state?.value
+        }.getOrNull()
+
         return runPipelinedSynthesis(
             clauses = sentences,
             synthesizeClause = { clause ->
-                val synthInput = normalizeForKokoroLexicon(clause)
-                val audio = synchronized(engineLock) {
-                    val live = sharedEngine ?: return@runPipelinedSynthesis null
-                    if (live !== initialEngine) return@runPipelinedSynthesis null
-                    runCatching {
-                        live.generate(
-                            text = synthInput,
-                            sid = safeSid,
-                            speed = safeSpeed,
-                        )
-                    }.onFailure { err ->
-                        Log.w(TAG, "OfflineTts.generate failed: ${err.message}")
-                    }.getOrNull()
-                } ?: return@runPipelinedSynthesis null
-                if (audio.samples.isEmpty()) return@runPipelinedSynthesis null
-                val chunkSr = audio.sampleRate.takeIf { it >= 8_000 } ?: sampleRate
-                applyMicroRamp(audio.samples, chunkSr)
-                SynthChunk(audio.samples, chunkSr)
+                if (rtCfg != null && rtCfg.hasCloudTtsConfigured) {
+                    val cloudChunk = synthesizeClauseViaCloudPcm(clause, rtCfg)
+                    if (cloudChunk != null) return@runPipelinedSynthesis cloudChunk
+                }
+                synthesizeClauseViaSystemTts(clause, preferredSid, effectiveSpeed)
             },
             onChunk = onChunk,
         )
     }
 
-    /**
-     * End-to-end test helper for `@qa-verifier` on `emulator-5590`: synthesizes [text] at 24 kHz HD,
-     * writes a canonical PCM16 mono RIFF/WAVE file to [outPath], and returns timing/RTF metrics.
-     */
+    /** Test helper: synthesizes [text] into a canonical RIFF/WAVE file on disk and returns metrics. */
     fun synthesizeToWavFileForTest(
         text: String,
         outPath: String,
@@ -146,7 +126,7 @@ class SolLocalNeuralTts(context: Context) {
             true
         }
         val elapsedMs = (SystemClock.elapsedRealtime() - t0).coerceAtLeast(1L)
-        require(ok && totalSamples > 0) { "Local neural TTS produced empty audio" }
+        require(ok && totalSamples > 0) { "System/Cloud TTS produced empty audio" }
         val wav = encodePcm16ToWav(pcmOut.toByteArray(), sampleRate = outSr, channels = 1)
         val outFile = File(outPath)
         outFile.parentFile?.mkdirs()
@@ -154,7 +134,7 @@ class SolLocalNeuralTts(context: Context) {
         val audioDurationSec = totalSamples.toDouble() / outSr.toDouble()
         val rtf = if (audioDurationSec > 0.0) (elapsedMs / 1000.0) / audioDurationSec else 0.0
         return String.format(
-            java.util.Locale.US,
+            Locale.US,
             "OK|sr=%d|samples=%d|chunks=%d|ms=%d|audio_sec=%.2f|rtf=%.3f|path=%s",
             outSr, totalSamples, chunks, elapsedMs, audioDurationSec, rtf, outFile.absolutePath,
         )
@@ -162,285 +142,153 @@ class SolLocalNeuralTts(context: Context) {
 
     fun shutdown() {
         synchronized(engineLock) {
-            sharedEngine?.let { runCatching { it.release() } }
-            sharedEngine = null
-            sharedInitFailedUntilMs = 0L
+            runCatching { sharedSysTts?.shutdown() }
+            sharedSysTts = null
+            sharedSysTtsReady = false
         }
     }
 
-    private fun ensureEngine(): OfflineTts? {
-        sharedEngine?.let { return it }
-        val now = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L)
-        if (now > 0L && now < sharedInitFailedUntilMs) return null
-        if (isMainThread()) {
-            Log.w(TAG, "Refusing to initialize OfflineTts on Main thread")
-            return null
-        }
-        val files = listTtsAssets(appContext) ?: return null
-        val useMatcha = hasMatchaAssets(files)
-        val useKokoro = !useMatcha && hasKokoroAssets(files)
-        val useLegacyVits = !useMatcha && !useKokoro && hasLegacyVitsAssets(files)
-        if (!useMatcha && !useKokoro && !useLegacyVits) return null
-
-        return synchronized(engineLock) {
-            sharedEngine?.let { return@synchronized it }
-            val lockNow = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L)
-            if (lockNow > 0L && lockNow < sharedInitFailedUntilMs) return@synchronized null
-
-            val createdPair = when {
-                useMatcha -> initMatchaLocked(files)
-                useKokoro -> initKokoroLocked(files)
-                else -> initLegacyVitsLocked(files)
+    private fun synthesizeClauseViaCloudPcm(clause: String, cfg: SolRealtimeVoiceConfig): SynthChunk? {
+        val url = SolVoiceTts.buildCloudTtsSpeechUrl(cfg.cloudTtsBaseUrl)
+        if (!SolCloudAsrClient.isAllowedAsrUrl(url)) return null
+        val key = cfg.cloudTtsApiKey.trim()
+        if (key.isEmpty()) return null
+        val payload = SolVoiceTts.buildCloudTtsRequestJson(
+            model = cfg.cloudTtsModel,
+            voice = cfg.cloudTtsVoice,
+            input = clause.take(360),
+            responseFormat = "pcm",
+        )
+        val req = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer $key")
+            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        val pcmBytes = runCatching {
+            SolCloudAsrClient.sharedVoiceHttp.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                resp.body?.bytes()?.takeIf { it.size >= 4 }
             }
+        }.getOrNull() ?: return null
 
-            if (createdPair != null) {
-                val (created, chosenProvider) = createdPair
-                sharedEngine = created
-                sharedActiveProvider = chosenProvider
-                sharedInitFailedUntilMs = 0L
-                val arch = when {
-                    useMatcha -> "Matcha-TTS 3-Step + Vocos 16kHz Ultra-Fast Bilingual"
-                    useKokoro -> "Kokoro v1.1 24kHz HD Bilingual"
-                    else -> "AISHELL-3 VITS (legacy)"
-                }
-                Log.i(
-                    TAG,
-                    "Initialized on-device $arch TTS (provider=$chosenProvider, sr=${runCatching { created.sampleRate() }.getOrDefault(0)}, speakers=${runCatching { created.numSpeakers() }.getOrDefault(0)}, qnnHtp=${SolNeuralExecutionProvider.isQnnHtpAvailable()})",
+        // Some relays return a WAV container even when pcm was requested; parse either cleanly!
+        if (pcmBytes.size >= 44 && String(pcmBytes, 0, 4, Charsets.US_ASCII) == "RIFF") {
+            val (mono, sr) = SolLocalNeuralAsr.parseWavPcm16MonoWithRate(pcmBytes)
+            if (mono.isEmpty() || sr <= 0) return null
+            val floats = FloatArray(mono.size) { i -> mono[i] / 32768f }
+            applyMicroRamp(floats, sr)
+            return SynthChunk(floats, sr)
+        }
+        val count = pcmBytes.size / 2
+        val floats = FloatArray(count) { i ->
+            val lo = pcmBytes[i * 2].toInt() and 0xFF
+            val hi = pcmBytes[i * 2 + 1].toInt() shl 8
+            ((hi or lo).toShort()) / 32768f
+        }
+        applyMicroRamp(floats, DEFAULT_SAMPLE_RATE)
+        return SynthChunk(floats, DEFAULT_SAMPLE_RATE)
+    }
+
+    private fun synthesizeClauseViaSystemTts(clause: String, sid: Int, speed: Float): SynthChunk? {
+        val engine = ensureSystemTts() ?: return null
+        val tmpFile = runCatching {
+            File.createTempFile("sol_sys_tts_", ".wav", appContext.cacheDir)
+        }.getOrNull() ?: return null
+        val uttId = "sol_file_tts_${System.nanoTime()}"
+        val latch = CountDownLatch(1)
+        val success = AtomicBoolean(false)
+        fileSynthWaiters[uttId] = latch to success
+        try {
+            synchronized(synthCallLock) {
+                val preferEnglish = isEnglishVoiceSid(sid) && !containsCjk(clause)
+                val bestVoice = SolVoiceTts.selectBestLocalVoice(
+                    engine = engine,
+                    preferEnglish = preferEnglish,
+                    preferMale = sid == SID_ZH_MALE_CALM,
                 )
-                created
+                if (bestVoice != null) {
+                    runCatching { engine.setVoice(bestVoice) }
+                } else {
+                    runCatching {
+                        engine.setLanguage(if (preferEnglish) Locale.US else Locale.SIMPLIFIED_CHINESE)
+                    }
+                }
+                runCatching { engine.setSpeechRate(speed.coerceIn(0.6f, 1.8f)) }
+                val pitch = when (sid) {
+                    SID_ZH_FEMALE_WARM -> 1.04f
+                    SID_ZH_MALE_CALM -> 0.88f
+                    else -> 1.0f
+                }
+                runCatching { engine.setPitch(pitch) }
+                val rc = runCatching {
+                    engine.synthesizeToFile(clause, Bundle(), tmpFile, uttId)
+                }.getOrDefault(TextToSpeech.ERROR)
+                if (rc != TextToSpeech.SUCCESS) {
+                    fileSynthWaiters.remove(uttId)
+                    return null
+                }
+            }
+            val finished = runCatching { latch.await(FILE_SYNTH_TIMEOUT_MS, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+            if (!finished || !success.get() || !tmpFile.isFile || tmpFile.length() < 44L) {
+                return null
+            }
+            val wavBytes = runCatching { tmpFile.readBytes() }.getOrNull() ?: return null
+            val (mono, sr) = SolLocalNeuralAsr.parseWavPcm16MonoWithRate(wavBytes)
+            if (mono.isEmpty() || sr <= 0) return null
+            val floats = FloatArray(mono.size) { i -> mono[i] / 32768f }
+            applyMicroRamp(floats, sr)
+            return SynthChunk(floats, sr)
+        } catch (t: Throwable) {
+            Log.w(TAG, "System TTS file synthesis failed: ${t.message}")
+            return null
+        } finally {
+            fileSynthWaiters.remove(uttId)
+            runCatching { tmpFile.delete() }
+        }
+    }
+
+    private fun ensureSystemTts(): TextToSpeech? {
+        if (sharedSysTtsReady && sharedSysTts != null) return sharedSysTts
+        if (isMainThread()) return sharedSysTts
+        return synchronized(engineLock) {
+            if (sharedSysTtsReady && sharedSysTts != null) return@synchronized sharedSysTts
+            val readyLatch = CountDownLatch(1)
+            val initOk = AtomicBoolean(false)
+            val createdRef = AtomicReference<TextToSpeech?>(null)
+            val main = Handler(Looper.getMainLooper())
+            main.post {
+                val instance = runCatching {
+                    TextToSpeech(appContext) { status ->
+                        initOk.set(status == TextToSpeech.SUCCESS)
+                        readyLatch.countDown()
+                    }
+                }.onFailure {
+                    Log.w(TAG, "System TextToSpeech bind failed: ${it.message}")
+                    readyLatch.countDown()
+                }.getOrNull()
+                createdRef.set(instance)
+            }
+            val bound = runCatching { readyLatch.await(INIT_TIMEOUT_MS, TimeUnit.MILLISECONDS) }.getOrDefault(false)
+            val engine = createdRef.get()
+            if (bound && initOk.get() && engine != null) {
+                runCatching {
+                    engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) = Unit
+                        override fun onDone(utteranceId: String?) = completeFileWaiter(utteranceId, ok = true)
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) = completeFileWaiter(utteranceId, ok = false)
+                        override fun onError(utteranceId: String?, errorCode: Int) = completeFileWaiter(utteranceId, ok = false)
+                        override fun onStop(utteranceId: String?, interrupted: Boolean) = completeFileWaiter(utteranceId, ok = false)
+                    })
+                }
+                sharedSysTts = engine
+                sharedSysTtsReady = true
+                engine
             } else {
-                sharedInitFailedUntilMs = lockNow + INIT_RETRY_COOLDOWN_MS
+                runCatching { engine?.shutdown() }
                 null
             }
         }
-    }
-
-    private fun initMatchaLocked(files: Set<String>): Pair<OfflineTts, String>? {
-        val hasFsts = KOKORO_FST_FILES.all { it in files }
-        val hasEnLexicon = KOKORO_LEXICON_EN in files
-
-        // Pass 1: Zero-copy APK AssetManager mmap (ZERO disk extraction on cold start!).
-        // sherpa-onnx 2.0+ loads both Chinese pinyin (lexicon.txt) and English IPA (lexicon-us-en.txt)
-        // directly from AssetManager without needing espeak-ng-data on disk!
-        for (provider in SolNeuralExecutionProvider.int8ProviderCascade()) {
-            val withFst = if (hasFsts) {
-                runCatching {
-                    OfflineTts(
-                        assetManager = appContext.assets,
-                        config = buildMatchaConfig(hasEnLexicon = hasEnLexicon, withRuleFsts = true, fsRoot = null, provider = provider),
-                    )
-                }.onFailure { err ->
-                    Log.w(TAG, "Matcha asset-mmap init (provider=$provider, ruleFsts=true) failed: ${err.message}")
-                }.getOrNull()
-            } else null
-            if (withFst != null) return withFst to provider
-
-            val noFst = runCatching {
-                OfflineTts(
-                    assetManager = appContext.assets,
-                    config = buildMatchaConfig(hasEnLexicon = hasEnLexicon, withRuleFsts = false, fsRoot = null, provider = provider),
-                )
-            }.onFailure { err ->
-                Log.w(TAG, "Matcha asset-mmap init (provider=$provider, ruleFsts=false) failed: ${err.message}")
-            }.getOrNull()
-            if (noFst != null) return noFst to provider
-        }
-
-        // Pass 2: Full filesystem extraction fallback for strict OEM ROMs.
-        val baseDir = runCatching { appContext.noBackupFilesDir }.getOrNull() ?: appContext.filesDir
-        val rootDir = File(baseDir, MATCHA_EXTRACT_DIR_NAME).apply { mkdirs() }
-        if (!extractRemainingMatchaFiles(appContext, rootDir, files)) return null
-        for (provider in SolNeuralExecutionProvider.int8ProviderCascade()) {
-            val withFst = if (hasFsts) {
-                runCatching {
-                    OfflineTts(
-                        assetManager = null,
-                        config = buildMatchaConfig(hasEnLexicon = hasEnLexicon, withRuleFsts = true, fsRoot = rootDir, provider = provider),
-                    )
-                }.onFailure { err ->
-                    Log.w(TAG, "Matcha fs init (provider=$provider, ruleFsts=true) failed: ${err.message}")
-                }.getOrNull()
-            } else null
-            if (withFst != null) return withFst to provider
-
-            val noFst = runCatching {
-                OfflineTts(
-                    assetManager = null,
-                    config = buildMatchaConfig(hasEnLexicon = hasEnLexicon, withRuleFsts = false, fsRoot = rootDir, provider = provider),
-                )
-            }.onFailure { err ->
-                Log.w(TAG, "Matcha fs init (provider=$provider, ruleFsts=false) failed: ${err.message}")
-            }.getOrNull()
-            if (noFst != null) return noFst to provider
-        }
-        Log.e(TAG, "Matcha OfflineTts init failed completely across all providers")
-        return null
-    }
-
-    private fun initKokoroLocked(files: Set<String>): Pair<OfflineTts, String>? {
-        val dirs = ensureKokoroDirsExtracted(appContext) ?: run {
-            Log.e(TAG, "Failed to extract Kokoro espeak-ng-data/dict directories")
-            return null
-        }
-        val (rootDir, espeakDir, dictDir) = dirs
-        val hasFsts = KOKORO_FST_FILES.all { it in files }
-
-        // Pass 1: Zero-copy APK AssetManager mmap (MLAS CPU first for INT8 dynamic-quantized Kokoro -> xnnpack fallback).
-        for (provider in SolNeuralExecutionProvider.int8ProviderCascade()) {
-            val withFst = if (hasFsts) {
-                runCatching {
-                    OfflineTts(
-                        assetManager = appContext.assets,
-                        config = buildKokoroConfig(espeakDir, dictDir, withRuleFsts = true, fsRoot = null, provider = provider),
-                    )
-                }.onFailure { err ->
-                    Log.w(TAG, "Kokoro asset-mmap init (provider=$provider, ruleFsts=true) failed: ${err.message}")
-                }.getOrNull()
-            } else null
-            if (withFst != null) return withFst to provider
-
-            val noFst = runCatching {
-                OfflineTts(
-                    assetManager = appContext.assets,
-                    config = buildKokoroConfig(espeakDir, dictDir, withRuleFsts = false, fsRoot = null, provider = provider),
-                )
-            }.onFailure { err ->
-                Log.w(TAG, "Kokoro asset-mmap init (provider=$provider, ruleFsts=false) failed: ${err.message}")
-            }.getOrNull()
-            if (noFst != null) return noFst to provider
-        }
-
-        // Pass 2: Full filesystem extraction fallback (guaranteed 100% compatibility on any Android ROM).
-        if (!extractRemainingKokoroFiles(appContext, rootDir, files)) return null
-        for (provider in SolNeuralExecutionProvider.int8ProviderCascade()) {
-            val withFst = if (hasFsts) {
-                runCatching {
-                    OfflineTts(
-                        assetManager = null,
-                        config = buildKokoroConfig(espeakDir, dictDir, withRuleFsts = true, fsRoot = rootDir, provider = provider),
-                    )
-                }.onFailure { err ->
-                    Log.w(TAG, "Kokoro fs init (provider=$provider, ruleFsts=true) failed: ${err.message}")
-                }.getOrNull()
-            } else null
-            if (withFst != null) return withFst to provider
-
-            val noFst = runCatching {
-                OfflineTts(
-                    assetManager = null,
-                    config = buildKokoroConfig(espeakDir, dictDir, withRuleFsts = false, fsRoot = rootDir, provider = provider),
-                )
-            }.onFailure { err ->
-                Log.w(TAG, "Kokoro fs init (provider=$provider, ruleFsts=false) failed: ${err.message}")
-            }.getOrNull()
-            if (noFst != null) return noFst to provider
-        }
-        Log.e(TAG, "Kokoro OfflineTts init failed completely across all providers")
-        return null
-    }
-
-    private fun initLegacyVitsLocked(files: Set<String>): Pair<OfflineTts, String>? {
-        val hasFsts = LEGACY_FST_FILES.all { it in files }
-        for (provider in SolNeuralExecutionProvider.providerCascade()) {
-            val withFst = if (hasFsts) {
-                runCatching {
-                    OfflineTts(assetManager = appContext.assets, config = buildLegacyVitsConfig(withRuleFsts = true, provider = provider))
-                }.onFailure { err ->
-                    Log.w(TAG, "Legacy VITS init (provider=$provider, ruleFsts=true) failed: ${err.message}")
-                }.getOrNull()
-            } else null
-            if (withFst != null) return withFst to provider
-
-            val noFst = runCatching {
-                OfflineTts(assetManager = appContext.assets, config = buildLegacyVitsConfig(withRuleFsts = false, provider = provider))
-            }.onFailure { err ->
-                Log.w(TAG, "Legacy VITS init (provider=$provider, ruleFsts=false) failed: ${err.message}")
-            }.getOrNull()
-            if (noFst != null) return noFst to provider
-        }
-        Log.e(TAG, "Legacy VITS init failed completely")
-        return null
-    }
-
-    private fun buildMatchaConfig(
-        hasEnLexicon: Boolean,
-        withRuleFsts: Boolean,
-        fsRoot: File?,
-        provider: String,
-    ): OfflineTtsConfig {
-        val prefix = fsRoot?.absolutePath ?: TTS_ASSET_DIR
-        val ruleFsts = if (withRuleFsts) KOKORO_FST_FILES.joinToString(",") { "$prefix/$it" } else ""
-        val lexicon = if (hasEnLexicon) {
-            "$prefix/$MATCHA_LEXICON_FILE,$prefix/$KOKORO_LEXICON_EN"
-        } else {
-            "$prefix/$MATCHA_LEXICON_FILE"
-        }
-        // 2 threads on mobile big cores avoids small-core scheduling contention and gives minimum TTFA on Matcha+Vocos.
-        val cpuThreads = Runtime.getRuntime().availableProcessors().coerceIn(1, 2)
-        return OfflineTtsConfig(
-            model = OfflineTtsModelConfig(
-                matcha = OfflineTtsMatchaModelConfig(
-                    acousticModel = "$prefix/$MATCHA_ACOUSTIC_FILE",
-                    vocoder = "$prefix/$MATCHA_VOCODER_FILE",
-                    lexicon = lexicon,
-                    tokens = "$prefix/$TOKENS_FILE",
-                    dataDir = "",
-                    noiseScale = 0.60f,
-                    lengthScale = 1.0f,
-                ),
-                numThreads = cpuThreads,
-                debug = false,
-                provider = provider,
-            ),
-            ruleFsts = ruleFsts,
-        )
-    }
-
-    private fun buildKokoroConfig(
-        espeakDir: File,
-        dictDir: File,
-        withRuleFsts: Boolean,
-        fsRoot: File?,
-        provider: String,
-    ): OfflineTtsConfig {
-        val prefix = fsRoot?.absolutePath ?: TTS_ASSET_DIR
-        val ruleFsts = if (withRuleFsts) KOKORO_FST_FILES.joinToString(",") { "$prefix/$it" } else ""
-        val cpuThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
-        return OfflineTtsConfig(
-            model = OfflineTtsModelConfig(
-                kokoro = OfflineTtsKokoroModelConfig(
-                    model = "$prefix/$KOKORO_MODEL_FILE",
-                    voices = "$prefix/$KOKORO_VOICES_FILE",
-                    tokens = "$prefix/$TOKENS_FILE",
-                    dataDir = espeakDir.absolutePath,
-                    lexicon = "$prefix/$KOKORO_LEXICON_EN,$prefix/$KOKORO_LEXICON_ZH",
-                    dictDir = dictDir.absolutePath,
-                    lengthScale = 1.0f,
-                ),
-                numThreads = cpuThreads,
-                debug = false,
-                provider = provider,
-            ),
-            ruleFsts = ruleFsts,
-        )
-    }
-
-    private fun buildLegacyVitsConfig(withRuleFsts: Boolean, provider: String): OfflineTtsConfig {
-        val ruleFsts = if (withRuleFsts) LEGACY_RULE_FSTS else ""
-        val cpuThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
-        return OfflineTtsConfig(
-            model = OfflineTtsModelConfig(
-                vits = OfflineTtsVitsModelConfig(
-                    model = "$TTS_ASSET_DIR/$LEGACY_MODEL_FILE",
-                    lexicon = "$TTS_ASSET_DIR/$LEGACY_LEXICON_FILE",
-                    tokens = "$TTS_ASSET_DIR/$TOKENS_FILE",
-                ),
-                numThreads = cpuThreads,
-                debug = false,
-                provider = provider,
-            ),
-            ruleFsts = ruleFsts,
-        )
     }
 
     internal data class SynthChunk(val samples: FloatArray, val sampleRate: Int)
@@ -452,8 +300,13 @@ class SolLocalNeuralTts(context: Context) {
 
     companion object {
         private const val TAG = "SolLocalNeuralTts"
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private const val INIT_TIMEOUT_MS = 5_000L
+        private const val FILE_SYNTH_TIMEOUT_MS = 8_000L
+        private const val PREFETCH_BUFFER_CAPACITY = 2
+        private const val MICRO_RAMP_MS = 3
 
-        // Kokoro v1.1 Multi-Lang natural voice presets (103 speakers: 0..2 EN, 3..57 ZH female, 58..102 ZH male)
+        // Shared voice preset speaker IDs (kept 100% compatible with SolSettingsStore & Settings UI)
         const val SID_EN_MAPLE = 0
         const val SID_EN_SOL = 1
         const val SID_EN_VALE = 2
@@ -461,14 +314,11 @@ class SolLocalNeuralTts(context: Context) {
         const val SID_ZH_FEMALE_WARM = 5
         const val SID_ZH_MALE_CALM = 58
 
-        /** Sentinel telling [synthesizeStream] to resolve the user's active [ai.sol.next.settings.SolSettingsStore.neuralVoiceSid]. */
         const val USE_PREFERRED_SID = -1
-
         const val DEFAULT_SID = SID_ZH_FEMALE_CLEAR
         const val DEFAULT_SPEED = 1.12f
         const val DEFAULT_SAMPLE_RATE = 24_000
 
-        /** User-selectable 24 kHz Kokoro v1.1 Studio HD voice preset. */
         data class VoicePreset(
             val sid: Int,
             val labelZh: String,
@@ -497,19 +347,33 @@ class SolLocalNeuralTts(context: Context) {
         private const val SETTINGS_KEY_NEURAL_VOICE_SID = "neural_voice_sid_v1"
 
         private val activePreviewStopper = AtomicReference<(() -> Unit)?>(null)
+        private val engineLock = Any()
+        private val synthCallLock = Any()
+        private val fileSynthWaiters = ConcurrentHashMap<String, Pair<CountDownLatch, AtomicBoolean>>()
+        @Volatile private var sharedSysTts: TextToSpeech? = null
+        @Volatile private var sharedSysTtsReady = false
+
+        private val pipelineExecutor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "sol-tts-prefetch").apply { isDaemon = true }
+        }
+
+        private fun completeFileWaiter(utteranceId: String?, ok: Boolean) {
+            if (utteranceId == null) return
+            val waiter = fileSynthWaiters.remove(utteranceId) ?: return
+            waiter.second.set(ok)
+            waiter.first.countDown()
+        }
+
+        /** Android built-in TextToSpeech (plus optional BYOK Cloud TTS) is available with zero bundled ONNX assets. */
+        fun isAvailable(@Suppress("UNUSED_PARAMETER") context: Context): Boolean = true
 
         fun normalizeVoiceSid(sid: Int): Int = if (sid in VALID_VOICE_SIDS) sid else DEFAULT_SID
 
         fun isEnglishVoiceSid(sid: Int): Boolean = sid in SID_EN_MAPLE..SID_EN_VALE
 
-        /** Short natural audition sentence for the selected voice preset (Chinese or English). */
         fun previewSampleText(sid: Int): String =
             if (isEnglishVoiceSid(normalizeVoiceSid(sid))) PREVIEW_TEXT_EN else PREVIEW_TEXT_ZH
 
-        /**
-         * Reads the user's live Kokoro speaker ID from [ai.sol.next.SolNextApp.settings] (`neuralVoiceSid`),
-         * with a direct `SharedPreferences` fallback for non-`SolNextApp` contexts.
-         */
         fun resolvePreferredSid(context: Context): Int {
             val fromSettings = runCatching {
                 (context.applicationContext as? ai.sol.next.SolNextApp)?.settings?.neuralVoiceSid?.value
@@ -533,10 +397,6 @@ class SolLocalNeuralTts(context: Context) {
             return chosen.coerceIn(0, maxSpeaker)
         }
 
-        /**
-         * Resolves effective speaking rate: preserves explicit caller speed, and on single-speaker ultra-fast
-         * Matcha-TTS applies crisp distinct preset cadences so all 4 voice presets feel immediately responsive.
-         */
         internal fun resolveEffectiveSpeed(
             requestedSpeed: Float,
             presetSid: Int,
@@ -553,10 +413,6 @@ class SolLocalNeuralTts(context: Context) {
             return requestedSpeed.coerceIn(0.6f, 2.0f)
         }
 
-        /**
-         * Process-wide audition mutual exclusion: claiming a new preview slot stops any previous
-         * preview across [ai.sol.next.os.SolVoiceSpeaker] and [SolVoiceTts] so rapid taps never overlap.
-         */
         internal fun claimPreviewSlot(stopper: () -> Unit) {
             val prev = activePreviewStopper.getAndSet(stopper)
             if (prev != null && prev !== stopper) {
@@ -572,116 +428,7 @@ class SolLocalNeuralTts(context: Context) {
             val prev = activePreviewStopper.getAndSet(null)
             if (prev != null) runCatching { prev() }
         }
-        private const val INIT_RETRY_COOLDOWN_MS = 30_000L
-        private const val PREFETCH_BUFFER_CAPACITY = 2
-        private const val MICRO_RAMP_MS = 3
 
-        internal const val TTS_ASSET_DIR = "sol_neural_voice/tts"
-        // Primary 2026 Ultra-Fast Studio Bilingual TTS: Matcha-TTS 3-Step Flow Matching + Vocos 16kHz
-        internal const val MATCHA_ACOUSTIC_FILE = "model-steps-3.onnx"
-        internal const val MATCHA_VOCODER_FILE = "vocos-16khz-univ.onnx"
-        internal const val MATCHA_LEXICON_FILE = "lexicon.txt"
-        // Secondary multi-speaker Kokoro v1.1 support
-        internal const val KOKORO_MODEL_FILE = "model.int8.onnx"
-        internal const val KOKORO_VOICES_FILE = "voices.bin"
-        internal const val KOKORO_LEXICON_EN = "lexicon-us-en.txt"
-        internal const val KOKORO_LEXICON_ZH = "lexicon-zh.txt"
-        internal const val KOKORO_ESPEAK_DIR = "espeak-ng-data"
-        internal const val KOKORO_DICT_DIR = "dict"
-        internal const val TOKENS_FILE = "tokens.txt"
-        private val KOKORO_FST_FILES = listOf("phone-zh.fst", "date-zh.fst", "number-zh.fst")
-
-        // Legacy AISHELL-3 VITS fallback filenames
-        internal const val LEGACY_MODEL_FILE = "model.onnx"
-        internal const val LEGACY_LEXICON_FILE = "lexicon.txt"
-        internal const val MODEL_FILE = MATCHA_ACOUSTIC_FILE
-        internal const val LEXICON_FILE = MATCHA_LEXICON_FILE
-        private val LEGACY_FST_FILES = listOf("phone.fst", "date.fst", "number.fst", "new_heteronym.fst")
-        internal val LEGACY_RULE_FSTS = LEGACY_FST_FILES.joinToString(",") { "$TTS_ASSET_DIR/$it" }
-
-        private const val MATCHA_EXTRACT_DIR_NAME = "sol_matcha_zh_en"
-        private const val MATCHA_READY_MARKER = ".ready_matcha_v1"
-        private const val MATCHA_FULL_MARKER = ".ready_matcha_v1_full"
-        private const val EXTRACT_DIR_NAME = "sol_kokoro_v11"
-        private const val EXTRACT_READY_MARKER = ".ready_v11"
-        private const val EXTRACT_FULL_MARKER = ".ready_v11_full"
-
-        private val engineLock = Any()
-        @Volatile private var sharedEngine: OfflineTts? = null
-        @Volatile private var sharedActiveProvider: String = "cpu"
-        @Volatile private var sharedInitFailedUntilMs = 0L
-
-        private val pipelineExecutor = Executors.newSingleThreadExecutor { r ->
-            Thread(r, "sol-kokoro-prefetch").apply { isDaemon = true }
-        }
-
-        private val runtimeClassLoadable: Boolean by lazy {
-            runCatching {
-                Class.forName("com.k2fsa.sherpa.onnx.OfflineTts", false, SolLocalNeuralTts::class.java.classLoader)
-                true
-            }.getOrDefault(false)
-        }
-
-        private fun listTtsAssets(context: Context): Set<String>? {
-            if (!runtimeClassLoadable) return null
-            return runCatching { context.applicationContext.assets.list(TTS_ASSET_DIR)?.toSet() }.getOrNull()
-        }
-
-        internal fun hasMatchaAssets(files: Set<String>): Boolean =
-            MATCHA_ACOUSTIC_FILE in files &&
-                MATCHA_VOCODER_FILE in files &&
-                TOKENS_FILE in files &&
-                MATCHA_LEXICON_FILE in files
-
-        internal fun hasKokoroAssets(files: Set<String>): Boolean =
-            KOKORO_MODEL_FILE in files &&
-                KOKORO_VOICES_FILE in files &&
-                TOKENS_FILE in files &&
-                KOKORO_LEXICON_EN in files &&
-                KOKORO_LEXICON_ZH in files &&
-                KOKORO_ESPEAK_DIR in files &&
-                KOKORO_DICT_DIR in files
-
-        internal fun hasLegacyVitsAssets(files: Set<String>): Boolean =
-            LEGACY_MODEL_FILE in files && TOKENS_FILE in files && LEGACY_LEXICON_FILE in files
-
-        /** True when sherpa-onnx classes are present and Matcha+Vocos, Kokoro v1.1, or legacy VITS assets exist in APK assets. */
-        fun isAvailable(context: Context): Boolean {
-            val files = listTtsAssets(context) ?: return false
-            return hasMatchaAssets(files) || hasKokoroAssets(files) || hasLegacyVitsAssets(files)
-        }
-
-        private fun extractRemainingMatchaFiles(context: Context, targetDir: File, files: Set<String>): Boolean {
-            val fullMarker = File(targetDir, MATCHA_FULL_MARKER)
-            val required = listOf(
-                MATCHA_ACOUSTIC_FILE,
-                MATCHA_VOCODER_FILE,
-                TOKENS_FILE,
-                MATCHA_LEXICON_FILE,
-            ) + listOf(KOKORO_LEXICON_EN).filter { it in files } + KOKORO_FST_FILES.filter { it in files }
-            if (fullMarker.isFile && required.all { File(targetDir, it).isFile }) return true
-            return runCatching {
-                val am = context.applicationContext.assets
-                for (name in required) {
-                    val dst = File(targetDir, name)
-                    if (dst.isFile && dst.length() > 0L) continue
-                    val tmp = File(targetDir, "$name.tmp")
-                    am.open("$TTS_ASSET_DIR/$name").use { inp ->
-                        FileOutputStream(tmp).use { out -> inp.copyTo(out, bufferSize = 64 * 1024) }
-                    }
-                    if (!tmp.renameTo(dst)) {
-                        tmp.copyTo(dst, overwrite = true)
-                        tmp.delete()
-                    }
-                }
-                fullMarker.writeText("matcha_v1_full", Charsets.UTF_8)
-                true
-            }.onFailure { err ->
-                Log.e(TAG, "Failed extracting full Matcha fallback assets: ${err.message}", err)
-            }.getOrDefault(false)
-        }
-
-        /** One-shot helper for QA instrumentation tests (reuses process-wide Kokoro engine). */
         fun synthesizeToWavFileForTest(
             context: Context,
             text: String,
@@ -690,81 +437,8 @@ class SolLocalNeuralTts(context: Context) {
             speed: Float = DEFAULT_SPEED,
         ): String = SolLocalNeuralTts(context).synthesizeToWavFileForTest(text, outPath, sid, speed)
 
-        private fun ensureKokoroDirsExtracted(context: Context): Triple<File, File, File>? {
-            val baseDir = runCatching { context.applicationContext.noBackupFilesDir }.getOrNull()
-                ?: context.applicationContext.filesDir
-            val targetDir = File(baseDir, EXTRACT_DIR_NAME)
-            val marker = File(targetDir, EXTRACT_READY_MARKER)
-            val espeakDir = File(targetDir, KOKORO_ESPEAK_DIR)
-            val dictDir = File(targetDir, KOKORO_DICT_DIR)
-            if (marker.isFile && espeakDir.isDirectory && dictDir.isDirectory) {
-                return Triple(targetDir, espeakDir, dictDir)
-            }
-            val tmpDir = File(baseDir, "${EXTRACT_DIR_NAME}.tmp_${System.nanoTime()}")
-            return runCatching {
-                tmpDir.mkdirs()
-                val am = context.applicationContext.assets
-                copyAssetTree(am, "$TTS_ASSET_DIR/$KOKORO_ESPEAK_DIR", File(tmpDir, KOKORO_ESPEAK_DIR))
-                copyAssetTree(am, "$TTS_ASSET_DIR/$KOKORO_DICT_DIR", File(tmpDir, KOKORO_DICT_DIR))
-                File(tmpDir, EXTRACT_READY_MARKER).writeText("v1.1", Charsets.UTF_8)
-                if (targetDir.exists()) targetDir.deleteRecursively()
-                if (!tmpDir.renameTo(targetDir)) {
-                    targetDir.mkdirs()
-                    tmpDir.copyRecursively(targetDir, overwrite = true)
-                    tmpDir.deleteRecursively()
-                }
-                Triple(targetDir, File(targetDir, KOKORO_ESPEAK_DIR), File(targetDir, KOKORO_DICT_DIR))
-            }.onFailure { err ->
-                runCatching { tmpDir.deleteRecursively() }
-                Log.e(TAG, "Failed extracting Kokoro runtime dirs: ${err.message}", err)
-            }.getOrNull()
-        }
-
-        private fun extractRemainingKokoroFiles(context: Context, targetDir: File, files: Set<String>): Boolean {
-            val fullMarker = File(targetDir, EXTRACT_FULL_MARKER)
-            val required = listOf(
-                KOKORO_MODEL_FILE,
-                KOKORO_VOICES_FILE,
-                TOKENS_FILE,
-                KOKORO_LEXICON_EN,
-                KOKORO_LEXICON_ZH,
-            ) + KOKORO_FST_FILES.filter { it in files }
-            if (fullMarker.isFile && required.all { File(targetDir, it).isFile }) return true
-            return runCatching {
-                val am = context.applicationContext.assets
-                for (name in required) {
-                    val dst = File(targetDir, name)
-                    if (dst.isFile && dst.length() > 0L) continue
-                    val tmp = File(targetDir, "$name.tmp")
-                    am.open("$TTS_ASSET_DIR/$name").use { inp ->
-                        FileOutputStream(tmp).use { out -> inp.copyTo(out, bufferSize = 64 * 1024) }
-                    }
-                    if (!tmp.renameTo(dst)) {
-                        tmp.copyTo(dst, overwrite = true)
-                        tmp.delete()
-                    }
-                }
-                fullMarker.writeText("v1.1_full", Charsets.UTF_8)
-                true
-            }.onFailure { err ->
-                Log.e(TAG, "Failed extracting full Kokoro fallback assets: ${err.message}", err)
-            }.getOrDefault(false)
-        }
-
-        private fun copyAssetTree(am: AssetManager, assetPath: String, dest: File) {
-            val children = am.list(assetPath)
-            if (children.isNullOrEmpty()) {
-                dest.parentFile?.mkdirs()
-                am.open(assetPath).use { inp ->
-                    FileOutputStream(dest).use { out -> inp.copyTo(out, bufferSize = 32 * 1024) }
-                }
-            } else {
-                dest.mkdirs()
-                for (child in children) {
-                    copyAssetTree(am, "$assetPath/$child", File(dest, child))
-                }
-            }
-        }
+        internal fun containsCjk(text: String): Boolean =
+            text.any { it in '\u4E00'..'\u9FFF' || it in '\u3400'..'\u4DBF' }
 
         private fun isMainThread(): Boolean = runCatching {
             val main = Looper.getMainLooper()
@@ -773,8 +447,7 @@ class SolLocalNeuralTts(context: Context) {
 
         /**
          * Double-buffered producer-consumer synthesis pipeline (`capacity = 2`):
-         * while clause `N` is being played in [onChunk], clause `N+1` synthesizes concurrently in the background
-         * for 0 ms inter-clause gap. Returning `false` from [onChunk] aborts producer prefetch immediately.
+         * while clause `N` is being played in [onChunk], clause `N+1` synthesizes concurrently in the background.
          */
         internal fun runPipelinedSynthesis(
             clauses: List<String>,
@@ -791,6 +464,7 @@ class SolLocalNeuralTts(context: Context) {
 
             val queue = ArrayBlockingQueue<QueueItem>(PREFETCH_BUFFER_CAPACITY)
             val aborted = AtomicBoolean(false)
+            val producerDone = AtomicBoolean(false)
             val future = pipelineExecutor.submit {
                 try {
                     for (clause in clauses) {
@@ -805,9 +479,21 @@ class SolLocalNeuralTts(context: Context) {
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
                 } finally {
-                    if (!queue.offer(QueueItem.End)) {
-                        if (aborted.get()) queue.clear()
-                        queue.offer(QueueItem.End, 50L, TimeUnit.MILLISECONDS)
+                    try {
+                        while (!aborted.get() && !Thread.currentThread().isInterrupted) {
+                            if (queue.offer(QueueItem.End, 20L, TimeUnit.MILLISECONDS)) break
+                        }
+                        if (aborted.get()) {
+                            queue.clear()
+                            queue.offer(QueueItem.End)
+                        } else if (Thread.currentThread().isInterrupted) {
+                            queue.offer(QueueItem.End)
+                        }
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        queue.offer(QueueItem.End)
+                    } finally {
+                        producerDone.set(true)
                     }
                 }
             }
@@ -815,7 +501,11 @@ class SolLocalNeuralTts(context: Context) {
             var emittedAny = false
             try {
                 while (true) {
-                    val item = queue.take()
+                    val item = queue.poll(50L, TimeUnit.MILLISECONDS)
+                    if (item == null) {
+                        if ((producerDone.get() || future.isDone) && queue.isEmpty()) break
+                        continue
+                    }
                     when (item) {
                         QueueItem.End -> break
                         is QueueItem.Chunk -> {
@@ -844,10 +534,7 @@ class SolLocalNeuralTts(context: Context) {
             return emittedAny
         }
 
-        /**
-         * Applies a 3ms linear fade-in/fade-out micro-ramp (72 samples @ 24 kHz) in-place
-         * to eliminate AudioTrack click/pop artifacts at chunk boundaries.
-         */
+        /** Applies a 3 ms linear fade-in/fade-out micro-ramp in-place to eliminate click/pop artifacts. */
         internal fun applyMicroRamp(samples: FloatArray, sampleRate: Int = DEFAULT_SAMPLE_RATE): FloatArray {
             val n = samples.size
             if (n < 4 || sampleRate <= 0) return samples
@@ -860,61 +547,20 @@ class SolLocalNeuralTts(context: Context) {
             return samples
         }
 
-        private val CAMEL_SPLIT_LOWER_UPPER = Regex("""([a-z])([A-Z])""")
-        private val CAMEL_SPLIT_ACRONYM_WORD = Regex("""([A-Z]+)([A-Z][a-z])""")
-        private val KOKORO_LEXICON_OVERRIDES: List<Pair<Regex, String>> = listOf(
-            Regex("""\bwechat\b""", RegexOption.IGNORE_CASE) to "we chat",
-            Regex("""\bdeepseek\b""", RegexOption.IGNORE_CASE) to "deep seek",
-            Regex("""\bgithub\b""", RegexOption.IGNORE_CASE) to "git hub",
-            Regex("""\bwhatsapp\b""", RegexOption.IGNORE_CASE) to "what app",
-            Regex("""\bopenai\b""", RegexOption.IGNORE_CASE) to "open ai",
-            Regex("""\biphone\b""", RegexOption.IGNORE_CASE) to "i phone",
-            Regex("""\bipad\b""", RegexOption.IGNORE_CASE) to "i pad",
-            Regex("""\balipay\b""", RegexOption.IGNORE_CASE) to "ali pay",
-            Regex("""\bwifi\b""", RegexOption.IGNORE_CASE) to "wi-fi",
-            Regex("""\bapi\b""", RegexOption.IGNORE_CASE) to "a p i",
-            Regex("""\burl\b""", RegexOption.IGNORE_CASE) to "u r l",
-            Regex("""\bapk\b""", RegexOption.IGNORE_CASE) to "a p k",
-            Regex("""\bpdf\b""", RegexOption.IGNORE_CASE) to "p d f",
-            Regex("""\bsms\b""", RegexOption.IGNORE_CASE) to "s m s",
-            Regex("""\botp\b""", RegexOption.IGNORE_CASE) to "o t p",
-            Regex("""\bgps\b""", RegexOption.IGNORE_CASE) to "g p s",
-            Regex("""\bcpu\b""", RegexOption.IGNORE_CASE) to "c p u",
-            Regex("""\bgpu\b""", RegexOption.IGNORE_CASE) to "g p u",
-            Regex("""\bnpu\b""", RegexOption.IGNORE_CASE) to "n p u",
-            Regex("""\btts\b""", RegexOption.IGNORE_CASE) to "t t s",
-            Regex("""\basr\b""", RegexOption.IGNORE_CASE) to "a s r",
-            Regex("""\bvad\b""", RegexOption.IGNORE_CASE) to "v a d",
-            Regex("""\bllm\b""", RegexOption.IGNORE_CASE) to "l l m",
-            Regex("""\busb\b""", RegexOption.IGNORE_CASE) to "u s b",
-            Regex("""\bvip\b""", RegexOption.IGNORE_CASE) to "v i p",
-            Regex("""\bqq\b""", RegexOption.IGNORE_CASE) to "q q",
-        )
+        fun recommendedWriteShorts(sampleRate: Int): Int =
+            ((sampleRate.coerceAtLeast(8_000) * 40L) / 1000L).toInt().coerceIn(256, 1_024)
 
-        /**
-         * Normalizes CamelCase compounds and common tech acronyms into entries guaranteed present
-         * in Kokoro's `lexicon-us-en.txt` so `sherpa-onnx` never skips OOV English tokens like
-         * `WeChat`, `DeepSeek`, `WiFi`, or `API` during bilingual Chinese+English speech synthesis.
-         */
-        internal fun normalizeForKokoroLexicon(text: String): String {
-            if (text.isBlank()) return text
-            var s = text
-            for ((rx, replacement) in KOKORO_LEXICON_OVERRIDES) {
-                s = rx.replace(s, replacement)
-            }
-            s = CAMEL_SPLIT_LOWER_UPPER.replace(s, "$1 $2")
-            s = CAMEL_SPLIT_ACRONYM_WORD.replace(s, "$1 $2")
-            return s.replace(Regex("""\s+"""), " ").trim()
+        fun recommendedTailDrainMs(sampleRate: Int, bufferBytes: Int): Long {
+            val sr = sampleRate.coerceAtLeast(8_000)
+            val bufMs = if (bufferBytes > 0) (bufferBytes.toLong() * 1000L) / (sr.toLong() * 2L) else 90L
+            val minMs = if (sr <= 12_000) 180L else 60L
+            val maxMs = if (sr <= 12_000) 420L else 240L
+            return (bufMs + 40L).coerceIn(minMs, maxMs)
         }
 
         private fun isAsciiTokenChar(ch: Char): Boolean =
             ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '.'
 
-        /**
-         * Splits text into natural clauses optimized for ultra-low time-to-first-audio:
-         * - First clause cuts early (8–18 chars on punctuation, or 18 chars soft limit) so playback begins instantly.
-         * - Subsequent clauses cut on sentence boundaries or ~34 chars (never chopping mid-number/ASCII word).
-         */
         internal fun splitIntoClauses(text: String): List<String> {
             val raw = text.trim()
             if (raw.isEmpty()) return emptyList()
@@ -943,7 +589,6 @@ class SolLocalNeuralTts(context: Context) {
             return out
         }
 
-        /** Converts normalized float PCM (`-1f..1f`) to signed 16-bit PCM samples safely without overflow. */
         internal fun floatPcmToPcm16(samples: FloatArray, out: ShortArray = ShortArray(samples.size)): ShortArray {
             val n = minOf(samples.size, out.size)
             for (i in 0 until n) {

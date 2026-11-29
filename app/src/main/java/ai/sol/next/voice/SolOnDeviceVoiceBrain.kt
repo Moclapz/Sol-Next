@@ -28,8 +28,8 @@ import kotlin.math.abs
  * Sol Next Built-In Compact On-Device Realtime Voice Brain (`内置端侧小型实时语音系统`).
  *
  * Works **100% locally on-device with ZERO cloud model API keys and ZERO internet required**,
- * pairing seamlessly with our bundled 25MB `sherpa-onnx` Zipformer-CTC Streaming Neural ASR
- * and 29MB `AISHELL-3` Neural VITS Chinese TTS:
+ * pairing seamlessly with our zero-dependency [SolAcousticVad], Android Built-In `SpeechRecognizer`
+ * (or optional BYOK SOTA Cloud ASR), and Android Built-In `TextToSpeech` (or optional Cloud TTS):
  *  - Instant `<30ms` on-device phone & Background Virtual Display control (launch any installed app,
  *    open/close Virtual Screen, Back, Home, Volume, Torch, Timers/Alarms).
  *  - Live device telemetry & sensors (exact clock/date/weekday, live battery & charging, free storage).

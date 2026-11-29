@@ -284,7 +284,7 @@ object SolProviderGateway {
      * Parses a Deep-Link / New API / Sub2API deep-link (`ccswitch://v1/import?...`, `solnext://v1/import?...`)
      * OR a pasted JSON provider snippet into a clean [ImportedProvider].
      */
-    fun parseProviderImport(rawInput: String): ImportedProvider? {
+    fun parseCcSwitchImport(rawInput: String): ImportedProvider? {
         val raw = rawInput.trim()
         if (raw.isEmpty()) return null
 
@@ -324,7 +324,7 @@ object SolProviderGateway {
                 String(Base64.getDecoder().decode(padded), Charsets.UTF_8)
             }.getOrNull().orEmpty().trim()
             if (decoded.startsWith("{")) {
-                parseProviderImport(decoded)?.let { inner ->
+                parseCcSwitchImport(decoded)?.let { inner ->
                     return inner.copy(
                         displayName = params["name"]?.takeIf { it.isNotBlank() } ?: inner.displayName,
                         apiKey = params["apikey"] ?: params["api_key"] ?: params["key"] ?: params["token"] ?: inner.apiKey,

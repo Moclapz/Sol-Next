@@ -70,6 +70,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -87,6 +88,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -123,12 +125,12 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * Sol Next Material 3 Main Conversation & Task Execution Screen:
- * - Top bar: `[=]  Sol Next DeepSeek Flash ⌄    [✎] [Original Orbit Logo]` with anchored Model Dropdown
- * - Serene centered empty stage (`SolOrbitLogoMark` + `需要我为你做些什么？` + live Virtual Screen pill in Task Mode)
- * - Bottom luminous sky-blue (`对话`) / periwinkle-indigo (`任务`) atmospheric glow
+ * Sol Next Flagship Main Conversation & Task Execution Screen:
+ * - Top bar: `[=]  Sol Next DeepSeek Flash ⌄    [✎] [3D Spirit Fox Logo]` with anchored Model Dropdown
+ * - Serene centered welcome hero (`SolOrbitLogoMark` + bold greeting + 2x2 hairline starter cards)
+ * - Bottom luminous sky-blue (`对话`) / periwinkle-indigo (`任务`) studio atmospheric glow
  * - Centered `对话 | 任务` floating capsule toggle + 1-tap Virtual Screen status pill directly above the composer
- * - Built-in 4-stage on-device realtime voice (`边语音边执行任务` + full-screen voice stage)
+ * - Built-in supercharged realtime voice (`边语音边执行任务` + full-screen voice stage)
  */
 @Composable
 fun SolOrbitMainScreen(
@@ -183,6 +185,26 @@ fun SolOrbitMainScreen(
     onOpenVirtualPhoneOverlay: () -> Unit,
     onBringVirtualToMain: () -> Unit,
     onCloseVirtualDisplay: () -> Unit,
+    starPetState: ai.sol.next.pet.StarPetState? = null,
+    onOpenStarPet: () -> Unit = {},
+    onOpenSuperHub: () -> Unit = {},
+    runningParallelCount: Int = 0,
+    onOpenParallelTasks: () -> Unit = {},
+    onOpenDesktopCli: () -> Unit = {},
+    onOpenKnowledgeVault: () -> Unit = {},
+    onOpenThemeStudio: () -> Unit = {},
+    nowPlayingTitle: String? = null,
+    nowPlayingActive: Boolean = false,
+    onToggleMusicPlayPause: () -> Unit = {},
+    onNextMusicTrack: () -> Unit = {},
+    onOpenMusicPlayer: () -> Unit = {},
+    onOpenVideoPlayer: () -> Unit = {},
+    onOpenMapNav: () -> Unit = {},
+    onOpenOfficeWps: () -> Unit = {},
+    onOpenCarDriving: () -> Unit = {},
+    onOpenBluetoothHeadset: () -> Unit = {},
+    onOpenBatteryHealth: () -> Unit = {},
+    onOpenEssentialApp: (String) -> Unit = {},
     onToggleInChatVoice: () -> Unit,
     onOpenOrbitVoice: () -> Unit,
     onToggleVoiceMute: () -> Unit,
@@ -334,7 +356,7 @@ fun SolOrbitMainScreen(
         }
     }
 
-    val showJumpToBottomPill by remember {
+    val showJumpToBottomPill by remember(listState, hasMessagesInMode) {
         derivedStateOf { userScrolledUp && listState.canScrollForward && hasMessagesInMode }
     }
 
@@ -357,18 +379,18 @@ fun SolOrbitMainScreen(
             .background(palette.bg)
             .testTag("sol-orbit-main"),
     ) {
-        // Bottom atmospheric luminous wash
+        // Bottom atmospheric luminous studio wash
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(340.dp)
+                .height(320.dp)
                 .align(Alignment.BottomCenter)
                 .background(
                     Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.42f to animatedGlowColor.copy(alpha = if (palette.isDark) 0.28f else 0.34f),
-                        0.78f to animatedGlowColor.copy(alpha = if (palette.isDark) 0.56f else 0.72f),
-                        1.0f to animatedGlowColor.copy(alpha = if (palette.isDark) 0.70f else 0.88f),
+                        0.46f to animatedGlowColor.copy(alpha = if (palette.isDark) 0.22f else 0.26f),
+                        0.80f to animatedGlowColor.copy(alpha = if (palette.isDark) 0.44f else 0.56f),
+                        1.0f to animatedGlowColor.copy(alpha = if (palette.isDark) 0.58f else 0.72f),
                     ),
                 ),
         )
@@ -416,6 +438,72 @@ fun SolOrbitMainScreen(
                 )
             }
 
+            // 2B. Live Multi-Task Concurrent Banner (when 1+ background/parallel tasks are active)
+            AnimatedVisibility(visible = runningParallelCount > 0) {
+                OrbitParallelTasksPill(
+                    palette = palette,
+                    runningCount = runningParallelCount,
+                    onClick = onOpenParallelTasks,
+                )
+            }
+
+            // 2C. Live Mini Now-Playing Music Bar (appears naturally whenever music is loaded)
+            AnimatedVisibility(visible = !nowPlayingTitle.isNullOrBlank()) {
+                Surface(
+                    onClick = onOpenMusicPlayer,
+                    shape = SolShapes.Pill,
+                    color = palette.surface.copy(alpha = 0.96f),
+                    border = BorderStroke(0.5.dp, palette.ink.copy(alpha = 0.08f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OrbitIcon(
+                            kind = if (nowPlayingActive) OrbitIconKind.PLAY else OrbitIconKind.PAUSE,
+                            tint = palette.blue,
+                            size = 14.dp,
+                        )
+                        Text(
+                            text = if (nowPlayingActive) "正在播放 · ${nowPlayingTitle.orEmpty()}" else "已暂停 · ${nowPlayingTitle.orEmpty()}",
+                            style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                            color = palette.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Surface(
+                            onClick = onToggleMusicPlayPause,
+                            shape = SolShapes.Pill,
+                            color = palette.blueContainer.copy(alpha = 0.85f),
+                        ) {
+                            Text(
+                                text = if (nowPlayingActive) "暂停" else "播放",
+                                style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
+                                color = palette.onBlueContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                        Surface(
+                            onClick = onNextMusicTrack,
+                            shape = SolShapes.Pill,
+                            color = palette.ink.copy(alpha = 0.05f),
+                        ) {
+                            Text(
+                                text = "下一首",
+                                style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+                                color = palette.ink2,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
             // 3. Clean Native Material 3 Stage
             if (!hasMessagesInMode) {
                 OrbitCenteredIdleStage(
@@ -423,6 +511,22 @@ fun SolOrbitMainScreen(
                     isTaskMode = isTaskMode,
                     virtualScreen = virtualScreen,
                     activeAgent = activeAgent,
+                    starPetState = starPetState,
+                    runningParallelCount = runningParallelCount,
+                    onOpenStarPet = onOpenStarPet,
+                    onOpenSuperHub = onOpenSuperHub,
+                    onOpenParallelTasks = onOpenParallelTasks,
+                    onOpenDesktopCli = onOpenDesktopCli,
+                    onOpenKnowledgeVault = onOpenKnowledgeVault,
+                    onOpenThemeStudio = onOpenThemeStudio,
+                    onOpenMusicPlayer = onOpenMusicPlayer,
+                    onOpenVideoPlayer = onOpenVideoPlayer,
+                    onOpenMapNav = onOpenMapNav,
+                    onOpenOfficeWps = onOpenOfficeWps,
+                    onOpenCarDriving = onOpenCarDriving,
+                    onOpenBluetoothHeadset = onOpenBluetoothHeadset,
+                    onOpenBatteryHealth = onOpenBatteryHealth,
+                    onOpenEssentialApp = onOpenEssentialApp,
                     onOpenVirtualScreen = onOpenVirtualPhoneOverlay,
                     onQuickPrompt = { prompt ->
                         focusManager.clearFocus()
@@ -515,8 +619,8 @@ fun SolOrbitMainScreen(
                             },
                             shape = SolShapes.Pill,
                             color = palette.menuBg,
-                            shadowElevation = if (palette.isDark) 4.dp else 6.dp,
-                            border = BorderStroke(0.75.dp, palette.border),
+                            shadowElevation = if (palette.isDark) 3.dp else 5.dp,
+                            border = BorderStroke(0.5.dp, palette.ink.copy(alpha = 0.10f)),
                             modifier = Modifier.semantics { contentDescription = "回到底部查看最新消息" },
                         ) {
                             Row(
@@ -593,7 +697,7 @@ fun SolOrbitMainScreen(
                     isTaskMode -> "描述要执行的手机任务"
                     else -> "问问 Sol Next"
                 },
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
             )
         }
     }
@@ -615,9 +719,18 @@ private data class DisplayedConversationTurn(
     val genUi: SolGenerativeUiSpec?,
 )
 
+private data class OrbitStarterPromptCard(
+    val title: String,
+    val prompt: String,
+    val icon: OrbitIconKind,
+)
+
 /**
- * Sol Next Home Idle Center:
- * Clean centered Orbit Logo + crisp greeting + 1-tap Virtual Screen status pill in Task Mode.
+ * Sol Next Flagship Home Welcome Hero:
+ * - Centered 3D Research Spirit Fox Logo (`SolOrbitLogoMark`) floating over a soft airy studio halo
+ * - Optional compact interactive 3D Living Pet companion pill
+ * - Bold `24.sp` welcome greeting + spacious 2x2 hairline starter prompt cards
+ * - Calm single-row workspace rail with expandable system apps drawer (zero pill soup)
  */
 @Composable
 private fun OrbitCenteredIdleStage(
@@ -625,36 +738,121 @@ private fun OrbitCenteredIdleStage(
     isTaskMode: Boolean,
     virtualScreen: SolVirtualScreenStatus,
     activeAgent: SolAgentPersonaStore.SolAgentPersona? = null,
+    starPetState: ai.sol.next.pet.StarPetState? = null,
+    runningParallelCount: Int = 0,
+    onOpenStarPet: () -> Unit = {},
+    onOpenSuperHub: () -> Unit = {},
+    onOpenParallelTasks: () -> Unit = {},
+    onOpenDesktopCli: () -> Unit = {},
+    onOpenKnowledgeVault: () -> Unit = {},
+    onOpenThemeStudio: () -> Unit = {},
+    onOpenMusicPlayer: () -> Unit = {},
+    onOpenVideoPlayer: () -> Unit = {},
+    onOpenMapNav: () -> Unit = {},
+    onOpenOfficeWps: () -> Unit = {},
+    onOpenCarDriving: () -> Unit = {},
+    onOpenBluetoothHeadset: () -> Unit = {},
+    onOpenBatteryHealth: () -> Unit = {},
+    onOpenEssentialApp: (String) -> Unit = {},
     onOpenVirtualScreen: () -> Unit = {},
     onQuickPrompt: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val quickPrompts = remember(isTaskMode, activeAgent?.id) {
+    val starterCards = remember(isTaskMode, activeAgent?.id) {
         when {
-            activeAgent != null && activeAgent.starterPrompts.isNotEmpty() -> activeAgent.starterPrompts.take(3)
+            activeAgent != null && activeAgent.starterPrompts.isNotEmpty() -> {
+                val icons = listOf(OrbitIconKind.GEM, OrbitIconKind.EDIT, OrbitIconKind.SEARCH, OrbitIconKind.BRAIN)
+                activeAgent.starterPrompts.take(4).mapIndexed { index, prompt ->
+                    OrbitStarterPromptCard(
+                        title = "快捷指令 ${index + 1}",
+                        prompt = prompt,
+                        icon = icons[index % icons.size],
+                    )
+                }
+            }
             isTaskMode -> listOf(
-                "查一下今天天气与手机电量",
-                "打开高德地图搜索附近的咖啡馆",
-                "每天早上 8 点提醒我查看日程",
+                OrbitStarterPromptCard("天气与状态", "查一下今天天气与手机电量", OrbitIconKind.SEARCH),
+                OrbitStarterPromptCard("地图出行", "打开高德地图搜索附近的咖啡馆", OrbitIconKind.VIRTUAL_PHONE),
+                OrbitStarterPromptCard("定时提醒", "每天早上 8 点提醒我查看日程", OrbitIconKind.CLOCK),
+                OrbitStarterPromptCard("跨应用代办", "帮我整理今天的重要待办与消息", OrbitIconKind.LAYERS),
             )
             else -> listOf(
-                "联网查今天最新的 AI 科技动态",
-                "帮我起草一份简洁的本周工作周报",
-                "总结一下高效管理时间的核心方法",
+                OrbitStarterPromptCard("实时资讯", "联网查今天最新的 AI 科技动态", OrbitIconKind.SEARCH),
+                OrbitStarterPromptCard("高效写作", "帮我起草一份简洁的本周工作周报", OrbitIconKind.EDIT),
+                OrbitStarterPromptCard("深度思考", "总结一下高效管理时间的核心方法", OrbitIconKind.BRAIN),
+                OrbitStarterPromptCard("灵感规划", "为我规划一个轻松充实的周末行程", OrbitIconKind.CLOCK),
             )
         }
     }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val imeOpen = WindowInsets.ime.getBottom(density) > 0
+    var showSystemApps by remember { mutableStateOf(false) }
+    val hairlineColor = palette.ink.copy(alpha = if (palette.isDark) 0.11f else 0.08f)
+
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+            .padding(horizontal = 24.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        SolOrbitLogoMark(size = if (imeOpen) 38.dp else 48.dp)
-        Spacer(Modifier.height(if (imeOpen) 8.dp else 14.dp))
+        // Reserve clean top breathing clearance below the floating 3D Dynamic Island
+        if (!imeOpen) {
+            Spacer(Modifier.height(30.dp))
+        }
+        // Flagship 3D Research Spirit Fox Logo over soft airy studio radial halo
+        val haloSize = if (imeOpen) 66.dp else 94.dp
+        val logoSize = if (imeOpen) 44.dp else 64.dp
+        Box(
+            modifier = Modifier
+                .size(haloSize)
+                .background(
+                    brush = Brush.radialGradient(
+                        0.0f to palette.blue.copy(alpha = if (palette.isDark) 0.26f else 0.17f),
+                        0.55f to palette.blue.copy(alpha = if (palette.isDark) 0.10f else 0.06f),
+                        1.0f to Color.Transparent,
+                    ),
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            SolOrbitLogoMark(size = logoSize)
+        }
+
+        // Compact living companion pill right beneath the brand mark when Star Pet is active
+        if (starPetState != null && !imeOpen) {
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                onClick = onOpenStarPet,
+                shape = SolShapes.Pill,
+                color = palette.surface.copy(alpha = if (palette.isDark) 0.88f else 0.94f),
+                border = BorderStroke(0.5.dp, hairlineColor),
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 6.dp, end = 11.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    ai.sol.next.pet.SolStarPetAvatar(
+                        state = starPetState,
+                        size = 22.dp,
+                        onClick = onOpenStarPet,
+                    )
+                    val streakSuffix = if (starPetState.streakDays > 0) " · 第${starPetState.streakDays}天" else ""
+                    val waterSuffix = if (starPetState.waterCupsToday > 0) " · 喝水${starPetState.waterCupsToday}/8" else ""
+                    Text(
+                        text = "${starPetState.name} · ${starPetState.mood.labelZh}$streakSuffix$waterSuffix",
+                        style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+                        color = palette.ink2,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    OrbitIcon(OrbitIconKind.CHEVRON_RIGHT, palette.ink3, 12.dp)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(if (imeOpen) 8.dp else 16.dp))
 
         if (isTaskMode && !imeOpen) {
             val isVdReadyOrActive = virtualScreen.active || virtualScreen.ready
@@ -668,12 +866,12 @@ private fun OrbitCenteredIdleStage(
             Surface(
                 onClick = onOpenVirtualScreen,
                 shape = SolShapes.Pill,
-                color = if (isVdReadyOrActive) palette.greenSoft else palette.surface,
+                color = if (isVdReadyOrActive) palette.greenSoft else palette.surface.copy(alpha = 0.94f),
                 border = BorderStroke(
-                    0.75.dp,
-                    if (isVdReadyOrActive) palette.green.copy(alpha = 0.35f) else palette.border,
+                    0.5.dp,
+                    if (isVdReadyOrActive) palette.green.copy(alpha = 0.28f) else hairlineColor,
                 ),
-                modifier = Modifier.padding(bottom = 10.dp),
+                modifier = Modifier.padding(bottom = 12.dp),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -682,7 +880,7 @@ private fun OrbitCenteredIdleStage(
                 ) {
                     Box(
                         Modifier
-                            .size(6.5.dp)
+                            .size(6.dp)
                             .clip(CircleShape)
                             .background(if (isVdReadyOrActive) palette.green else palette.amber),
                     )
@@ -697,57 +895,275 @@ private fun OrbitCenteredIdleStage(
             }
         }
 
+        val warmGreeting = remember {
+            val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            when (h) {
+                in 5..10 -> "早安，今天想先搞定哪件事？"
+                in 11..13 -> "午安，需要我顺手办点什么？"
+                in 14..17 -> "下午好，一起推进今天的目标"
+                in 18..22 -> "晚上好，想聊点什么或做份复盘？"
+                else -> "夜深了，交给我来帮你快速收尾"
+            }
+        }
         Text(
             text = when {
                 activeAgent != null -> "「${activeAgent.name}」已就绪"
-                isTaskMode -> "需要我在虚拟屏帮你完成什么？"
-                else -> "需要我为你做些什么？"
+                isTaskMode -> "告诉我，我来帮你直接办妥"
+                else -> warmGreeting
             },
             style = SolType.Title.copy(
-                fontSize = if (isTaskMode || activeAgent != null) 22.sp else 25.sp,
-                fontWeight = FontWeight.Normal,
-                letterSpacing = (-0.3).sp,
-                lineHeight = 32.sp,
+                fontSize = if (imeOpen) 20.sp else 24.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.45).sp,
+                lineHeight = if (imeOpen) 28.sp else 32.sp,
             ),
             color = palette.ink,
             textAlign = TextAlign.Center,
         )
-        if (activeAgent != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = activeAgent.subtitle,
-                style = SolType.Micro.copy(fontSize = 13.sp),
-                color = palette.ink3,
-                textAlign = TextAlign.Center,
-            )
-        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = when {
+                activeAgent != null -> activeAgent.subtitle
+                isTaskMode -> "独立虚拟屏静默执行，主屏随时对话无打扰"
+                else -> "写作、深度研究、实时语音与跨应用智能代办"
+            },
+            style = SolType.Micro.copy(fontSize = 13.sp, lineHeight = 19.sp),
+            color = palette.ink3,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+
         AnimatedVisibility(visible = !imeOpen) {
             Column(
                 modifier = Modifier
-                    .padding(top = 20.dp, bottom = 10.dp)
+                    .padding(top = 24.dp, bottom = 8.dp)
                     .fillMaxWidth()
-                    .widthIn(max = 360.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .widthIn(max = 404.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                quickPrompts.forEach { suggestion ->
-                    Surface(
-                        onClick = { onQuickPrompt(suggestion) },
-                        shape = SolShapes.Pill,
-                        color = palette.surface.copy(alpha = if (palette.isDark) 0.92f else 0.88f),
-                        border = BorderStroke(0.75.dp, palette.border),
+                // Spacious 2x2 starter prompt cards with crisp 0.5dp hairline borders
+                starterCards.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text(
-                            text = suggestion,
-                            style = SolType.Body.copy(fontSize = 13.5.sp),
-                            color = palette.ink2,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                        pair.forEach { card ->
+                            Surface(
+                                onClick = { onQuickPrompt(card.prompt) },
+                                shape = RoundedCornerShape(18.dp),
+                                color = palette.surface.copy(alpha = if (palette.isDark) 0.90f else 0.94f),
+                                border = BorderStroke(0.5.dp, hairlineColor),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 84.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        OrbitIcon(
+                                            kind = card.icon,
+                                            tint = palette.blue.copy(alpha = 0.88f),
+                                            size = 14.dp,
+                                        )
+                                        Text(
+                                            text = card.title,
+                                            style = SolType.BodyStrong.copy(
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            color = palette.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Text(
+                                        text = card.prompt,
+                                        style = SolType.Micro.copy(
+                                            fontSize = 12.sp,
+                                            lineHeight = 17.sp,
+                                        ),
+                                        color = palette.ink3,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                        if (pair.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                // Serene single-row studio shortcut rail (calm 0.5dp hairlines, zero emoji clutter)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OrbitHomeStudioChip(
+                        palette = palette,
+                        icon = OrbitIconKind.GEM,
+                        label = "效率工坊",
+                        accent = true,
+                        onClick = onOpenSuperHub,
+                    )
+                    OrbitHomeStudioChip(
+                        palette = palette,
+                        icon = OrbitIconKind.LAYERS,
+                        label = if (runningParallelCount > 0) "并发任务 ($runningParallelCount)" else "并发任务",
+                        accent = runningParallelCount > 0,
+                        onClick = onOpenParallelTasks,
+                    )
+                    OrbitHomeStudioChip(
+                        palette = palette,
+                        icon = OrbitIconKind.VIRTUAL_PHONE,
+                        label = "远程编程",
+                        onClick = onOpenDesktopCli,
+                    )
+                    OrbitHomeStudioChip(
+                        palette = palette,
+                        icon = OrbitIconKind.GRID_LIBRARY,
+                        label = "知识库",
+                        onClick = onOpenKnowledgeVault,
+                    )
+                    OrbitHomeStudioChip(
+                        palette = palette,
+                        icon = OrbitIconKind.TOOLS,
+                        label = "主题工坊",
+                        onClick = onOpenThemeStudio,
+                    )
+                    OrbitHomeStudioChip(
+                        palette = palette,
+                        icon = if (showSystemApps) OrbitIconKind.CHEVRON_UP else OrbitIconKind.CHEVRON_DOWN,
+                        label = if (showSystemApps) "收起工具" else "内置应用",
+                        onClick = { showSystemApps = !showSystemApps },
+                    )
+                }
+
+                // Expandable Built-In System & Studio Apps rail (keeps initial hero spacious & serene)
+                AnimatedVisibility(visible = showSystemApps) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val builtInApps = listOf(
+                            Triple(OrbitIconKind.PHONE_CALL, "拨号", { onOpenEssentialApp("dialer") }),
+                            Triple(OrbitIconKind.FILE, "文档/WPS", onOpenOfficeWps),
+                            Triple(OrbitIconKind.MIC, "车载投屏", onOpenCarDriving),
+                            Triple(OrbitIconKind.SPEAKER, "蓝牙耳机", onOpenBluetoothHeadset),
+                            Triple(OrbitIconKind.BRAIN, "电池健康", onOpenBatteryHealth),
+                            Triple(OrbitIconKind.PLAY, "Hi-Res 音乐", onOpenMusicPlayer),
+                            Triple(OrbitIconKind.PLAY, "影音播放", onOpenVideoPlayer),
+                            Triple(OrbitIconKind.SEARCH, "离线地图", onOpenMapNav),
+                            Triple(OrbitIconKind.SEARCH, "轻浏览器", { onOpenEssentialApp("browser") }),
+                            Triple(OrbitIconKind.TOOLS, "计算器", { onOpenEssentialApp("calculator") }),
+                            Triple(OrbitIconKind.CLOCK, "时钟日历", { onOpenEssentialApp("clock") }),
+                            Triple(OrbitIconKind.MIC, "录音手电", { onOpenEssentialApp("recorder") }),
                         )
+                        builtInApps.forEach { (icon, label, action) ->
+                            OrbitHomeStudioChip(
+                                palette = palette,
+                                icon = icon,
+                                label = label,
+                                onClick = action,
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OrbitHomeStudioChip(
+    palette: OrbitPalette,
+    icon: OrbitIconKind,
+    label: String,
+    accent: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val borderColor = if (accent) {
+        palette.blue.copy(alpha = 0.24f)
+    } else {
+        palette.ink.copy(alpha = if (palette.isDark) 0.11f else 0.08f)
+    }
+    Surface(
+        onClick = onClick,
+        shape = SolShapes.Pill,
+        color = if (accent) palette.blueContainer.copy(alpha = 0.80f) else palette.surface.copy(alpha = 0.88f),
+        border = BorderStroke(0.5.dp, borderColor),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            OrbitIcon(
+                kind = icon,
+                tint = if (accent) palette.onBlueContainer else palette.ink2,
+                size = 13.dp,
+            )
+            Text(
+                text = label,
+                style = SolType.Micro.copy(
+                    fontSize = 12.sp,
+                    fontWeight = if (accent) FontWeight.SemiBold else FontWeight.Medium,
+                ),
+                color = if (accent) palette.onBlueContainer else palette.ink2,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OrbitParallelTasksPill(
+    palette: OrbitPalette,
+    runningCount: Int,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = SolShapes.Pill,
+        color = palette.blueContainer.copy(alpha = 0.85f),
+        border = BorderStroke(0.5.dp, palette.blue.copy(alpha = 0.22f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .testTag("orbit-parallel-tasks-banner"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OrbitIcon(OrbitIconKind.LAYERS, palette.onBlueContainer, 14.dp)
+            Text(
+                text = "$runningCount 个任务正在并发运行 · 点击集中管理",
+                style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                color = palette.onBlueContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            OrbitIcon(OrbitIconKind.CHEVRON_RIGHT, palette.onBlueContainer, 14.dp)
         }
     }
 }
@@ -764,7 +1180,8 @@ private fun OrbitOtaPill(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(SolShapes.Pill)
-            .background(palette.blueContainer)
+            .background(palette.blueContainer.copy(alpha = 0.85f))
+            .border(0.5.dp, palette.blue.copy(alpha = 0.22f), SolShapes.Pill)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1057,7 +1474,7 @@ private data class ParsedStepAuditLine(
 )
 
 private val STEP_TIME_REGEX = Regex("""^\[(\d{2}:\d{2}:\d{2})]\s*(.*)$""")
-private val STEP_PREFIX_SYMBOL_REGEX = Regex("""^([✓✗⚡👁🗺️]+)\s*(.*)$""")
+private val STEP_PREFIX_SYMBOL_REGEX = Regex("""^([✓✗✕⚡👁🗺\uFE0F▶⚠⟳🧭]+)\s*(.*)$""")
 
 private fun parseStepAuditLogs(rawLogs: List<String>): List<ParsedStepAuditLine> {
     val result = ArrayList<ParsedStepAuditLine>(rawLogs.size)
@@ -1074,7 +1491,7 @@ private fun parseStepAuditLogs(rawLogs: List<String>): List<ParsedStepAuditLine>
         if (body.isEmpty() || body == lastText) continue
         lastText = body
         val state = when {
-            sym.contains('✗') || body.contains("失败") || body.contains("重试") -> StepAuditState.WARN
+            sym.contains('✗') || sym.contains('✕') || sym.contains('⚠') || body.contains("失败") || body.contains("重试") -> StepAuditState.WARN
             sym.contains('⚡') -> StepAuditState.FAST
             else -> StepAuditState.DONE
         }
@@ -1128,12 +1545,12 @@ private fun LiveTaskElapsedBadge(
     Text(
         text = formatted,
         style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-        color = palette.blue,
+        color = palette.onBlueContainer,
         maxLines = 1,
         softWrap = false,
         modifier = Modifier
             .clip(SolShapes.Pill)
-            .background(palette.blueContainer.copy(alpha = 0.65f))
+            .background(palette.blueContainer.copy(alpha = 0.78f))
             .padding(horizontal = 7.dp, vertical = 2.dp),
     )
 }
@@ -1157,98 +1574,185 @@ private fun OrbitExecutionAccordion(
     onRegenerate: () -> Unit,
 ) {
     val parsedLogs = remember(logs) { parseStepAuditLogs(logs) }
+    val humanLogs = remember(parsedLogs) {
+        parsedLogs.map { step -> step to ai.sol.next.core.hyper.SolHumanStepNarrator.humanize(step.text) }
+    }
+    val liveStatusHeadline = remember(statusHint, parsedLogs) {
+        val raw = statusHint.ifBlank { parsedLogs.lastOrNull()?.text.orEmpty() }
+        if (raw.isBlank()) "正在为你规划最优执行方案…"
+        else ai.sol.next.core.hyper.SolHumanStepNarrator.humanize(raw).headline
+    }
+    val hasParallelSteps = remember(humanLogs) { humanLogs.any { it.second.isParallel } }
     var showAllSteps by remember(turnId) { mutableStateOf(false) }
-    val stepCount = parsedLogs.size.coerceAtLeast(if (isRunning) 1 else 0)
+    var replaying by remember(turnId) { mutableStateOf(false) }
+    var replayIndex by remember(turnId) { mutableStateOf(-1) }
+    var replayFast by remember(turnId) { mutableStateOf(false) }
+    var replayRunToken by remember(turnId) { mutableStateOf(0) }
+    val latestFast by rememberUpdatedState(replayFast)
+    val stepCount = humanLogs.size.coerceAtLeast(if (isRunning) 1 else 0)
+    val replaySessionActive = replaying || replayIndex in humanLogs.indices
+
+    LaunchedEffect(replaying, replayRunToken, humanLogs.size) {
+        if (!replaying) return@LaunchedEffect
+        if (humanLogs.size < 2) {
+            replaying = false
+            replayIndex = -1
+            return@LaunchedEffect
+        }
+        showAllSteps = true
+        val startAt = if (replayIndex in 0 until humanLogs.lastIndex) replayIndex else 0
+        for (i in startAt..humanLogs.lastIndex) {
+            replayIndex = i
+            delay(if (latestFast) 380L else 720L)
+        }
+        replaying = false
+        delay(2_200L)
+        if (!replaying && replayIndex == humanLogs.lastIndex) {
+            replayIndex = -1
+        }
+    }
+
+    val statusTitle = when {
+        replaying && replayIndex in humanLogs.indices -> "回放第 ${replayIndex + 1}/${humanLogs.size} 步"
+        !replaying && replayIndex in 0 until humanLogs.lastIndex -> "已暂停 · 第 ${replayIndex + 1}/${humanLogs.size} 步"
+        isRunning -> "执行中 · 第 $stepCount 步"
+        isStopped -> "已暂停 · 完成 ${humanLogs.size} 步"
+        else -> "已完成 ${stepCount.coerceAtLeast(1)} 步"
+    }
 
     val headerLabel = when {
-        isRunning -> statusHint.ifBlank { parsedLogs.lastOrNull()?.text ?: "正在执行任务…" }
-        isStopped -> "已停止执行 · 审计记录 (${parsedLogs.size} 步)"
-        else -> "思考与执行审计记录 (${stepCount.coerceAtLeast(1)} 步)"
+        replaySessionActive && replayIndex in humanLogs.indices -> humanLogs[replayIndex].second.headline
+        isRunning -> liveStatusHeadline
+        isStopped -> humanLogs.lastOrNull()?.second?.headline ?: "已暂停本次执行，可展开查看过程"
+        else -> humanLogs.lastOrNull()?.second?.headline ?: "点此展开查看全部执行过程"
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(palette.surface)
-            .border(0.8.dp, palette.border, RoundedCornerShape(16.dp)),
+            .border(0.5.dp, palette.ink.copy(alpha = if (palette.isDark) 0.11f else 0.08f), RoundedCornerShape(18.dp)),
     ) {
-        Row(
+        // 2-tier calm header: Row 1 holds compact status + controls; Row 2 gives the headline full width on 360dp phones!
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onToggle)
+                .clickable {
+                    if (expanded) {
+                        replaying = false
+                        replayIndex = -1
+                        onToggle()
+                    } else if (replaying) {
+                        replaying = false
+                        replayIndex = -1
+                    } else {
+                        onToggle()
+                    }
+                }
                 .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Box(
-                Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(
-                        when {
-                            isRunning -> palette.blue
-                            isStopped -> palette.ink3
-                            else -> palette.green
-                        },
-                    ),
-            )
-            if (isRunning && stepCount > 0) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                isRunning || replaying -> palette.blue
+                                isStopped -> palette.ink3
+                                else -> palette.green
+                            },
+                        ),
+                )
                 Text(
-                    text = "第 $stepCount 步",
-                    style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-                    color = palette.onBlueContainer,
+                    text = statusTitle,
+                    style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                    color = if (isRunning || replaySessionActive) palette.onBlueContainer else palette.ink,
                     maxLines = 1,
                     softWrap = false,
-                    modifier = Modifier
-                        .clip(SolShapes.Pill)
-                        .background(palette.blueContainer)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                )
-            }
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                AnimatedContent(
-                    targetState = headerLabel,
-                    transitionSpec = {
-                        (slideInVertically { it / 2 } + fadeIn(tween(140))) togetherWith
-                            (slideOutVertically { -it / 2 } + fadeOut(tween(110)))
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (isRunning || replaySessionActive) {
+                        Modifier
+                            .clip(SolShapes.Pill)
+                            .background(palette.blueContainer)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    } else {
+                        Modifier
                     },
-                    label = "exec_step_headline",
-                ) { curLabel ->
+                )
+                Spacer(Modifier.weight(1f))
+                LiveTaskElapsedBadge(
+                    turnId = turnId,
+                    isRunning = isRunning,
+                    totalMs = totalMs,
+                    palette = palette,
+                )
+                if (isRunning) {
                     Text(
-                        text = curLabel,
-                        style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
-                        color = palette.ink2,
+                        text = "停止",
+                        style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
+                        color = palette.red,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
+                        modifier = Modifier
+                            .clip(SolShapes.Pill)
+                            .background(palette.redSoft)
+                            .clickable(onClick = onStop)
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                    )
+                } else if (humanLogs.size >= 2) {
+                    Text(
+                        text = if (replaying) "暂停" else "▶ 回放",
+                        style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                        color = palette.onBlueContainer,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .clip(SolShapes.Pill)
+                            .background(palette.blueContainer)
+                            .clickable {
+                                if (replaying) {
+                                    replaying = false
+                                } else {
+                                    if (!expanded) onToggle()
+                                    if (replayIndex !in 0 until humanLogs.lastIndex) {
+                                        replayIndex = 0
+                                    }
+                                    replaying = true
+                                }
+                            }
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
                     )
                 }
-            }
-            LiveTaskElapsedBadge(
-                turnId = turnId,
-                isRunning = isRunning,
-                totalMs = totalMs,
-                palette = palette,
-            )
-            if (isRunning) {
-                Text(
-                    text = "停止",
-                    style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
-                    color = palette.red,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .clip(SolShapes.Pill)
-                        .background(palette.redSoft)
-                        .clickable(onClick = onStop)
-                        .padding(horizontal = 9.dp, vertical = 3.dp),
+                OrbitIcon(
+                    kind = if (expanded) OrbitIconKind.CHEVRON_UP else OrbitIconKind.CHEVRON_DOWN,
+                    tint = palette.ink3,
+                    size = 16.dp,
                 )
             }
-            OrbitIcon(
-                kind = if (expanded) OrbitIconKind.CHEVRON_UP else OrbitIconKind.CHEVRON_DOWN,
-                tint = palette.ink3,
-                size = 16.dp,
-            )
+            AnimatedContent(
+                targetState = headerLabel,
+                transitionSpec = {
+                    (slideInVertically { it / 2 } + fadeIn(tween(140))) togetherWith
+                        (slideOutVertically { -it / 2 } + fadeOut(tween(110)))
+                },
+                label = "exec_step_headline",
+            ) { curLabel ->
+                Text(
+                    text = curLabel,
+                    style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
+                    color = palette.ink2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
         // Live Virtual Screen / Accessibility Mode Strip while running or expanded on a task turn
@@ -1264,6 +1768,7 @@ private fun OrbitExecutionAccordion(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1300,31 +1805,129 @@ private fun OrbitExecutionAccordion(
                     }
                 }
 
-                if (steerCount > 0) {
+                if (hasParallelSteps) {
                     Text(
-                        text = "已实时调整 $steerCount 次",
-                        style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
-                        color = palette.blue,
+                        text = if (isRunning) "⚡ 多分身并发中" else "⚡ 多分身并行完成",
+                        style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                        color = palette.onBlueContainer,
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier
                             .clip(SolShapes.Pill)
-                            .background(palette.blueContainer.copy(alpha = 0.65f))
+                            .background(palette.blueContainer)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+
+                if (steerCount > 0) {
+                    Text(
+                        text = "已实时调整 $steerCount 次",
+                        style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                        color = palette.onBlueContainer,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .clip(SolShapes.Pill)
+                            .background(palette.blueContainer.copy(alpha = 0.78f))
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
             }
         }
 
-        AnimatedVisibility(visible = expanded && (parsedLogs.isNotEmpty() || isRunning)) {
+        AnimatedVisibility(visible = (expanded || replaying) && (humanLogs.isNotEmpty() || isRunning)) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (!isRunning && humanLogs.size >= 2 && replaySessionActive) {
+                    val progressFraction = ((replayIndex + 1).coerceAtLeast(0).toFloat() / humanLogs.size.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.blueContainer.copy(alpha = 0.82f))
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = when {
+                                    replaying -> "过程回放中 · ${(replayIndex + 1).coerceAtLeast(1)}/${humanLogs.size}"
+                                    replayIndex in 0 until humanLogs.lastIndex -> "回放已暂停 · ${(replayIndex + 1)}/${humanLogs.size}"
+                                    else -> "回放完成 · ${humanLogs.size} 步全览"
+                                },
+                                style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                                color = palette.onBlueContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = if (replayFast) "2x 速" else "1x 速",
+                                    style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                                    color = palette.ink2,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier
+                                        .clip(SolShapes.Pill)
+                                        .background(palette.surface)
+                                        .clickable { replayFast = !replayFast }
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                )
+                                Text(
+                                    text = "重播",
+                                    style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+                                    color = palette.blue,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier
+                                        .clip(SolShapes.Pill)
+                                        .background(palette.surface)
+                                        .clickable {
+                                            replayIndex = 0
+                                            replayRunToken += 1
+                                            replaying = true
+                                        }
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                )
+                                Text(
+                                    text = "关闭",
+                                    style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                                    color = palette.ink2,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier
+                                        .clip(SolShapes.Pill)
+                                        .background(palette.surface)
+                                        .clickable {
+                                            replaying = false
+                                            replayIndex = -1
+                                        }
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                        LinearProgressIndicator(
+                            progress = { progressFraction },
+                            color = palette.blue,
+                            trackColor = palette.surface.copy(alpha = 0.72f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(SolShapes.Pill),
+                        )
+                    }
+                }
                 val windowSize = if (isRunning) 6 else 10
-                val hiddenCount = if (showAllSteps) 0 else (parsedLogs.size - windowSize).coerceAtLeast(0)
+                val hiddenCount = if (showAllSteps || replaySessionActive) 0 else (parsedLogs.size - windowSize).coerceAtLeast(0)
                 if (hiddenCount > 0) {
                     Text(
                         text = "展开更早的 $hiddenCount 步记录 ▴",
@@ -1335,7 +1938,7 @@ private fun OrbitExecutionAccordion(
                             .clickable { showAllSteps = true }
                             .padding(vertical = 2.dp),
                     )
-                } else if (showAllSteps && parsedLogs.size > windowSize) {
+                } else if (showAllSteps && !replaySessionActive && parsedLogs.size > windowSize) {
                     Text(
                         text = "收起较早步骤 ▾",
                         style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
@@ -1368,29 +1971,47 @@ private fun OrbitExecutionAccordion(
                         )
                     }
                 } else {
-                    val visibleSlice = if (showAllSteps) parsedLogs else parsedLogs.takeLast(windowSize)
-                    val baseNumber = parsedLogs.size - visibleSlice.size + 1
-                    visibleSlice.forEachIndexed { idx, step ->
+                    val visibleSlice = if (showAllSteps || replaySessionActive) humanLogs else humanLogs.takeLast(windowSize)
+                    val baseNumber = humanLogs.size - visibleSlice.size + 1
+                    visibleSlice.forEachIndexed { idx, (step, human) ->
                         val stepNum = baseNumber + idx
-                        val isActiveTail = isRunning && idx == visibleSlice.lastIndex
+                        val globalIdx = baseNumber - 1 + idx
+                        val isReplayCursor = replaySessionActive && globalIdx == replayIndex
+                        val isReplayFuture = replaySessionActive && globalIdx > replayIndex
+                        val isActiveTail = (isRunning && idx == visibleSlice.lastIndex) || isReplayCursor
                         val badgeBg = when {
+                            isReplayFuture -> Color.Transparent
                             isActiveTail -> palette.blueContainer
                             step.state == StepAuditState.WARN -> palette.amberSoft
                             else -> palette.greenSoft
                         }
                         Row(
                             verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .alpha(if (isReplayFuture) 0.45f else 1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isReplayCursor) palette.blueContainer.copy(alpha = 0.65f) else Color.Transparent)
+                                .padding(horizontal = if (isReplayCursor) 6.dp else 0.dp, vertical = if (isReplayCursor) 4.dp else 0.dp),
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .padding(top = 2.5.dp)
-                                    .size(15.dp)
+                                    .padding(top = 2.dp)
+                                    .size(16.dp)
                                     .clip(CircleShape)
-                                    .background(badgeBg),
+                                    .background(badgeBg)
+                                    .then(
+                                        if (isReplayFuture) {
+                                            Modifier.border(1.2.dp, palette.ink3.copy(alpha = 0.65f), CircleShape)
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 when {
+                                    isReplayFuture -> Box(Modifier.size(4.dp).clip(CircleShape).background(palette.ink3.copy(alpha = 0.55f)))
                                     isActiveTail -> Box(Modifier.size(5.5.dp).clip(CircleShape).background(palette.blue))
                                     step.state == StepAuditState.WARN -> Text(
                                         text = "!",
@@ -1400,12 +2021,35 @@ private fun OrbitExecutionAccordion(
                                     else -> OrbitIcon(OrbitIconKind.CHECK, palette.green, 10.dp)
                                 }
                             }
-                            Text(
-                                text = "$stepNum. ${step.text}",
-                                style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 17.sp),
-                                color = if (isActiveTail) palette.ink else palette.ink2,
+                            Column(
                                 modifier = Modifier.weight(1f),
-                            )
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = human.stageTag,
+                                        style = SolType.Micro.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                                        color = if (!isReplayFuture && (human.isParallel || isActiveTail)) palette.onBlueContainer else palette.ink3,
+                                        modifier = Modifier
+                                            .clip(SolShapes.Pill)
+                                            .background(if (!isReplayFuture && (human.isParallel || isActiveTail)) palette.blueContainer else palette.surfaceHigh)
+                                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                                    )
+                                    Text(
+                                        text = "第 $stepNum 步",
+                                        style = SolType.Micro.copy(fontSize = 10.5.sp),
+                                        color = palette.ink3,
+                                    )
+                                }
+                                Text(
+                                    text = human.headline,
+                                    style = SolType.Body.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
+                                    color = if (isActiveTail) palette.ink else palette.ink2,
+                                )
+                            }
                             if (step.timestamp.isNotEmpty()) {
                                 Text(
                                     text = step.timestamp,
@@ -1778,9 +2422,9 @@ private fun OrbitCodeBlockCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(palette.surface)
-            .border(0.75.dp, palette.border, RoundedCornerShape(14.dp)),
+            .border(0.5.dp, palette.ink.copy(alpha = if (palette.isDark) 0.11f else 0.08f), RoundedCornerShape(16.dp)),
     ) {
         Row(
             modifier = Modifier
@@ -1844,9 +2488,9 @@ private fun OrbitMarkdownTableCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(palette.surface)
-            .border(0.8.dp, palette.border, RoundedCornerShape(14.dp))
+            .border(0.5.dp, palette.ink.copy(alpha = if (palette.isDark) 0.11f else 0.08f), RoundedCornerShape(16.dp))
             .horizontalScroll(rememberScrollState()),
     ) {
         Column(modifier = Modifier.width(IntrinsicSize.Max)) {
@@ -1942,8 +2586,8 @@ internal fun OrbitInlineVirtualScreenCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
             .background(palette.surface)
-            .border(1.dp, palette.border, RoundedCornerShape(22.dp))
-            .padding(12.dp)
+            .border(0.5.dp, palette.ink.copy(alpha = if (palette.isDark) 0.11f else 0.08f), RoundedCornerShape(22.dp))
+            .padding(14.dp)
             .testTag("orbit-inline-virtual-screen"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -1971,7 +2615,7 @@ internal fun OrbitInlineVirtualScreenCard(
             Text(
                 text = if (isTaskRunning) "执行中" else "实时",
                 style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-                color = if (isTaskRunning) palette.blue else palette.green,
+                color = if (isTaskRunning) palette.onBlueContainer else palette.green,
                 modifier = Modifier
                     .clip(SolShapes.Pill)
                     .background(if (isTaskRunning) palette.blueContainer else palette.greenSoft)
@@ -2106,8 +2750,8 @@ private fun OrbitGenUiCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(palette.surface)
-            .border(0.85.dp, palette.border, RoundedCornerShape(20.dp))
-            .padding(14.dp),
+            .border(0.5.dp, palette.ink.copy(alpha = if (palette.isDark) 0.11f else 0.08f), RoundedCornerShape(20.dp))
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(

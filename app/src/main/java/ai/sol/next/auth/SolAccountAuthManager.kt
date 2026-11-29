@@ -421,6 +421,90 @@ class SolAccountAuthManager internal constructor(
         AuthActionResult(true, "✓ Google 账号登录成功 · 已免费激活内置 DeepSeek", acct, statusCode = code)
     }
 
+    /**
+     * Native GitHub Account Sign-In: verifies the user's GitHub Personal Access Token directly
+     * against `https://api.github.com/user` and exchanges the verified GitHub identity into a Sol
+     * cloud session (also ready to unlock GitHub Hub & built-in Sub2API entitlements).
+     */
+    suspend fun signInWithGitHubToken(rawToken: String): AuthActionResult = withContext(Dispatchers.IO) {
+        val tok = rawToken.trim()
+        if (tok.length < 16) {
+            return@withContext AuthActionResult(false, "请粘贴有效的 GitHub Personal Access Token (ghp_ / github_pat_)")
+        }
+        val ghReq = Request.Builder()
+            .url("https://api.github.com/user")
+            .header("Accept", "application/vnd.github+json")
+            .header("Authorization", "Bearer $tok")
+            .header("User-Agent", "SolNext-Android/9.5.0")
+            .get()
+            .build()
+        val ghObj = runCatching {
+            httpClient.newCall(ghReq).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                accountJson.parseToJsonElement(resp.body?.string().orEmpty()).jsonObject
+            }
+        }.getOrNull() ?: return@withContext AuthActionResult(false, "GitHub 身份校验失败，请检查 Token 或网络连接")
+
+        val login = ghObj.str("login")
+        val ghId = ghObj["id"]?.toString()?.trim('"').orEmpty().ifBlank { login }
+        if (login.isBlank()) return@withContext AuthActionResult(false, "无法获取 GitHub 账号用户名")
+        val display = ghObj.str("name").ifBlank { login }.take(28)
+        val email = ghObj.str("email")
+
+        // Exchange with Sol cloud `/oauth` endpoint so the user gets a real Sol cloud session + DeepSeek entitlement
+        val body = buildJsonObject {
+            put("provider", "github")
+            put("subject", "gh_$ghId")
+            put("display_name", display)
+            if (email.isNotBlank()) put("email", email)
+        }
+        val (code, obj, netErr) = executeJsonCall(path = "/oauth", method = "POST", bearerToken = null, body = body)
+        val cloudToken = if (netErr == null && obj != null && code in 200..299) obj.str("token") else ""
+        val acct = SolUserAccount(
+            uid = obj?.str("uid")?.ifBlank { null } ?: stableUid("github", ghId),
+            provider = AuthProvider.GITHUB,
+            displayName = display,
+            email = email.ifBlank { "@$login" },
+            avatarInitial = computeAvatarInitial(display, AuthProvider.GITHUB),
+            loggedInAtMs = System.currentTimeMillis(),
+            sessionToken = cloudToken,
+            plan = obj?.str("plan")?.ifBlank { null } ?: PLAN_FREE_DEEPSEEK,
+            entitlements = obj?.strList("entitlements")?.ifEmpty { null } ?: listOf(ENTITLEMENT_DEEPSEEK_FLASH),
+        )
+        persistAccount(acct)
+        AuthActionResult(true, "✓ GitHub 账号 @$login 登录成功 · 已同步解锁内置权益", acct, statusCode = code)
+    }
+
+    /** Resets a forgotten password using a verified 6-digit SMS/Email OTP (`POST /password/reset`). */
+    suspend fun resetPasswordWithCode(
+        identifier: String,
+        verificationCode: String,
+        newPassword: String,
+        countryCode: String = "+86",
+    ): AuthActionResult = withContext(Dispatchers.IO) {
+        val parsed = parseIdentifier(identifier, countryCode)
+            ?: return@withContext AuthActionResult(false, invalidIdentifierMessage(identifier, countryCode))
+        val cleanCode = verificationCode.filter { it.isDigit() }
+        if (cleanCode.length != 6) return@withContext AuthActionResult(false, "请输入 6 位数字验证码")
+        if (newPassword.length < MIN_PASSWORD_LENGTH) {
+            return@withContext AuthActionResult(false, "新密码长度至少为 $MIN_PASSWORD_LENGTH 位字符")
+        }
+        val body = buildJsonObject {
+            put("identifier", parsed.canonical)
+            put("country_code", parsed.countryCode)
+            put("code", cleanCode)
+            put("new_password", newPassword)
+        }
+        executeAuthAccountRequest(
+            path = "/password/reset",
+            method = "POST",
+            bodyJson = body,
+            parsedIdentifier = parsed,
+            fallbackDisplayName = "",
+            successMessage = "✓ 密码已重置并自动登录",
+        )
+    }
+
     /** Queries the cloud auth server for live enabled OTP & OAuth provider channels (`GET /providers`). */
     suspend fun fetchAuthCapabilities(): AuthCapabilities = withContext(Dispatchers.IO) {
         val (code, obj, netErr) = executeJsonCall(

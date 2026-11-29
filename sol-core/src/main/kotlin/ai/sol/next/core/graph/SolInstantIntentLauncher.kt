@@ -147,7 +147,7 @@ object SolInstantIntentLauncher {
         AppEntry("美团", "com.sankuai.meituan", listOf("美团", "meituan"), true),
         AppEntry("饿了么", "me.ele", listOf("饿了么", "eleme"), true),
         AppEntry("大众点评", "com.dianping.v1", listOf("大众点评", "点评", "dianping"), true),
-        AppEntry("盒马", "com.taobao.fresh", listOf("盒马", "盒马鲜生"), true),
+        AppEntry("盒马", "com.wudaokou.hippo", listOf("盒马", "盒马鲜生"), true),
         AppEntry("叮咚买菜", "com.yaya.zone", listOf("叮咚买菜", "叮咚"), true),
         AppEntry("朴朴超市", "com.pupu.buyer", listOf("朴朴超市", "朴朴"), true),
         AppEntry("山姆会员商店", "cn.walmart.service.app", listOf("山姆会员商店", "山姆", "samsclub"), true),
@@ -235,12 +235,19 @@ object SolInstantIntentLauncher {
         AppEntry("网易邮箱大师", "com.netease.mail", listOf("网易邮箱大师", "邮箱大师"), false),
         AppEntry("QQ邮箱", "com.tencent.androidqqmail", listOf("QQ邮箱", "qq邮箱"), false),
         AppEntry("腾讯会议", "com.tencent.wemeet.app", listOf("腾讯会议", "wemeet"), false),
-        AppEntry("BOSS直聘", "com.hpbr.bosszhipin", listOf("BOSS直聘", "boss直聘"), false),
+        AppEntry("BOSS直聘", "com.hpbr.bosszhipin", listOf("BOSS直聘", "boss直聘"), true),
         AppEntry("菜鸟", "com.cainiao.wireless", listOf("菜鸟", "菜鸟裹裹"), false),
         AppEntry("顺丰速运", "com.sf.activity", listOf("顺丰速运"), false),
-        AppEntry("汽水音乐", "com.luna.music", listOf("汽水音乐"), false),
+        AppEntry("汽水音乐", "com.luna.music", listOf("汽水音乐"), true),
         AppEntry("马蜂窝", "com.mfw.roadbook", listOf("马蜂窝"), true),
         AppEntry("华住会", "com.htinns", listOf("华住会"), false),
+        AppEntry("大麦", "cn.damai", listOf("大麦", "大麦网"), true),
+        AppEntry("猫眼", "com.sankuai.movie", listOf("猫眼", "猫眼电影"), true),
+        AppEntry("淘票票", "com.taobao.movie.android", listOf("淘票票"), true),
+        AppEntry("起点读书", "com.qidian.QDReader", listOf("起点读书", "起点"), true),
+        AppEntry("TapTap", "com.taptap", listOf("taptap", "TapTap"), true),
+        AppEntry("酷安", "com.coolapk.market", listOf("酷安", "coolapk"), true),
+        AppEntry("TikTok", "com.zhiliaoapp.musically", listOf("tiktok", "TikTok"), true),
 
         // Global Mainstream Apps
         AppEntry("Google Maps", "com.google.android.apps.maps", listOf("Google Maps", "google maps", "谷歌地图", "gmaps"), true),
@@ -255,6 +262,30 @@ object SolInstantIntentLauncher {
         AppEntry("Amazon", "com.amazon.mShop.android.shopping", listOf("Amazon", "amazon", "亚马逊"), true),
         AppEntry("Gmail", "com.google.android.gm", listOf("Gmail", "gmail", "谷歌邮箱"), false),
         AppEntry("Google Play", "com.android.vending", listOf("Google Play", "google play", "Play Store", "play商店", "谷歌商店"), true),
+        AppEntry("Uber", "com.ubercab", listOf("Uber", "uber", "优步"), false),
+        AppEntry("DoorDash", "com.dd.doordash", listOf("DoorDash", "doordash"), true),
+        AppEntry("Airbnb", "com.airbnb.android", listOf("Airbnb", "airbnb", "爱彼迎"), true),
+        AppEntry("Booking.com", "com.booking", listOf("Booking.com", "Booking", "booking"), true),
+        AppEntry("Discord", "com.discord", listOf("Discord", "discord"), false),
+        AppEntry("Slack", "com.Slack", listOf("Slack", "slack"), false),
+        AppEntry("Notion", "notion.id", listOf("Notion", "notion"), false),
+        AppEntry("LinkedIn", "com.linkedin.android", listOf("LinkedIn", "linkedin", "领英"), true),
+        AppEntry("eBay", "com.ebay.mobile", listOf("eBay", "ebay"), true),
+        AppEntry("Walmart", "com.walmart.android", listOf("Walmart", "walmart"), true),
+        AppEntry("PayPal", "com.paypal.android.p2pmobile", listOf("PayPal", "paypal"), false),
+        AppEntry("Revolut", "com.revolut.revolut", listOf("Revolut", "revolut"), false),
+        AppEntry("LINE", "jp.naver.line.android", listOf("LINE", "line", "ライン"), false),
+        AppEntry("Mercari", "com.kouzoh.mercari", listOf("Mercari", "mercari", "メルカリ"), true),
+        AppEntry("Rakuten", "jp.co.rakuten.android", listOf("Rakuten", "rakuten", "楽天市場", "乐天"), true),
+        AppEntry("KakaoTalk", "com.kakao.talk", listOf("KakaoTalk", "kakaotalk", "카카오톡"), false),
+        AppEntry("Naver", "com.nhn.android.search", listOf("Naver", "naver", "네이버"), true),
+        AppEntry("Coupang", "com.coupang.mobile", listOf("Coupang", "coupang", "쿠팡"), true),
+        AppEntry("Grab", "com.grabtaxi.passenger", listOf("Grab", "grab"), false),
+        AppEntry("Shopee", "com.shopee.sg", listOf("Shopee", "shopee", "虾皮"), true),
+        AppEntry("Lazada", "com.lazada.android", listOf("Lazada", "lazada"), true),
+        AppEntry("Mercado Libre", "com.mercadolibre", listOf("Mercado Libre", "mercadolibre"), true),
+        AppEntry("Flipkart", "com.flipkart.android", listOf("Flipkart", "flipkart"), true),
+        AppEntry("Zomato", "com.application.zomato", listOf("Zomato", "zomato"), true),
 
         // System Core Apps
         AppEntry("系统设置", "com.android.settings", listOf("系统设置", "手机设置", "设置", "settings"), false),
@@ -265,7 +296,7 @@ object SolInstantIntentLauncher {
         AppEntry("日历", "com.google.android.calendar", listOf("日历", "calendar"), false),
         AppEntry("相册", "com.google.android.apps.photos", listOf("相册", "图库", "photos", "gallery"), false),
         AppEntry("文件管理", "com.android.documentsui", listOf("文件管理", "文件", "files"), false),
-        AppEntry("Chrome", "com.android.chrome", listOf("chrome", "Chrome", "谷歌浏览器", "浏览器"), false),
+        AppEntry("Chrome", "com.android.chrome", listOf("chrome", "Chrome", "谷歌浏览器", "浏览器"), true),
 
         // Top Mobile Games (Strategy, MOBA, FPS, ARPG, Runner, Racing, Card, Party)
         AppEntry("金铲铲之战", "com.tencent.jkchess", listOf("金铲铲之战", "金铲铲", "铲铲", "云顶之弈手游", "tft"), false),
@@ -393,14 +424,29 @@ object SolInstantIntentLauncher {
                 return InstantPlan.DirectDeepLinkFinish(app.canonical, query, app.pkg, "直达「${app.canonical}」搜索")
             }
             if (app.supportsSearchDeepLink && FOLLOWUP.containsMatchIn(query)) {
-                val cleanKw = query.substring(0, FOLLOWUP.find(query)!!.range.first)
+                val rawKw = query.substring(0, FOLLOWUP.find(query)!!.range.first)
                     .trim().trim(*QUOTES).removeSuffix("并").removeSuffix("并且").removeSuffix("然后").trim()
+                val cleanKw = ai.sol.next.core.hyper.SolProtocolFastRouter.cleanExtractedSearchKeyword(rawKw)
                 if (cleanKw.length in 1..32 && SolDeepLinkCatalog.resolve(app.canonical, cleanKw) != null) {
                     return InstantPlan.PrelaunchForLlm(app.canonical, cleanKw, "直达「${app.canonical}」搜索并就绪")
                 }
             }
+            val specKw = if (app.supportsSearchDeepLink) {
+                ai.sol.next.core.hyper.SolProtocolFastRouter.extractSpeculativeSearchQuery(raw, app.canonical)
+            } else ""
+            if (specKw.isNotBlank() && SolDeepLinkCatalog.resolve(app.canonical, specKw) != null) {
+                return InstantPlan.PrelaunchForLlm(app.canonical, specKw, "直达「${app.canonical}」搜索「$specKw」并就绪")
+            }
             if (!alreadyOpen) {
                 return InstantPlan.PrelaunchForLlm(app.canonical, "", "预先打开「${app.canonical}」")
+            }
+        }
+        // Even for compound shopping/bargaining/delivery commands ("去淘宝上找个卖5090的商家，讲价" / "在美团找评分最高的黄焖鸡外卖"),
+        // extract the speculative search keyword and teleport STRAIGHT into the target search results at t=0ms!
+        if (app.supportsSearchDeepLink) {
+            val specKw = ai.sol.next.core.hyper.SolProtocolFastRouter.extractSpeculativeSearchQuery(raw, app.canonical)
+            if (specKw.isNotBlank() && SolDeepLinkCatalog.resolve(app.canonical, specKw) != null) {
+                return InstantPlan.PrelaunchForLlm(app.canonical, specKw, "0ms 直达「${app.canonical}」搜索「$specKw」")
             }
         }
         if (!alreadyOpen && EXPLICIT_APP_ACTION.containsMatchIn(tail)) {

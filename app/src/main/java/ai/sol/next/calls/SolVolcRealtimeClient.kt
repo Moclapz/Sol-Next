@@ -25,6 +25,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -120,11 +121,10 @@ class VolcRealtimeClient internal constructor(
             require(endpoint == VolcRealtimeProtocol.ENDPOINT && config.protocol == CallVoiceProtocol.VOLC_DUPLEX)
         }
         val request = if (config.protocol == CallVoiceProtocol.OPENAI_REALTIME) {
-            require(endpoint == OpenAiCallProtocol.ENDPOINT)
             require(credentials.valid && credentials.apiKey.isNotBlank())
-            val url = okhttp3.HttpUrl.Builder().scheme("https").host("api.openai.com")
-                .addPathSegments("v1/realtime").addQueryParameter("model", config.model).build()
-            Request.Builder().url(url).header("Authorization", "Bearer ${credentials.apiKey}").build()
+            val httpUrl = buildOpenAiRealtimeUrl(endpoint, config.model)
+                ?: throw VolcRealtimeException(VolcRealtimeException.Kind.NETWORK)
+            Request.Builder().url(httpUrl).header("Authorization", "Bearer ${credentials.apiKey}").build()
         } else {
             Request.Builder().url(endpoint).apply { credentials.applyHeaders(this) }.build()
         }
@@ -153,6 +153,22 @@ class VolcRealtimeClient internal constructor(
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .pingInterval(15, TimeUnit.SECONDS)
                 .build()
+        }
+
+        /** Converts a validated `wss://` / `https://` realtime endpoint into an OkHttp WebSocket URL with `?model=...`. */
+        internal fun buildOpenAiRealtimeUrl(rawEndpoint: String, model: String): okhttp3.HttpUrl? {
+            if (!ai.sol.next.voice.SolRealtimeVoiceConfig.isAllowedRealtimeWsUrl(rawEndpoint)) return null
+            val mapped = when {
+                rawEndpoint.startsWith("wss://", ignoreCase = true) -> "https://" + rawEndpoint.substring(6)
+                rawEndpoint.startsWith("ws://", ignoreCase = true) -> "http://" + rawEndpoint.substring(5)
+                else -> rawEndpoint
+            }
+            val parsed = mapped.toHttpUrlOrNull() ?: return null
+            val b = parsed.newBuilder()
+            if (parsed.queryParameter("model").isNullOrBlank() && model.isNotBlank()) {
+                b.addQueryParameter("model", model)
+            }
+            return b.build()
         }
     }
 }

@@ -19,9 +19,9 @@ import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 /**
- * On-Device Personal Knowledge Graph + 2-Hop Neighborhood Retrieval Engine.
+ * On-Device Personal Knowledge Graph + 2-Hop GraphRAG Engine.
  *
- * Original lightweight on-device graph store for Sol Next:
+ * Inspired by Microsoft GraphRAG & HippoRAG (NeurIPS):
  *  - Extracts and persists structured `(subject, relation, object)` triples from user instructions,
  *    completed task reports, and manual pins.
  *  - Performs 2-hop graph neighborhood traversal so querying any entity recalls connected

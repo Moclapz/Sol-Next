@@ -5,7 +5,6 @@
 
 package ai.sol.next.os
 
-import ai.sol.next.BuildConfig
 import ai.sol.next.SolNextApp
 import ai.sol.next.canvas.SolCanvasActivity
 import ai.sol.next.core.brain.SolBrainSnapshot
@@ -15,10 +14,15 @@ import ai.sol.next.core.net.SolMeshClient
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.graphics.Bitmap
+import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -55,13 +59,14 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * Sol-Next 1.0 System-Wide Magnetic Floating Capsule (`TYPE_ACCESSIBILITY_OVERLAY`).
+ * Sol-Next System-Wide Magnetic Floating Capsule (`TYPE_ACCESSIBILITY_OVERLAY`).
  *
  * Hovers effortlessly across ALL Android apps whenever Sol Next is in the background:
- *  - Magnetic edge-docked orb (`✦`) when idle; transforms into a live `⚡+🧠 思行并发` status pill
- *    with a **live mini thumbnail of the Background Virtual Phone** while executing!
- *  - Drag freely with magnetic edge snap; Single Tap -> expands floating quick-steer card;
- *    Double Tap -> zero-copy HardwareBuffer screenshot; Long Press -> instant voice capture!
+ *  - Magnetic edge-docked Starling Pet / Orbit orb when idle; transforms into a live execution status pill
+ *    with a live mini thumbnail of the Background Virtual Phone while executing.
+ *  - Drag freely with magnetic edge snap; Single Tap -> expands floating quick-steer & daily companion card;
+ *    Double Tap -> zero-copy HardwareBuffer screenshot; Long Press -> instant voice capture.
+ *  - Adapts automatically to Android Light & Dark mode across orb, expanded card, and report card.
  */
 class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
     private val app = service.application as SolNextApp
@@ -71,32 +76,55 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
 
     private var orbRoot: FrameLayout? = null
     private var orbPill: LinearLayout? = null
+    private var orbGlyphIcon: View? = null
+    private var orbPetView: ai.sol.next.pet.SolStarPetFloatingView? = null
     private var orbMiniThumb: ImageView? = null
     private var orbLabel: TextView? = null
     private var orbStopBtn: TextView? = null
     private var orbParams: WindowManager.LayoutParams? = null
 
     private var cardRoot: LinearLayout? = null
+    private var cardHeaderGlyph: View? = null
+    private var cardHeaderPetView: ai.sol.next.pet.SolStarPetFloatingView? = null
+    private var cardTitle: TextView? = null
     private var cardStatus: TextView? = null
+    private var cardHideFloatBtn: TextView? = null
+    private var cardCloseBtn: TextView? = null
+    private var cardOpenAppBtn: TextView? = null
     private var cardVirtualRow: LinearLayout? = null
     private var cardVirtualImg: ImageView? = null
     private var cardVirtualInfo: TextView? = null
+    private var cardVirtualOpenBtn: TextView? = null
     private var cardMessages: TextView? = null
     private var cardScroll: ScrollView? = null
     private var cardThumbRow: LinearLayout? = null
     private var cardThumbImg: ImageView? = null
     private var cardThumbInfo: TextView? = null
+    private var cardThumbClear: TextView? = null
+    private var cardCapBtn: TextView? = null
     private var cardInput: EditText? = null
+    private var cardSendBtn: TextView? = null
     private var cardStopBtn: TextView? = null
+    private var cardQuickChips: List<TextView> = emptyList()
+    private var cardWaterChip: TextView? = null
+    private var cardFocusChip: TextView? = null
     private var cardParams: WindowManager.LayoutParams? = null
+    private var transientPetNotice: String? = null
+    private var transientPetNoticeUntilMs: Long = 0L
 
-    // Floating Task Report Card shown directly over 3rd-party apps (e.g. Pinduoduo / Taobao) when a task finishes!
+    // Floating Task Report Card shown directly over 3rd-party apps when a task finishes
     private var reportRoot: LinearLayout? = null
     private var reportBadgeView: TextView? = null
     private var reportTitleView: TextView? = null
+    private var reportCloseBtn: TextView? = null
+    private var reportScroll: ScrollView? = null
     private var reportBodyView: TextView? = null
+    private var reportCopyBtn: TextView? = null
+    private var reportSpeakBtn: TextView? = null
+    private var reportOpenBtn: TextView? = null
     private var reportParams: WindowManager.LayoutParams? = null
     private var currentReportText: String = ""
+    private var currentReportVerified: Boolean = true
     private var lastShownReportTurnId: String = ""
     private var pendingReport: PendingFloatingReport? = null
     private var reportVisible = false
@@ -110,6 +138,34 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         val completedAtMs: Long,
     )
 
+    private data class OverlayPalette(
+        val isDark: Boolean,
+        val orbFill: Int,
+        val orbIdleStroke: Int,
+        val orbActiveStroke: Int,
+        val cardFill: Int,
+        val cardBorder: Int,
+        val reportBorder: Int,
+        val surfaceSoft: Int,
+        val surfaceBorder: Int,
+        val ink: Int,
+        val ink2: Int,
+        val ink3: Int,
+        val blue: Int,
+        val blueSoft: Int,
+        val blueChipStroke: Int,
+        val blueChipText: Int,
+        val onBlue: Int,
+        val red: Int,
+        val redSoft: Int,
+        val greenText: Int,
+        val greenBg: Int,
+        val amberText: Int,
+        val amberBg: Int,
+        val inputFill: Int,
+        val btnNeutralFill: Int,
+    )
+
     private var expanded = false
     private var dockedRight = true
     private var dockYFraction = 0.36f
@@ -121,14 +177,25 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
     private var lastDecodedSnapKey: String? = null
     private var lastRenderedMessages: String = ""
     private var lastOrbActiveStyle: Boolean? = null
-    private val orbIdleBg by lazy { roundedBg(PEARL, SILVER, 26) }
-    private val orbActiveBg by lazy { roundedBg(PEARL, ROYAL_BLUE_EDGE, 26) }
+    private var lastOrbMiniVisible: Boolean = false
+    private var lastAppliedNightMode: Boolean? = null
+    private var lastPetFloatingEnabled: Boolean? = null
+    private var lastPetSkin: ai.sol.next.pet.StarPetSkin? = null
+    private var orbIdleBg: GradientDrawable? = null
+    private var orbActiveBg: GradientDrawable? = null
+
+    private fun isNightMode(): Boolean =
+        (service.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    private fun currentPalette(isDark: Boolean = isNightMode()): OverlayPalette =
+        if (isDark) DARK_PALETTE else LIGHT_PALETTE
 
     fun attach() {
         if (orbRoot != null) return
         buildOrbView()
         buildCardView()
         buildReportView()
+        applyOverlayTheme(force = true)
         outcomeJob = scope.launch {
             app.session.turnOutcomes.collect { outcome ->
                 if (!outcome.conversational && outcome.reply.isNotBlank()) {
@@ -144,7 +211,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
                         pendingReport = null
                         showFloatingReport(rec.title, rec.report, rec.verified)
                     } else {
-                        // Guard against 2ms fast tasks where Android delivers `onStop()` ~150ms AFTER Completed!
+                        // Guard against fast tasks where Android delivers `onStop()` slightly AFTER Completed
                         pendingReport = rec
                     }
                 }
@@ -165,8 +232,9 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
                 app.session.virtualDisplayTopApp,
                 SolDualMindTelemetry.global.snapshot,
                 app.auth.account,
-            ) { vActive, vTopApp, dualMind, acct ->
-                BgUiState(vActive, vTopApp, dualMind, signedIn = acct != null)
+                app.starPet.state,
+            ) { vActive, vTopApp, dualMind, acct, pet ->
+                BgUiState(vActive, vTopApp, dualMind, signedIn = acct != null, pet = pet)
             }
             combine(baseFlow, bgFlow) { base, bg ->
                 UiBundle(
@@ -178,12 +246,13 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
                     vDisplayActive = bg.vDisplayActive,
                     vTopApp = bg.vTopApp,
                     dualMind = bg.dualMind,
+                    pet = bg.pet,
                 )
             }.collect { state ->
                 render(state)
             }
         }
-        // Dedicated 60fps frame collector — ONLY updates ImageView bitmaps, zero allocations or fullScroll!
+        // Dedicated 60fps frame collector — ONLY updates ImageView bitmaps, zero allocations or fullScroll
         frameJob = scope.launch {
             app.session.virtualPhoneFrames.collect { frame ->
                 if (hiddenForCapture || !app.auth.isSignedIn || app.session.appInForeground.value || !app.session.capsuleEnabled.value) return@collect
@@ -196,11 +265,15 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
                 } else {
                     val mini = orbMiniThumb ?: return@collect
                     if (vdOn && valid != null) {
-                        if (mini.visibility != View.VISIBLE) mini.visibility = View.VISIBLE
+                        if (mini.visibility != View.VISIBLE) {
+                            mini.visibility = View.VISIBLE
+                            orbRoot?.post { clampOrbX() }
+                        }
                         runCatching { mini.setImageBitmap(valid) }
                     } else if (mini.visibility != View.GONE) {
                         mini.visibility = View.GONE
                         mini.setImageDrawable(null)
+                        orbRoot?.post { clampOrbX() }
                     }
                 }
             }
@@ -223,20 +296,26 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         cardRoot?.let { runCatching { wm.removeViewImmediate(it) } }
         reportRoot?.let { runCatching { wm.removeViewImmediate(it) } }
         orbRoot = null
+        orbPetView = null
+        orbGlyphIcon = null
         cardRoot = null
+        cardHeaderPetView = null
+        cardHeaderGlyph = null
+        cardHideFloatBtn = null
         reportRoot = null
         reportVisible = false
         scope.cancel()
     }
 
-    /** Re-clamps floating orb & expanded card cleanly when phone rotates portrait <-> landscape. */
+    /** Re-clamps floating orb, expanded card, report card & refreshes Dark/Light theme on config change. */
     fun onDisplayConfigChanged() {
         mainHandler.post {
+            applyOverlayTheme(force = false)
             val dm = service.resources.displayMetrics
             orbRoot?.let { root ->
                 val p = orbParams ?: return@let
                 val margin = dp(10)
-                val maxX = (dm.widthPixels - root.width.coerceAtLeast(dp(54)) - margin).coerceAtLeast(margin)
+                val maxX = (dm.widthPixels - root.width.coerceAtLeast(dp(60)) - margin).coerceAtLeast(margin)
                 p.x = if (dockedRight) maxX else margin
                 p.y = (dm.heightPixels * dockYFraction).roundToInt()
                     .coerceIn(dp(42), (dm.heightPixels - dp(96)).coerceAtLeast(dp(56)))
@@ -247,6 +326,122 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
                 p.width = (dm.widthPixels - dp(28)).coerceAtMost(dp(360))
                 runCatching { wm.updateViewLayout(root, p) }
             }
+            reportRoot?.let { root ->
+                val p = reportParams ?: return@let
+                p.width = (dm.widthPixels - dp(28)).coerceAtMost(dp(368))
+                runCatching { wm.updateViewLayout(root, p) }
+            }
+        }
+    }
+
+    private fun clampOrbX() {
+        val root = orbRoot ?: return
+        val p = orbParams ?: return
+        if (!root.isAttachedToWindow) return
+        val dm = service.resources.displayMetrics
+        val margin = dp(10)
+        val measuredW = root.width.takeIf { it > 0 } ?: dp(60)
+        val maxX = (dm.widthPixels - measuredW - margin).coerceAtLeast(margin)
+        val targetX = if (dockedRight) maxX else p.x.coerceIn(margin, maxX)
+        if (p.x != targetX) {
+            p.x = targetX
+            runCatching { wm.updateViewLayout(root, p) }
+        }
+    }
+
+    private fun applyOverlayTheme(force: Boolean) {
+        val night = isNightMode()
+        if (!force && lastAppliedNightMode == night) return
+        lastAppliedNightMode = night
+        val t = currentPalette(night)
+
+        orbIdleBg = roundedBg(t.orbFill, t.orbIdleStroke, 29)
+        orbActiveBg = roundedBg(t.orbFill, t.orbActiveStroke, 29)
+        orbPill?.background = if (lastOrbActiveStyle == true) orbActiveBg else orbIdleBg
+        orbLabel?.setTextColor(t.ink)
+        orbStopBtn?.apply {
+            setTextColor(t.red)
+            background = roundedBg(t.redSoft, t.redSoft, 12)
+        }
+        orbMiniThumb?.background = roundedBg(t.surfaceSoft, t.surfaceBorder, 5)
+
+        cardRoot?.background = roundedBg(t.cardFill, t.cardBorder, 24)
+        cardTitle?.setTextColor(t.ink)
+        cardStatus?.setTextColor(t.blue)
+        cardHideFloatBtn?.apply {
+            setTextColor(t.red)
+            background = roundedBg(t.redSoft, t.redSoft, 12)
+        }
+        cardCloseBtn?.setTextColor(t.ink3)
+        cardOpenAppBtn?.apply {
+            setTextColor(t.blueChipText)
+            background = roundedBg(t.blueSoft, t.blueSoft, 12)
+        }
+        cardStopBtn?.apply {
+            setTextColor(t.red)
+            background = roundedBg(t.redSoft, t.redSoft, 12)
+        }
+        cardVirtualRow?.background = roundedBg(t.blueSoft, t.blueChipStroke, 14)
+        cardVirtualImg?.background = roundedBg(t.surfaceSoft, t.surfaceBorder, 6)
+        cardVirtualInfo?.setTextColor(t.ink)
+        cardVirtualOpenBtn?.apply {
+            setTextColor(t.onBlue)
+            background = roundedBg(t.blue, t.blue, 12)
+        }
+        cardScroll?.background = roundedBg(t.surfaceSoft, t.surfaceBorder, 16)
+        cardMessages?.setTextColor(t.ink2)
+        cardThumbRow?.background = roundedBg(t.surfaceSoft, t.surfaceBorder, 14)
+        cardThumbInfo?.setTextColor(t.ink)
+        cardThumbClear?.setTextColor(t.ink3)
+        cardQuickChips.forEach { chip ->
+            chip.setTextColor(t.blueChipText)
+            chip.background = roundedBg(t.blueSoft, t.blueChipStroke, 14)
+        }
+        cardCapBtn?.apply {
+            setTextColor(t.ink2)
+            background = roundedBg(t.btnNeutralFill, t.cardBorder, 18)
+        }
+        cardInput?.apply {
+            setTextColor(t.ink)
+            setHintTextColor(t.ink3)
+            background = roundedBg(t.inputFill, t.cardBorder, 18)
+        }
+        cardSendBtn?.apply {
+            setTextColor(t.onBlue)
+            background = roundedBg(t.blue, t.blue, 18)
+        }
+
+        reportRoot?.background = roundedBg(t.cardFill, t.reportBorder, 24)
+        reportTitleView?.setTextColor(t.ink)
+        reportCloseBtn?.setTextColor(t.ink3)
+        reportScroll?.background = roundedBg(t.surfaceSoft, t.surfaceBorder, 16)
+        reportBodyView?.setTextColor(t.ink)
+        reportCopyBtn?.apply {
+            setTextColor(t.ink2)
+            background = roundedBg(t.btnNeutralFill, t.btnNeutralFill, 18)
+        }
+        reportSpeakBtn?.apply {
+            setTextColor(t.blueChipText)
+            background = roundedBg(t.blueSoft, t.blueSoft, 18)
+        }
+        reportOpenBtn?.apply {
+            setTextColor(t.onBlue)
+            background = roundedBg(t.blue, t.blue, 18)
+        }
+        applyReportBadgeStyle(currentReportVerified, t)
+    }
+
+    private fun applyReportBadgeStyle(verified: Boolean, t: OverlayPalette) {
+        reportBadgeView?.apply {
+            if (verified) {
+                text = "✓ 任务报告"
+                setTextColor(t.greenText)
+                background = roundedBg(t.greenBg, t.greenBg, 14)
+            } else {
+                text = "● 阶段性报告"
+                setTextColor(t.amberText)
+                background = roundedBg(t.amberBg, t.amberBg, 14)
+            }
         }
     }
 
@@ -254,8 +449,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
      * Temporarily removes the floating overlay from InputFlinger (`View.GONE`) during Display-0
      * gesture injection so:
      *  1. The agent can NEVER accidentally tap its own floating capsule or red `停止` button!
-     *  2. Android 12–16 `PermissionController` (`Allow` / `仅在使用中允许`) NEVER rejects taps due to
-     *     `FLAG_WINDOW_IS_OBSCURED` tap-jacking protection!
+     *  2. Android 12–16 `PermissionController` NEVER rejects taps due to `FLAG_WINDOW_IS_OBSCURED`!
      */
     suspend fun <T> passThroughForGesture(block: suspend () -> T): T {
         val wasVisible = orbRoot?.visibility == View.VISIBLE || cardRoot?.visibility == View.VISIBLE || reportRoot?.visibility == View.VISIBLE
@@ -308,6 +502,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         val vTopApp: String,
         val dualMind: SolBrainSnapshot,
         val signedIn: Boolean,
+        val pet: ai.sol.next.pet.StarPetState,
     )
 
     private data class UiBundle(
@@ -319,6 +514,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         val vDisplayActive: Boolean,
         val vTopApp: String,
         val dualMind: SolBrainSnapshot,
+        val pet: ai.sol.next.pet.StarPetState,
     )
 
     private fun currentUiBundle() = UiBundle(
@@ -330,11 +526,45 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         vDisplayActive = app.session.virtualDisplayActive.value,
         vTopApp = app.session.virtualDisplayTopApp.value,
         dualMind = SolDualMindTelemetry.global.snapshot.value,
+        pet = app.starPet.state.value,
     )
 
+    private fun applyPetState(pet: ai.sol.next.pet.StarPetState) {
+        val showPet = pet.floatingPetEnabled
+        val layoutAffectingChange = lastPetFloatingEnabled != showPet || lastPetSkin != pet.skin
+        lastPetFloatingEnabled = showPet
+        lastPetSkin = pet.skin
+
+        orbPetView?.let { pv ->
+            pv.bind(pet)
+            pv.visibility = if (showPet) View.VISIBLE else View.GONE
+            pv.invalidate()
+        }
+        orbGlyphIcon?.visibility = if (showPet) View.GONE else View.VISIBLE
+
+        cardHeaderPetView?.let { cpv ->
+            cpv.bind(pet)
+            cpv.visibility = if (showPet) View.VISIBLE else View.GONE
+            cpv.invalidate()
+        }
+        cardHeaderGlyph?.visibility = if (showPet) View.GONE else View.VISIBLE
+
+        cardWaterChip?.text = if (pet.waterCupsToday > 0) "喝水+1 (${pet.waterCupsToday}/8)" else "喝水+1"
+        cardFocusChip?.text = if (pet.isFocusActive) "结束专注" else "25分专注"
+
+        if (layoutAffectingChange) {
+            orbRoot?.post { clampOrbX() }
+        }
+    }
+
     private fun render(state: UiBundle) {
+        // Always push skin/mood/floatingPetEnabled updates straight into the floating 3D pet view
+        // so switching pets updates immediately even before returning to background apps!
+        applyPetState(state.pet)
         if (hiddenForCapture) return
+        applyOverlayTheme(force = false)
         val active = state.live?.active == true
+        val hasActiveTask = active || state.vDisplayActive
         if (!state.signedIn || state.inFg || active) {
             dismissFloatingReport()
             if (active || !state.signedIn) pendingReport = null
@@ -351,7 +581,9 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
                 reportRoot?.visibility = View.VISIBLE
             }
         }
-        val shouldShow = state.enabled && state.signedIn && !state.inFg
+        // Hide the floating window cleanly whenever floatingPetEnabled == false and no active task/virtual screen needs Stop control
+        val shouldShow = state.enabled && state.signedIn && !state.inFg &&
+            (state.pet.floatingPetEnabled || hasActiveTask)
         if (!shouldShow) {
             expanded = false
             orbRoot?.visibility = View.GONE
@@ -378,6 +610,8 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
 
         val liveFrame = app.session.virtualPhoneFrames.value?.takeIf { !it.isRecycled }
         val showMiniPreview = state.vDisplayActive && liveFrame != null
+        val miniChanged = lastOrbMiniVisible != showMiniPreview
+        lastOrbMiniVisible = showMiniPreview
         if (showMiniPreview) {
             if (miniThumb.visibility != View.VISIBLE) miniThumb.visibility = View.VISIBLE
             runCatching { miniThumb.setImageBitmap(liveFrame) }
@@ -399,9 +633,19 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
             label.visibility = View.GONE
             stop.visibility = View.GONE
         }
-        if (lastOrbActiveStyle != activeStyle) {
+        val styleChanged = lastOrbActiveStyle != activeStyle
+        if (styleChanged) {
             lastOrbActiveStyle = activeStyle
             pill.background = if (activeStyle) orbActiveBg else orbIdleBg
+            if (activeStyle) {
+                pill.setPadding(dp(8), dp(6), dp(10), dp(6))
+            } else {
+                pill.setPadding(dp(6), dp(6), dp(6), dp(6))
+            }
+        }
+        if (styleChanged || miniChanged) {
+            // Re-clamp orbParams.x after layout so right-docked pills never overflow the right edge!
+            orbRoot?.post { clampOrbX() }
         }
     }
 
@@ -409,13 +653,21 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         val thread = app.conversations.activeThread()
         val live = state.live
         val active = live?.active == true
+        val pet = state.pet
+        val nowUptime = SystemClock.uptimeMillis()
+        val notice = transientPetNotice?.takeIf { nowUptime < transientPetNoticeUntilMs }
+
         cardStatus?.text = when {
             active && state.vDisplayActive -> "● 正在虚拟屏中执行 · ${friendlyShortPkg(state.vTopApp)}"
             active -> "● 正在执行任务"
             state.vDisplayActive -> "● 虚拟屏运行中 · ${friendlyShortPkg(state.vTopApp)}"
-            else -> "随时待命 · 双击截屏 · 长按说话"
+            notice != null -> "✦ $notice"
+            pet.isFocusActive -> "✦ ${pet.name}陪你专注中 · 剩余 ${pet.focusRemainingLabel()}"
+            else -> "${pet.name}随时待命 · 双击截屏 · 长按说话"
         }
         cardStopBtn?.visibility = if (active || state.vDisplayActive) View.VISIBLE else View.GONE
+        cardWaterChip?.text = if (pet.waterCupsToday > 0) "喝水+1 (${pet.waterCupsToday}/8)" else "喝水+1"
+        cardFocusChip?.text = if (pet.isFocusActive) "结束专注" else "25分专注"
 
         // Live Virtual Phone Mini-Preview Strip inside Expanded Card
         val liveFrame = app.session.virtualPhoneFrames.value?.takeIf { !it.isRecycled }
@@ -434,8 +686,8 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         val turns = thread.turns.takeLast(3)
         if (turns.isEmpty() && live == null) {
             sb.append(
-                "Sol Next 随时待命\n\n" +
-                    "· 轻点下方快捷键，一键处理当前屏幕\n" +
+                "${pet.name} 随时待命\n\n" +
+                    "· 轻点下方快捷键：灵动识屏、翻译页面、喝水与专注打卡\n" +
                     "· 输入指令，或长按悬浮球直接说话\n" +
                     "· 双击悬浮球，截取当前屏幕",
             )
@@ -447,7 +699,6 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
             }
             if (live != null) {
                 sb.append("你：").append(live.intentText.take(70)).append('\n')
-                // Human-readable steps only (no raw tool / coordinate telemetry)
                 val steps = live.logs.mapNotNull { ai.sol.next.canvas.v8.humanizeExecutionStep(it) }.distinct().takeLast(3)
                 steps.forEachIndexed { i, step ->
                     val last = live.active && i == steps.lastIndex
@@ -496,30 +747,42 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
     @SuppressLint("ClickableViewAccessibility")
     private fun buildOrbView() {
         val dm = service.resources.displayMetrics
-        val root = FrameLayout(service)
+        val t = currentPalette()
+        val root = FrameLayout(service).apply {
+            visibility = View.GONE
+        }
         val pill = LinearLayout(service).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(9), dp(7), dp(9), dp(7))
-            background = roundedBg(PEARL, SILVER, 26)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            background = roundedBg(t.orbFill, t.orbIdleStroke, 29)
             elevation = dp(10).toFloat()
         }
 
+        val initialPet = app.starPet.state.value
         val icon = OrbitGlyphView(service).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+            visibility = if (initialPet.floatingPetEnabled) View.GONE else View.VISIBLE
         }
+        val petView = ai.sol.next.pet.SolStarPetFloatingView(service).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
+            bind(initialPet)
+            visibility = if (initialPet.floatingPetEnabled) View.VISIBLE else View.GONE
+        }
+        orbGlyphIcon = icon
+        orbPetView = petView
         val miniThumb = ImageView(service).apply {
             visibility = View.GONE
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = roundedBg(Color.parseColor("#FFF4F6FA"), SILVER, 5)
+            background = roundedBg(t.surfaceSoft, t.surfaceBorder, 5)
             setPadding(dp(1), dp(1), dp(1), dp(1))
-            layoutParams = LinearLayout.LayoutParams(dp(22), dp(38)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(24), dp(44)).apply {
                 marginStart = dp(6)
             }
         }
         val label = TextView(service).apply {
             visibility = View.GONE
-            setTextColor(INK)
+            setTextColor(t.ink)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             maxLines = 1
@@ -529,11 +792,11 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         val stop = TextView(service).apply {
             visibility = View.GONE
             text = "停止"
-            setTextColor(RED)
+            setTextColor(t.red)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(10), dp(4), dp(10), dp(4))
-            background = roundedBg(RED_SOFT, RED_SOFT, 12)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = roundedBg(t.redSoft, t.redSoft, 12)
             setOnClickListener {
                 if (app.session.liveTurn.value?.active == true) app.session.stopCurrent()
                 else app.session.closeVirtualDisplay()
@@ -541,6 +804,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         }
 
         pill.addView(icon)
+        pill.addView(petView)
         pill.addView(miniThumb)
         pill.addView(label)
         pill.addView(stop)
@@ -558,7 +822,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dm.widthPixels - dp(54) - margin
+            x = dm.widthPixels - dp(60) - margin
             y = initY
         }
 
@@ -576,6 +840,9 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         root.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    // Cancel any pending single-tap immediately so double-tap never races with single-tap!
+                    pendingSingleTap?.let(mainHandler::removeCallbacks)
+                    pendingSingleTap = null
                     downRawX = ev.rawX
                     downRawY = ev.rawY
                     startX = params.x
@@ -597,6 +864,8 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
                     val dy = ev.rawY - downRawY
                     if (!dragging && hypot(dx.toDouble(), dy.toDouble()) > touchSlop * 1.45f) {
                         dragging = true
+                        pendingSingleTap?.let(mainHandler::removeCallbacks)
+                        pendingSingleTap = null
                         pendingLongPress?.let(mainHandler::removeCallbacks)
                     }
                     if (dragging && !longPressed) {
@@ -613,14 +882,20 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
                         snapOrbToNearestEdge(root, params)
                     } else if (!longPressed && ev.actionMasked == MotionEvent.ACTION_UP) {
                         val now = SystemClock.uptimeMillis()
-                        if (now - lastTapAt <= 220L) {
+                        if (now - lastTapAt <= DOUBLE_TAP_WINDOW_MS) {
                             pendingSingleTap?.let(mainHandler::removeCallbacks)
+                            pendingSingleTap = null
                             lastTapAt = 0L
                             captureAndExpandCard()
                         } else {
                             lastTapAt = now
-                            pendingSingleTap = Runnable { expandCard() }
-                            mainHandler.postDelayed(pendingSingleTap!!, 180L)
+                            pendingSingleTap?.let(mainHandler::removeCallbacks)
+                            val singleTapTask = Runnable {
+                                pendingSingleTap = null
+                                expandCard()
+                            }
+                            pendingSingleTap = singleTapTask
+                            mainHandler.postDelayed(singleTapTask, SINGLE_TAP_DELAY_MS)
                         }
                     }
                     true
@@ -636,12 +911,14 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         orbLabel = label
         orbStopBtn = stop
         orbParams = params
+        root.post { clampOrbX() }
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun buildCardView() {
         val dm = service.resources.displayMetrics
         val cardWidth = (dm.widthPixels - dp(28)).coerceAtMost(dp(360))
+        val t = currentPalette()
 
         val root = object : LinearLayout(service) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -654,7 +931,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         }.apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = roundedBg(Color.WHITE, SILVER, 24)
+            background = roundedBg(t.cardFill, t.cardBorder, 24)
             elevation = dp(18).toFloat()
             visibility = View.GONE
         }
@@ -664,19 +941,29 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        val initialHeaderPet = app.starPet.state.value
+        val headerGlyph = OrbitGlyphView(service).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(8) }
+            visibility = if (initialHeaderPet.floatingPetEnabled) View.GONE else View.VISIBLE
+        }
+        val headerPetView = ai.sol.next.pet.SolStarPetFloatingView(service).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(8) }
+            bind(initialHeaderPet)
+            visibility = if (initialHeaderPet.floatingPetEnabled) View.VISIBLE else View.GONE
+        }
         val titleCol = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val title = TextView(service).apply {
             text = "Sol Next"
-            setTextColor(INK)
+            setTextColor(t.ink)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
             typeface = Typeface.DEFAULT_BOLD
         }
         val status = TextView(service).apply {
             text = "随时待命"
-            setTextColor(ROYAL_BLUE)
+            setTextColor(t.blue)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -687,11 +974,11 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         val stopBtn = TextView(service).apply {
             visibility = View.GONE
             text = "停止"
-            setTextColor(RED)
+            setTextColor(t.red)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            background = roundedBg(RED_SOFT, RED_SOFT, 12)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = roundedBg(t.redSoft, t.redSoft, 12)
             setOnClickListener {
                 if (app.session.liveTurn.value?.active == true) app.session.stopCurrent()
                 else app.session.closeVirtualDisplay()
@@ -699,11 +986,11 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         }
         val openAppBtn = TextView(service).apply {
             text = "打开"
-            setTextColor(ROYAL_BLUE)
+            setTextColor(t.blueChipText)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            background = roundedBg(BLUE_SOFT, BLUE_SOFT, 12)
+            setPadding(dp(9), dp(6), dp(9), dp(6))
+            background = roundedBg(t.blueSoft, t.blueSoft, 12)
             setOnClickListener {
                 collapseCard()
                 val i = Intent(service, SolCanvasActivity::class.java).apply {
@@ -715,19 +1002,33 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
                 runCatching { service.startActivity(i) }
             }
         }
+        val hideFloatBtn = TextView(service).apply {
+            text = "关闭浮窗"
+            contentDescription = "关闭悬浮窗"
+            setTextColor(t.red)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            background = roundedBg(t.redSoft, t.redSoft, 12)
+            setOnClickListener { closeFloatingWindow() }
+        }
         val closeBtn = TextView(service).apply {
-            text = "✕"
-            setTextColor(INK3)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setPadding(dp(10), dp(4), dp(4), dp(4))
+            text = "收起"
+            contentDescription = "收起卡片"
+            setTextColor(t.ink3)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(7), dp(6), dp(4), dp(6))
             setOnClickListener { collapseCard() }
         }
 
-        header.addView(OrbitGlyphView(service), LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(8) })
+        header.addView(headerGlyph)
+        header.addView(headerPetView)
         header.addView(titleCol)
-        header.addView(stopBtn, marginStartLp(dp(6)))
-        header.addView(openAppBtn, marginStartLp(dp(6)))
-        header.addView(closeBtn, marginStartLp(dp(4)))
+        header.addView(stopBtn, marginStartLp(dp(5)))
+        header.addView(openAppBtn, marginStartLp(dp(5)))
+        header.addView(hideFloatBtn, marginStartLp(dp(5)))
+        header.addView(closeBtn, marginStartLp(dp(3)))
         root.addView(header)
 
         // Live Background Virtual Phone Preview Strip
@@ -736,18 +1037,18 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(6), dp(8), dp(6))
-            background = roundedBg(BLUE_SOFT, Color.parseColor("#FFC9DAF8"), 14)
+            background = roundedBg(t.blueSoft, t.blueChipStroke, 14)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(8)
             }
         }
         val virtualImg = ImageView(service).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            background = roundedBg(Color.parseColor("#FFF4F6FA"), SILVER, 6)
+            background = roundedBg(t.surfaceSoft, t.surfaceBorder, 6)
             layoutParams = LinearLayout.LayoutParams(dp(34), dp(64))
         }
         val virtualInfo = TextView(service).apply {
-            setTextColor(INK)
+            setTextColor(t.ink)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = dp(8)
@@ -756,11 +1057,11 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         }
         val virtualOpenBtn = TextView(service).apply {
             text = "查看画面"
-            setTextColor(Color.WHITE)
+            setTextColor(t.onBlue)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(11), dp(6), dp(11), dp(6))
-            background = roundedBg(ROYAL_BLUE, ROYAL_BLUE, 12)
+            background = roundedBg(t.blue, t.blue, 12)
             setOnClickListener {
                 collapseCard()
                 val i = Intent(service, SolCanvasActivity::class.java).apply {
@@ -789,11 +1090,11 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
                 topMargin = dp(8)
                 bottomMargin = dp(8)
             }
-            background = roundedBg(Color.parseColor("#FFF4F7FB"), Color.parseColor("#FFE8ECF3"), 16)
+            background = roundedBg(t.surfaceSoft, t.surfaceBorder, 16)
             setPadding(dp(10), dp(8), dp(10), dp(8))
         }
         val messages = TextView(service).apply {
-            setTextColor(INK2)
+            setTextColor(t.ink2)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setLineSpacing(0f, 1.25f)
         }
@@ -806,7 +1107,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(6), dp(8), dp(6))
-            background = roundedBg(Color.parseColor("#FFF4F7FB"), SILVER, 14)
+            background = roundedBg(t.surfaceSoft, t.surfaceBorder, 14)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(8)
             }
@@ -816,7 +1117,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
             layoutParams = LinearLayout.LayoutParams(dp(42), dp(54))
         }
         val thumbInfo = TextView(service).apply {
-            setTextColor(INK)
+            setTextColor(t.ink)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = dp(8)
@@ -824,7 +1125,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         }
         val thumbClear = TextView(service).apply {
             text = "✕"
-            setTextColor(INK3)
+            setTextColor(t.ink3)
             setPadding(dp(8), dp(4), dp(4), dp(4))
             setOnClickListener { app.session.setPendingSnapshot(null) }
         }
@@ -833,7 +1134,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         thumbRow.addView(thumbClear)
         root.addView(thumbRow)
 
-        // Zero-Learning-Curve 1-Tap Instant Superpower Chips (hovering over ANY app/game!)
+        // 1-Tap Instant Superpower + Daily Life Companion Chips: 灵动识屏 · 翻译页面 · 喝水+1 · 25分专注
         val quickChipRow = LinearLayout(service).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -844,38 +1145,67 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
                 bottomMargin = dp(8)
             }
         }
-        val quickChips = listOf(
-            "代打游戏" to "接管当前屏幕上的游戏，像真人一样极速精准操作完成这一局或推进进度",
-            "读屏总结" to "截取当前屏幕，提取重点内容、关键数据并给出简洁行动建议",
-            "翻译页面" to "截取当前屏幕，将页面中的外文内容准确翻译为简洁中文并归纳要点",
-            "关掉弹窗" to "检查当前屏幕是否有广告弹窗、升级提示或权限确认框并帮你安全关闭或处理",
-        )
-        quickChips.forEachIndexed { idx, (labelText, promptText) ->
-            val chip = TextView(service).apply {
-                text = labelText
+
+        fun makeQuickChip(idx: Int, initialLabel: String, onClick: () -> Unit): TextView =
+            TextView(service).apply {
+                text = initialLabel
                 gravity = Gravity.CENTER
-                setTextColor(ROYAL_BLUE)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(t.blueChipText)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
                 typeface = Typeface.DEFAULT_BOLD
                 setPadding(dp(4), dp(8), dp(4), dp(8))
-                background = roundedBg(BLUE_SOFT, Color.parseColor("#FFD3E1FA"), 14)
+                background = roundedBg(t.blueSoft, t.blueChipStroke, 14)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                     if (idx > 0) marginStart = dp(5)
                 }
-                setOnClickListener {
-                    collapseCard()
-                    if (app.session.liveTurn.value?.active == true) {
-                        app.session.steerCurrent(promptText, laneAlias = SolMeshClient.DEFAULT_MODEL)
-                    } else {
-                        app.session.submitIntent(promptText, laneAlias = SolMeshClient.DEFAULT_MODEL)
-                    }
-                }
+                setOnClickListener { onClick() }
             }
-            quickChipRow.addView(chip)
+
+        val radarChip = makeQuickChip(0, "灵动识屏") {
+            collapseCard()
+            if (app.session.liveTurn.value?.active == true) {
+                app.session.steerCurrent(
+                    "截取当前屏幕，提取重点内容、关键数据并给出简洁行动建议",
+                    laneAlias = SolMeshClient.DEFAULT_MODEL,
+                )
+            } else {
+                app.session.runScreenTranslateOrSummary(translate = false)
+            }
         }
+        val translateChip = makeQuickChip(1, "翻译页面") {
+            collapseCard()
+            if (app.session.liveTurn.value?.active == true) {
+                app.session.steerCurrent(
+                    "截取当前屏幕，将页面中的外文内容准确翻译为简洁中文并归纳要点",
+                    laneAlias = SolMeshClient.DEFAULT_MODEL,
+                )
+            } else {
+                app.session.runScreenTranslateOrSummary(translate = true)
+            }
+        }
+        val initPet = app.starPet.state.value
+        val waterChip = makeQuickChip(2, if (initPet.waterCupsToday > 0) "喝水+1 (${initPet.waterCupsToday}/8)" else "喝水+1") {
+            val reply = app.starPet.drinkWater()
+            app.tokenSaver.recordExternalZeroTokenSave(520L)
+            showPetCompanionToast(reply)
+        }
+        val focusChip = makeQuickChip(3, if (initPet.isFocusActive) "结束专注" else "25分专注") {
+            val reply = if (app.starPet.state.value.isFocusActive) {
+                app.starPet.stopFocus(completed = false)
+            } else {
+                app.starPet.startFocus(25)
+            }
+            app.tokenSaver.recordExternalZeroTokenSave(520L)
+            showPetCompanionToast(reply)
+        }
+
+        val chips = listOf(radarChip, translateChip, waterChip, focusChip)
+        chips.forEach { quickChipRow.addView(it) }
         root.addView(quickChipRow)
 
-        // Bottom Input Bar: [👁] [EditText] [发送]
+        // Bottom Input Bar: [截屏] [EditText] [发送]
         val composer = LinearLayout(service).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -883,22 +1213,22 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         val capBtn = TextView(service).apply {
             text = "截屏"
             gravity = Gravity.CENTER
-            setTextColor(INK2)
+            setTextColor(t.ink2)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             typeface = Typeface.DEFAULT_BOLD
-            background = roundedBg(Color.parseColor("#FFEFF2F7"), SILVER, 18)
+            background = roundedBg(t.btnNeutralFill, t.cardBorder, 18)
             layoutParams = LinearLayout.LayoutParams(dp(46), dp(36))
             setOnClickListener { captureAndExpandCard() }
         }
         val input = EditText(service).apply {
             hint = "输入指令，或长按悬浮球说话"
-            setHintTextColor(INK3)
-            setTextColor(INK)
+            setHintTextColor(t.ink3)
+            setTextColor(t.ink)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             maxLines = 2
             imeOptions = EditorInfo.IME_ACTION_SEND
             setSingleLine(false)
-            background = roundedBg(Color.WHITE, SILVER, 18)
+            background = roundedBg(t.inputFill, t.cardBorder, 18)
             setPadding(dp(12), dp(8), dp(12), dp(8))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginStart = dp(6)
@@ -925,11 +1255,11 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         }
         val sendBtn = TextView(service).apply {
             text = "发送"
-            setTextColor(Color.WHITE)
+            setTextColor(t.onBlue)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(15), dp(9), dp(15), dp(9))
-            background = roundedBg(ROYAL_BLUE, ROYAL_BLUE, 18)
+            background = roundedBg(t.blue, t.blue, 18)
             setOnClickListener { submitDraft() }
         }
         composer.addView(capBtn)
@@ -961,29 +1291,52 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
 
         runCatching { wm.addView(root, params) }
         cardRoot = root
+        cardHeaderGlyph = headerGlyph
+        cardHeaderPetView = headerPetView
+        cardTitle = title
         cardStatus = status
+        cardHideFloatBtn = hideFloatBtn
+        cardCloseBtn = closeBtn
+        cardOpenAppBtn = openAppBtn
         cardVirtualRow = virtualRow
         cardVirtualImg = virtualImg
         cardVirtualInfo = virtualInfo
+        cardVirtualOpenBtn = virtualOpenBtn
         cardMessages = messages
         cardScroll = scroll
         cardThumbRow = thumbRow
         cardThumbImg = thumbImg
         cardThumbInfo = thumbInfo
+        cardThumbClear = thumbClear
+        cardCapBtn = capBtn
         cardInput = input
+        cardSendBtn = sendBtn
         cardStopBtn = stopBtn
+        cardQuickChips = chips
+        cardWaterChip = waterChip
+        cardFocusChip = focusChip
         cardParams = params
+    }
+
+    private fun showPetCompanionToast(reply: String) {
+        transientPetNotice = reply
+        transientPetNoticeUntilMs = SystemClock.uptimeMillis() + 5_000L
+        cardStatus?.text = "✦ $reply"
+        runCatching {
+            android.widget.Toast.makeText(service, reply, android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun buildReportView() {
         val dm = service.resources.displayMetrics
         val cardWidth = (dm.widthPixels - dp(28)).coerceAtMost(dp(368))
+        val t = currentPalette()
 
         val root = LinearLayout(service).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = roundedBg(Color.WHITE, Color.parseColor("#FFB9D2F8"), 24)
+            background = roundedBg(t.cardFill, t.reportBorder, 24)
             elevation = dp(20).toFloat()
             visibility = View.GONE
         }
@@ -994,14 +1347,14 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         }
         val badge = TextView(service).apply {
             text = "✓ 任务报告"
-            setTextColor(Color.parseColor("#FF248C4C"))
+            setTextColor(t.greenText)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(9), dp(4), dp(9), dp(4))
-            background = roundedBg(Color.parseColor("#FFDDF5E6"), Color.parseColor("#FFDDF5E6"), 14)
+            background = roundedBg(t.greenBg, t.greenBg, 14)
         }
         val titleView = TextView(service).apply {
-            setTextColor(INK)
+            setTextColor(t.ink)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = Typeface.DEFAULT_BOLD
             maxLines = 1
@@ -1013,9 +1366,9 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         }
         val closeBtn = TextView(service).apply {
             text = "✕"
-            setTextColor(INK3)
+            setTextColor(t.ink3)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setPadding(dp(10), dp(4), dp(4), dp(4))
+            setPadding(dp(10), dp(6), dp(6), dp(6))
             setOnClickListener { dismissFloatingReport() }
         }
         header.addView(badge)
@@ -1023,19 +1376,20 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         header.addView(closeBtn)
         root.addView(header)
 
+        // Cap ScrollView height cleanly so long reports scroll smoothly instead of getting clipped!
         val scroll = ScrollView(service).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(280)).apply {
                 topMargin = dp(10)
                 bottomMargin = dp(12)
             }
-            background = roundedBg(Color.parseColor("#FFF5F8FD"), Color.parseColor("#FFE4ECF8"), 16)
+            background = roundedBg(t.surfaceSoft, t.surfaceBorder, 16)
             setPadding(dp(12), dp(10), dp(12), dp(10))
+            isVerticalScrollBarEnabled = true
         }
         val bodyView = TextView(service).apply {
-            setTextColor(INK)
+            setTextColor(t.ink)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             setLineSpacing(dp(4).toFloat(), 1f)
-            maxHeight = dp(320)
         }
         scroll.addView(bodyView)
         root.addView(scroll)
@@ -1046,11 +1400,11 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         }
         val copyBtn = TextView(service).apply {
             text = "复制报告"
-            setTextColor(INK2)
+            setTextColor(t.ink2)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = roundedBg(Color.parseColor("#FFEFF2F7"), Color.parseColor("#FFEFF2F7"), 18)
+            background = roundedBg(t.btnNeutralFill, t.btnNeutralFill, 18)
             setOnClickListener {
                 val cm = service.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                 cm?.setPrimaryClip(android.content.ClipData.newPlainText("sol_task_report", currentReportText))
@@ -1061,11 +1415,11 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         }
         val speakBtn = TextView(service).apply {
             text = "语音朗读"
-            setTextColor(ROYAL_BLUE)
+            setTextColor(t.blueChipText)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = roundedBg(BLUE_SOFT, BLUE_SOFT, 18)
+            background = roundedBg(t.blueSoft, t.blueSoft, 18)
             setOnClickListener {
                 app.voiceSpeaker.speak(currentReportText, force = true)
             }
@@ -1075,11 +1429,11 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         }
         val openReportBtn = TextView(service).apply {
             text = "查看完整报告 ›"
-            setTextColor(Color.WHITE)
+            setTextColor(t.onBlue)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(14), dp(8), dp(14), dp(8))
-            background = roundedBg(ROYAL_BLUE, ROYAL_BLUE, 18)
+            background = roundedBg(t.blue, t.blue, 18)
             setOnClickListener {
                 dismissFloatingReport()
                 ai.sol.next.bg.SolBgTaskService.clearTaskReportNotice(service)
@@ -1112,7 +1466,12 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         reportRoot = root
         reportBadgeView = badge
         reportTitleView = titleView
+        reportCloseBtn = closeBtn
+        reportScroll = scroll
         reportBodyView = bodyView
+        reportCopyBtn = copyBtn
+        reportSpeakBtn = speakBtn
+        reportOpenBtn = openReportBtn
         reportParams = params
     }
 
@@ -1125,21 +1484,14 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
             .replace(Regex("""`([^`]+)`"""), "$1")
             .trim()
         if (clean.isEmpty()) return
+        applyOverlayTheme(force = false)
         currentReportText = clean
+        currentReportVerified = verified
         reportVisible = true
-        reportBadgeView?.apply {
-            if (verified) {
-                text = "✓ 任务报告"
-                setTextColor(Color.parseColor("#FF248C4C"))
-                background = roundedBg(Color.parseColor("#FFDDF5E6"), Color.parseColor("#FFDDF5E6"), 14)
-            } else {
-                text = "● 阶段性报告"
-                setTextColor(Color.parseColor("#FFB86E08"))
-                background = roundedBg(Color.parseColor("#FFFFF3DC"), Color.parseColor("#FFFFF3DC"), 14)
-            }
-        }
+        applyReportBadgeStyle(verified, currentPalette())
         reportTitleView?.text = title.ifBlank { if (verified) "任务已完成" else "阶段性结果" }
         reportBodyView?.text = clean.take(2400)
+        reportScroll?.scrollTo(0, 0)
         if (!hiddenForCapture && !app.session.appInForeground.value) {
             reportRoot?.visibility = View.VISIBLE
         }
@@ -1151,6 +1503,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
     }
 
     private fun expandCard() {
+        applyOverlayTheme(force = false)
         expanded = true
         render(currentUiBundle())
     }
@@ -1158,6 +1511,26 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
     private fun collapseCard() {
         expanded = false
         render(currentUiBundle())
+    }
+
+    /** 1-tap close floating window: disables floating pet preference, collapses card, and immediately hides orb. */
+    private fun closeFloatingWindow() {
+        val hasActiveTask = app.session.liveTurn.value?.active == true || app.session.virtualDisplayActive.value
+        app.starPet.setFloatingPetEnabled(false)
+        expanded = false
+        cardRoot?.visibility = View.GONE
+        if (!hasActiveTask) {
+            orbRoot?.visibility = View.GONE
+        }
+        render(currentUiBundle())
+        val hint = if (hasActiveTask) {
+            "已关闭悬浮灵宠，当前任务结束后自动隐藏浮窗"
+        } else {
+            "已关闭悬浮窗，可在灵宠中控随时重新开启"
+        }
+        runCatching {
+            android.widget.Toast.makeText(service, hint, android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun captureAndExpandCard() {
@@ -1221,50 +1594,116 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
     }
 
     private companion object {
-        // Dawn Orbit pearl palette (matches Screens 1–4)
-        val PEARL = Color.parseColor("#EBFFFFFF")
-        val SILVER = Color.parseColor("#FFDDE3EE")
-        val INK = Color.parseColor("#FF1C222D")
-        val INK2 = Color.parseColor("#FF5D6778")
-        val INK3 = Color.parseColor("#FF8C96A8")
-        val ROYAL_BLUE = Color.parseColor("#FF3E78E0")
-        val ROYAL_BLUE_EDGE = Color.parseColor("#B33E78E0")
-        val BLUE_SOFT = Color.parseColor("#FFE3EDFF")
-        val RED = Color.parseColor("#FFDC483E")
-        val RED_SOFT = Color.parseColor("#FFFDE6E3")
+        const val DOUBLE_TAP_WINDOW_MS = 220L
+        const val SINGLE_TAP_DELAY_MS = 240L
+
+        val LIGHT_PALETTE = OverlayPalette(
+            isDark = false,
+            orbFill = 0xEBFFFFFF.toInt(),
+            orbIdleStroke = 0xFFDDE3EE.toInt(),
+            orbActiveStroke = 0xB33E78E0.toInt(),
+            cardFill = Color.WHITE,
+            cardBorder = 0xFFDDE3EE.toInt(),
+            reportBorder = 0xFFB9D2F8.toInt(),
+            surfaceSoft = 0xFFF4F7FB.toInt(),
+            surfaceBorder = 0xFFE4ECF8.toInt(),
+            ink = 0xFF1C222D.toInt(),
+            ink2 = 0xFF5D6778.toInt(),
+            ink3 = 0xFF8C96A8.toInt(),
+            blue = 0xFF3E78E0.toInt(),
+            blueSoft = 0xFFE3EDFF.toInt(),
+            blueChipStroke = 0xFFD3E1FA.toInt(),
+            blueChipText = 0xFF1D4EA8.toInt(),
+            onBlue = Color.WHITE,
+            red = 0xFFDC483E.toInt(),
+            redSoft = 0xFFFDE6E3.toInt(),
+            greenText = 0xFF248C4C.toInt(),
+            greenBg = 0xFFDDF5E6.toInt(),
+            amberText = 0xFFB86E08.toInt(),
+            amberBg = 0xFFFFF3DC.toInt(),
+            inputFill = Color.WHITE,
+            btnNeutralFill = 0xFFEFF2F7.toInt(),
+        )
+
+        val DARK_PALETTE = OverlayPalette(
+            isDark = true,
+            orbFill = 0xEB1E2128.toInt(),
+            orbIdleStroke = 0xFF363A45.toInt(),
+            orbActiveStroke = 0xCC74A7FF.toInt(),
+            cardFill = 0xFF1A1C22.toInt(),
+            cardBorder = 0xFF2E323D.toInt(),
+            reportBorder = 0xFF364B75.toInt(),
+            surfaceSoft = 0xFF23262F.toInt(),
+            surfaceBorder = 0xFF323746.toInt(),
+            ink = 0xFFEAECEF.toInt(),
+            ink2 = 0xFFC2C7D0.toInt(),
+            ink3 = 0xFF8A919E.toInt(),
+            blue = 0xFF6EA0FF.toInt(),
+            blueSoft = 0xFF1E325C.toInt(),
+            blueChipStroke = 0xFF2E4982.toInt(),
+            blueChipText = 0xFFD2E3FC.toInt(),
+            onBlue = 0xFF0A1B3D.toInt(),
+            red = 0xFFF2B8B5.toInt(),
+            redSoft = 0xFF4F1D1B.toInt(),
+            greenText = 0xFF6DD58C.toInt(),
+            greenBg = 0xFF123823.toInt(),
+            amberText = 0xFFFBBF24.toInt(),
+            amberBg = 0xFF3D2C0C.toInt(),
+            inputFill = 0xFF242730.toInt(),
+            btnNeutralFill = 0xFF282C36.toInt(),
+        )
     }
 
-    /** Ringed-planet Orbit mark (frosted silver sphere + royal-blue → gold tilted ring). */
+    /** Ringed-planet Orbit mark with cached gradients (zero shader allocations in `onDraw`). */
     private class OrbitGlyphView(context: android.content.Context) : View(context) {
-        private val sphere = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        private val ring = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            style = android.graphics.Paint.Style.STROKE
-            strokeCap = android.graphics.Paint.Cap.ROUND
+        private val sphere = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
         }
-        private val oval = android.graphics.RectF()
+        private val oval = RectF()
+        private var cachedW = -1
+        private var cachedH = -1
+
+        private fun ensureShaders(w: Float, h: Float) {
+            val wi = w.toInt()
+            val hi = h.toInt()
+            if (wi == cachedW && hi == cachedH && ring.shader != null && sphere.shader != null) return
+            cachedW = wi
+            cachedH = hi
+            val cx = w * 0.5f
+            val cy = h * 0.52f
+            val r = minOf(w, h) * 0.28f
+            ring.strokeWidth = minOf(w, h) * 0.075f
+            ring.shader = LinearGradient(
+                cx - r * 1.75f,
+                0f,
+                cx + r * 1.75f,
+                0f,
+                RING_COLORS,
+                null,
+                Shader.TileMode.CLAMP,
+            )
+            sphere.shader = RadialGradient(
+                cx - r * 0.3f,
+                cy - r * 0.3f,
+                r * 1.3f,
+                SPHERE_COLORS,
+                SPHERE_STOPS,
+                Shader.TileMode.CLAMP,
+            )
+            oval.set(cx - r * 1.72f, cy - r * 0.58f, cx + r * 1.72f, cy + r * 0.58f)
+        }
 
         override fun onDraw(canvas: android.graphics.Canvas) {
             super.onDraw(canvas)
             val w = width.toFloat()
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
-            val cx = w / 2f
+            ensureShaders(w, h)
+            val cx = w * 0.5f
             val cy = h * 0.52f
             val r = minOf(w, h) * 0.28f
-            ring.strokeWidth = minOf(w, h) * 0.075f
-            ring.shader = android.graphics.LinearGradient(
-                cx - r * 1.75f, 0f, cx + r * 1.75f, 0f,
-                intArrayOf(Color.parseColor("#FF3E78E0"), Color.parseColor("#FFDDEBF8"), Color.parseColor("#FFE9B860")),
-                null,
-                android.graphics.Shader.TileMode.CLAMP,
-            )
-            sphere.shader = android.graphics.RadialGradient(
-                cx - r * 0.3f, cy - r * 0.3f, r * 1.3f,
-                intArrayOf(Color.parseColor("#FFF3F8FF"), Color.parseColor("#FFB5C7DC"), Color.parseColor("#FF7B92AE")),
-                floatArrayOf(0f, 0.5f, 1f),
-                android.graphics.Shader.TileMode.CLAMP,
-            )
-            oval.set(cx - r * 1.72f, cy - r * 0.58f, cx + r * 1.72f, cy + r * 0.58f)
             canvas.save()
             canvas.rotate(-22f, cx, cy)
             canvas.drawArc(oval, 185f, 170f, false, ring)
@@ -1274,6 +1713,12 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
             canvas.rotate(-22f, cx, cy)
             canvas.drawArc(oval, 352f, 196f, false, ring)
             canvas.restore()
+        }
+
+        private companion object {
+            val RING_COLORS = intArrayOf(0xFF3E78E0.toInt(), 0xFFDDEBF8.toInt(), 0xFFE9B860.toInt())
+            val SPHERE_COLORS = intArrayOf(0xFFF3F8FF.toInt(), 0xFFB5C7DC.toInt(), 0xFF7B92AE.toInt())
+            val SPHERE_STOPS = floatArrayOf(0f, 0.5f, 1f)
         }
     }
 

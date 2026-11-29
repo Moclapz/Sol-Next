@@ -37,9 +37,45 @@ data class SolRoutine(
     val enabled: Boolean = true,
     val lastRunMs: Long = 0L,
     val lastSummary: String = "",
+    /** `"schedule"` (native recurring timed automation) or `"goal"` (multi-day autonomous goal mode). */
+    val mode: String = MODE_SCHEDULE,
+    /** When > 0, runs periodically every N minutes (e.g. 60/120/240) instead of once daily at hour:minute. */
+    val intervalMinutes: Int = 0,
+    /** Multi-year goal duration (0 = continuous multi-year indefinitely, or 1..3650 days). */
+    val targetDays: Int = 0,
+    /** Total autonomous runs completed so far. */
+    val completedRuns: Int = 0,
+    /** Rolling bounded checkpoint memory (<= 480 chars — zero context bloat even after years!). */
+    val checkpointMemory: String = "",
+    /** Consecutive transient failures (resets to 0 on next success; never disables multi-year goals!). */
+    val consecutiveFailures: Int = 0,
+    /** Timestamp of last successful run for self-healing watchdog recovery. */
+    val lastSuccessMs: Long = 0L,
 ) {
+    val isGoalMode: Boolean get() = mode == MODE_GOAL
+
     fun formattedTime(): String =
-        String.format(Locale.US, "%02d:%02d", hour.coerceIn(0, 23), minute.coerceIn(0, 59))
+        if (intervalMinutes > 0) {
+            if (intervalMinutes >= 60 && intervalMinutes % 60 == 0) "每 ${intervalMinutes / 60} 小时"
+            else "每 $intervalMinutes 分钟"
+        } else {
+            String.format(Locale.US, "%02d:%02d", hour.coerceIn(0, 23), minute.coerceIn(0, 59))
+        }
+
+    fun badgeLabel(): String = buildString {
+        append(if (isGoalMode) "长期 Goal" else "自动化")
+        when {
+            targetDays > 0 -> append(" · ${completedRuns}/${targetDays}天")
+            isGoalMode && completedRuns > 0 -> append(" · 长期不间断 · 第${completedRuns}轮")
+            isGoalMode -> append(" · 长期不间断")
+            completedRuns > 0 -> append(" · 已稳定运行${completedRuns}次")
+        }
+    }
+
+    companion object {
+        const val MODE_SCHEDULE = "schedule"
+        const val MODE_GOAL = "goal"
+    }
 }
 
 /**
@@ -153,11 +189,51 @@ class SolRoutineStore internal constructor(
         val idx = current.indexOfFirst { it.id == id }
         if (idx < 0) return@synchronized null
         val target = current[idx]
-        val nextEnabled = if (disableIfOneShot && !target.repeatDaily) false else target.enabled
+        val nextRuns = target.completedRuns + 1
+        val reachedGoalDays = target.isGoalMode && target.targetDays > 0 && nextRuns >= target.targetDays
+        val nextEnabled = when {
+            reachedGoalDays -> false
+            disableIfOneShot && !target.repeatDaily && target.intervalMinutes <= 0 -> false
+            else -> target.enabled
+        }
+        val cleanSum = SolPrivacyRedactor.redact(summary.trim()).take(180)
+        val nextCheckpoint = if (cleanSum.isNotBlank()) {
+            listOf(target.checkpointMemory.takeLast(240), "第${nextRuns}轮：$cleanSum")
+                .filter { it.isNotBlank() }
+                .joinToString("\n")
+                .takeLast(420)
+        } else {
+            target.checkpointMemory
+        }
         val updatedItem = target.copy(
             enabled = nextEnabled,
             lastRunMs = ranAtMs,
-            lastSummary = SolPrivacyRedactor.redact(summary.trim()).take(160),
+            lastSuccessMs = ranAtMs,
+            consecutiveFailures = 0,
+            lastSummary = cleanSum,
+            completedRuns = nextRuns,
+            checkpointMemory = nextCheckpoint,
+        )
+        val updated = current.toMutableList().apply { this[idx] = updatedItem }
+        persistInternal(updated)
+        _routines.value = updated
+        updatedItem
+    }
+
+    /** Records a transient run error without ever disabling a continuous multi-year goal. */
+    fun recordTransientFailure(
+        id: String,
+        reason: String,
+        atMs: Long = System.currentTimeMillis(),
+    ): SolRoutine? = synchronized(lock) {
+        val current = _routines.value
+        val idx = current.indexOfFirst { it.id == id }
+        if (idx < 0) return@synchronized null
+        val target = current[idx]
+        val updatedItem = target.copy(
+            lastRunMs = atMs,
+            lastSummary = SolPrivacyRedactor.redact(reason.trim()).take(160),
+            consecutiveFailures = target.consecutiveFailures + 1,
         )
         val updated = current.toMutableList().apply { this[idx] = updatedItem }
         persistInternal(updated)
@@ -190,6 +266,13 @@ class SolRoutineStore internal constructor(
                             enabled = (obj["enabled"] as? JsonPrimitive)?.booleanOrNull ?: false,
                             lastRunMs = (obj["lastRunMs"] as? JsonPrimitive)?.longOrNull ?: 0L,
                             lastSummary = (obj["lastSummary"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                            mode = (obj["mode"] as? JsonPrimitive)?.contentOrNull?.ifBlank { SolRoutine.MODE_SCHEDULE } ?: SolRoutine.MODE_SCHEDULE,
+                            intervalMinutes = ((obj["intervalMinutes"] as? JsonPrimitive)?.intOrNull ?: 0).coerceIn(0, 1440),
+                            targetDays = ((obj["targetDays"] as? JsonPrimitive)?.intOrNull ?: 0).coerceIn(0, 3650),
+                            completedRuns = ((obj["completedRuns"] as? JsonPrimitive)?.intOrNull ?: 0).coerceAtLeast(0),
+                            checkpointMemory = (obj["checkpointMemory"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                            consecutiveFailures = ((obj["consecutiveFailures"] as? JsonPrimitive)?.intOrNull ?: 0).coerceAtLeast(0),
+                            lastSuccessMs = (obj["lastSuccessMs"] as? JsonPrimitive)?.longOrNull ?: 0L,
                         ),
                     )
                 }
@@ -214,6 +297,13 @@ class SolRoutineStore internal constructor(
                             put("enabled", item.enabled)
                             put("lastRunMs", item.lastRunMs)
                             put("lastSummary", item.lastSummary)
+                            put("mode", item.mode)
+                            put("intervalMinutes", item.intervalMinutes)
+                            put("targetDays", item.targetDays)
+                            put("completedRuns", item.completedRuns)
+                            put("checkpointMemory", item.checkpointMemory)
+                            put("consecutiveFailures", item.consecutiveFailures)
+                            put("lastSuccessMs", item.lastSuccessMs)
                         },
                     )
                 }
@@ -227,7 +317,7 @@ class SolRoutineStore internal constructor(
         private val routineJson = Json { ignoreUnknownKeys = true; isLenient = true }
         private const val FILE_NAME = "routines_v1.enc"
         private const val DEFAULT_CIPHER_ALIAS = "sol-next-routines-aes"
-        private const val MAX_ROUTINES = 40
+        private const val MAX_ROUTINES = 120
 
         private val HIGH_RISK_ROUTINE_REGEX = Regex(
             """(支付|付款|转账|汇款|打款|发红包|扣款|结账|买单|删库|删除|清空|卸载|格式化|恢复出厂|重置手机|抹掉数据|刷机|销户|注销账号|pay|transfer|delete|uninstall|format|factory\s*reset)""",
@@ -245,13 +335,47 @@ class SolRoutineStore internal constructor(
 
         fun defaultStarterTemplates(): List<SolRoutine> = listOf(
             SolRoutine(
-                id = "tpl_morning_brief",
-                title = "早安播报 · 电量日程与待办",
-                prompt = "帮我查一下当前电量、网络和今日日程待办，生成简洁早安简报",
-                hour = 8,
+                id = "tpl_xhs_creator_goal",
+                title = "小红书垂直赛道 14 天养号与选题",
+                prompt = "打开小红书浏览我关注的科技与效率垂直领域内容，自然阅读高赞优质笔记并学习爆款标题结构与评论痛点，提炼今日 3 条原创选题与封面文案存入我的闪念盒（遵守平台健康互动规范，不做异常刷量）",
+                hour = 10,
                 minute = 0,
                 repeatDaily = true,
                 enabled = false,
+                mode = SolRoutine.MODE_GOAL,
+                targetDays = 14,
+            ),
+            SolRoutine(
+                id = "tpl_douyin_creator_goal",
+                title = "抖音/B站创作者每日热点与脚本",
+                prompt = "巡检抖音和B站同赛道最新热门榜单，分析高完播视频前 3 秒开场钩子与评论区高频需求，结合昨日进度生成 1 份今日原创短视频口播脚本并沉淀到长期目标",
+                hour = 19,
+                minute = 30,
+                repeatDaily = true,
+                enabled = false,
+                mode = SolRoutine.MODE_GOAL,
+                targetDays = 30,
+            ),
+            SolRoutine(
+                id = "tpl_morning_brief",
+                title = "早安播报 · 电量日程与行业快讯",
+                prompt = "帮我查一下当前电量、今日长期目标进度与最新科技行业重点动态，生成 30 秒简洁早安简报",
+                hour = 8,
+                minute = 30,
+                repeatDaily = true,
+                enabled = false,
+                mode = SolRoutine.MODE_SCHEDULE,
+            ),
+            SolRoutine(
+                id = "tpl_evening_review",
+                title = "晚间自媒体复盘与明日内容计划",
+                prompt = "回顾今天已记录的闪念灵感、自媒体草稿与长期目标推进情况，汇总今日复盘结论并排出明天 3 件最值得先做的运营行动项",
+                hour = 21,
+                minute = 30,
+                repeatDaily = true,
+                enabled = false,
+                mode = SolRoutine.MODE_GOAL,
+                targetDays = 30,
             ),
             SolRoutine(
                 id = "tpl_jcc_daily",
@@ -261,15 +385,7 @@ class SolRoutineStore internal constructor(
                 minute = 30,
                 repeatDaily = true,
                 enabled = false,
-            ),
-            SolRoutine(
-                id = "tpl_evening_power",
-                title = "晚间省电与清理检查",
-                prompt = "帮我检查当前电量、剩余存储空间和运行内存，给出晚间省电建议",
-                hour = 22,
-                minute = 0,
-                repeatDaily = true,
-                enabled = false,
+                mode = SolRoutine.MODE_SCHEDULE,
             ),
         )
 

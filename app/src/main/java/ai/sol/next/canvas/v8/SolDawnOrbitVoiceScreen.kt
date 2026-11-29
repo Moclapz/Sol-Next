@@ -1944,83 +1944,114 @@ private fun DawnOrbitVoiceDock(
 }
 
 /**
- * Transparent Floating 3D-Shaded Dawn Orbit Ringed-Planet Logo Mark.
+ * Sol Next Flagship 3D Research Spirit Fox Brand Logo Mark with living 3D motion:
+ * - Subtle VisionOS 3D perspective pitch/yaw sway (`cameraDistance = 12f * density`)
+ * - Gentle breathing elevation & diagonal optical specular light sweep across the squircle rim
+ * - Cleanly static when `SolTheme.reduceMotion` is enabled or at tiny icon sizes (`< 24.dp`)
  */
 @Composable
 fun SolOrbitLogoMark(
     size: Dp = 34.dp,
     modifier: Modifier = Modifier,
 ) {
-    Canvas(modifier.size(size)) {
-        val cx = this.size.width * 0.5f
-        val cy = this.size.height * 0.52f
-        val sphereR = this.size.minDimension * 0.28f
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                0.0f to Color(0x66FFF4D6),
-                0.65f to Color(0x24FFE4A8),
-                1.0f to Color.Transparent,
-                center = Offset(cx + sphereR * 0.45f, cy - sphereR * 0.2f),
-                radius = sphereR * 1.95f,
+    val reduceMotion = ai.sol.next.ui.theme.SolTheme.reduceMotion
+    val animate3d = !reduceMotion && size >= 24.dp
+    val rotY: Float
+    val rotX: Float
+    val floatY: Float
+    val sheenPhase: Float
+    if (animate3d) {
+        val infinite = rememberInfiniteTransition(label = "sol_logo_3d")
+        val sway by infinite.animateFloat(
+            initialValue = -1f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
             ),
-            radius = sphereR * 1.95f,
-            center = Offset(cx + sphereR * 0.45f, cy - sphereR * 0.2f),
+            label = "sol_logo_sway",
         )
+        val breath by infinite.animateFloat(
+            initialValue = -1f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "sol_logo_breath",
+        )
+        val sheen by infinite.animateFloat(
+            initialValue = -0.35f,
+            targetValue = 1.35f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "sol_logo_sheen",
+        )
+        val amplitude = if (size >= 52.dp) 1f else 0.55f
+        rotY = sway * 7.5f * amplitude
+        rotX = breath * 4.0f * amplitude
+        floatY = breath * 2.2f * amplitude
+        sheenPhase = sheen
+    } else {
+        rotY = 0f
+        rotX = 0f
+        floatY = 0f
+        sheenPhase = 0.35f
+    }
 
-        rotate(degrees = -22f, pivot = Offset(cx, cy)) {
-            drawArc(
-                brush = Brush.horizontalGradient(
-                    listOf(Color(0x998AB5E3), Color(0xEEFFF7E4)),
-                    startX = cx - sphereR * 1.75f,
-                    endX = cx + sphereR * 1.75f,
+    val shape = RoundedCornerShape(percent = 26)
+    val density = LocalDensity.current.density
+    Box(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                cameraDistance = 12f * density
+                rotationY = rotY
+                rotationX = rotX
+                translationY = floatY * density
+            }
+            .clip(shape)
+            .background(Color(0xFF0C1430))
+            .border(
+                width = if (size >= 40.dp) 1.1.dp else 0.65.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        Color(0xCC9EE8FF),
+                        Color(0x38FFFFFF),
+                        Color(0x667EA6FF),
+                    ),
                 ),
-                startAngle = 185f,
-                sweepAngle = 170f,
-                useCenter = false,
-                topLeft = Offset(cx - sphereR * 1.72f, cy - sphereR * 0.58f),
-                size = Size(sphereR * 3.44f, sphereR * 1.16f),
-                style = Stroke(width = this.size.minDimension * 0.068f, cap = StrokeCap.Round),
-            )
-        }
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                0.0f to Color(0xFFF3F8FF),
-                0.45f to Color(0xFFB5C7DC),
-                0.82f to Color(0xFF7B92AE),
-                1.0f to Color(0xFF9FB4CC),
-                center = Offset(cx - sphereR * 0.28f, cy - sphereR * 0.30f),
-                radius = sphereR * 1.25f,
+                shape = shape,
             ),
-            radius = sphereR,
-            center = Offset(cx, cy),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(id = ai.sol.next.R.drawable.sol_brand_logo_3d),
+            contentDescription = "Sol Next",
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
         )
-        drawCircle(
-            brush = Brush.linearGradient(
-                listOf(Color(0x99FFFFFF), Color(0xFFFFF2CF)),
-                start = Offset(cx - sphereR, cy - sphereR),
-                end = Offset(cx + sphereR, cy + sphereR),
-            ),
-            radius = sphereR,
-            center = Offset(cx, cy),
-            style = Stroke(width = this.size.minDimension * 0.025f),
-        )
-
-        rotate(degrees = -22f, pivot = Offset(cx, cy)) {
-            drawArc(
-                brush = Brush.horizontalGradient(
-                    listOf(Color(0xFF7EB4EC), Color(0xFFDDEBF8), Color(0xFFFFF8E6)),
-                    startX = cx - sphereR * 1.75f,
-                    endX = cx + sphereR * 1.75f,
-                ),
-                startAngle = 352f,
-                sweepAngle = 196f,
-                useCenter = false,
-                topLeft = Offset(cx - sphereR * 1.72f, cy - sphereR * 0.58f),
-                size = Size(sphereR * 3.44f, sphereR * 1.16f),
-                style = Stroke(width = this.size.minDimension * 0.078f, cap = StrokeCap.Round),
-            )
+        if (animate3d) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = this.size.width
+                val h = this.size.height
+                val cx = w * sheenPhase
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Transparent,
+                            0.42f to Color.Transparent,
+                            0.50f to Color.White.copy(alpha = 0.22f),
+                            0.58f to Color.Transparent,
+                            1.0f to Color.Transparent,
+                        ),
+                        start = Offset(cx - w * 0.55f, 0f),
+                        end = Offset(cx + w * 0.55f, h),
+                    ),
+                )
+            }
         }
     }
 }

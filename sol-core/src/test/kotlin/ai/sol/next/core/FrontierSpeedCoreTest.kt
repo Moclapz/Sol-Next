@@ -1,8 +1,3 @@
-/*
- * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project
- * Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
- */
-
 package ai.sol.next.core
 
 import ai.sol.next.core.brain.BrainLobe

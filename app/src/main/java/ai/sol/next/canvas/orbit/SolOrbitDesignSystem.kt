@@ -10,6 +10,9 @@ import ai.sol.next.canvas.v8.SolVirtualScreenStatus
 import ai.sol.next.canvas.v8.dawnPressable
 import ai.sol.next.personal.SolAgentPersonaStore
 import ai.sol.next.settings.SolSettingsStore
+import ai.sol.next.ui.graphics.Sol3DSculptedIconBadge
+import ai.sol.next.ui.graphics.Sol3DSpatialCard
+import ai.sol.next.ui.graphics.sol3DFresnelRimBrush
 import ai.sol.next.ui.theme.SolShapes
 import ai.sol.next.ui.theme.SolType
 import ai.sol.next.ui.theme.keepsKeyboard
@@ -41,6 +44,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -147,72 +152,42 @@ internal data class OrbitPalette(
 )
 
 @Composable
-internal fun rememberOrbitPalette(isDark: Boolean): OrbitPalette = remember(isDark) {
-    if (isDark) {
+internal fun rememberOrbitPalette(isDark: Boolean): OrbitPalette {
+    val preset = ai.sol.next.ui.theme.LocalSolThemePreset.current
+    val style = ai.sol.next.ui.theme.LocalSolUiStyle.current
+    return remember(isDark, preset, style) {
+        val spec = ai.sol.next.ui.theme.SolOpenSourceThemeEngine.resolvePalette(preset, isDark, style)
         OrbitPalette(
-            isDark = true,
-            bg = Color(0xFF0E0F11),
-            surface = Color(0xFF1A1B1E),
-            surfaceHigh = Color(0xFF26282C),
-            sheetBg = Color(0xFF1A1B1E),
-            menuBg = Color(0xFF222428),
-            composerBg = Color(0xFF1A1B1E),
-            userBubble = Color(0xFF1E1F22),
-            border = Color(0xFF2E3035),
-            hairline = Color(0xFF26282C),
-            ink = Color(0xFFE8EAED),
-            ink2 = Color(0xFFC4C7C5),
-            ink3 = Color(0xFF8E918F),
-            blue = Color(0xFFA8C7FA),
-            onBlue = Color(0xFF062E6F),
-            blueContainer = Color(0xFF1A3478),
-            onBlueContainer = Color(0xFFD2E3FC),
-            green = Color(0xFF6DD58C),
-            greenSoft = Color(0xFF0F3822),
-            amber = Color(0xFFFBBF24),
-            amberSoft = Color(0xFF3B2A0C),
-            red = Color(0xFFF2B8B5),
-            redSoft = Color(0xFF4F1D1B),
-            liveBtnBg = Color(0xFF1A3478),
-            liveBtnIcon = Color(0xFFA8C7FA),
-            drawerBg = Color(0xFF141517),
-            drawerPillBg = Color(0xFF24262A),
-            drawerActiveBg = Color(0xFF1A3478),
-            chatBottomGlow = Color(0xFF142A66),
-            taskBottomGlow = Color(0xFF251E6B),
-        )
-    } else {
-        OrbitPalette(
-            isDark = false,
-            bg = Color(0xFFFFFFFF),
-            surface = Color(0xFFF2F2F4),
-            surfaceHigh = Color(0xFFE8EAED),
-            sheetBg = Color(0xFFFFFFFF),
-            menuBg = Color(0xFFFFFFFF),
-            composerBg = Color(0xFFFFFFFF),
-            userBubble = Color(0xFFF0F4F9),
-            border = Color(0xFFE3E6EA),
-            hairline = Color(0xFFECEEF1),
-            ink = Color(0xFF1F1F1F),
-            ink2 = Color(0xFF444746),
-            ink3 = Color(0xFF747775),
-            blue = Color(0xFF1A73E8),
-            onBlue = Color(0xFFFFFFFF),
-            blueContainer = Color(0xFFD3E3FD),
-            onBlueContainer = Color(0xFF041E49),
-            green = Color(0xFF137333),
-            greenSoft = Color(0xFFE6F4EA),
-            amber = Color(0xFFB45309),
-            amberSoft = Color(0xFFFEF3C7),
-            red = Color(0xFFD93025),
-            redSoft = Color(0xFFFCE8E6),
-            liveBtnBg = Color(0xFF1A3E99),
-            liveBtnIcon = Color(0xFFFFFFFF),
-            drawerBg = Color(0xFFFFFFFF),
-            drawerPillBg = Color(0xFFF2F2F4),
-            drawerActiveBg = Color(0xFFE8F0FE),
-            chatBottomGlow = Color(0xFFC5DCFF),
-            taskBottomGlow = Color(0xFFC0C5FF),
+            isDark = spec.isDark,
+            bg = spec.bg,
+            surface = spec.surface,
+            surfaceHigh = spec.surfaceHigh,
+            sheetBg = spec.sheetBg,
+            menuBg = spec.menuBg,
+            composerBg = spec.composerBg,
+            userBubble = spec.userBubble,
+            border = spec.border,
+            hairline = spec.hairline,
+            ink = spec.ink,
+            ink2 = spec.ink2,
+            ink3 = spec.ink3,
+            blue = spec.accent,
+            onBlue = spec.onAccent,
+            blueContainer = spec.accentContainer,
+            onBlueContainer = spec.onAccentContainer,
+            green = spec.green,
+            greenSoft = spec.greenSoft,
+            amber = spec.amber,
+            amberSoft = spec.amberSoft,
+            red = spec.red,
+            redSoft = spec.redSoft,
+            liveBtnBg = spec.liveBtnBg,
+            liveBtnIcon = spec.liveBtnIcon,
+            drawerBg = spec.drawerBg,
+            drawerPillBg = spec.drawerPillBg,
+            drawerActiveBg = spec.drawerActiveBg,
+            chatBottomGlow = spec.chatBottomGlow,
+            taskBottomGlow = spec.taskBottomGlow,
         )
     }
 }
@@ -1122,14 +1097,22 @@ private fun OrbitModePillTab(
         onClick = onClick,
         shape = SolShapes.Pill,
         color = bg,
-        shadowElevation = if (selected && !palette.isDark) 3.dp else 0.dp,
+        border = if (selected) {
+            BorderStroke(
+                0.9.dp,
+                sol3DFresnelRimBrush(isDark = palette.isDark, borderColor = palette.border),
+            )
+        } else {
+            null
+        },
+        shadowElevation = if (selected && !palette.isDark) 4.dp else 0.dp,
         modifier = Modifier.testTag(tag),
     ) {
         Text(
             text = label,
             style = SolType.Body.copy(
                 fontSize = 14.5.sp,
-                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             ),
             color = if (selected) palette.ink else palette.ink2,
             maxLines = 1,
@@ -1160,6 +1143,14 @@ internal fun OrbitPlusToolsBottomSheet(
     onOpenReportArchive: () -> Unit,
     onOpenConnectors: () -> Unit,
     onOpenToolbox: () -> Unit,
+    onOpenOpenMedia: () -> Unit = {},
+    onOpenOpenMap: () -> Unit = {},
+    onOpenOfficeWps: () -> Unit = {},
+    onOpenCarDriving: () -> Unit = {},
+    onOpenBluetoothHeadset: () -> Unit = {},
+    onOpenBatteryHealth: () -> Unit = {},
+    onOpenEssentialApps: () -> Unit = {},
+    onOpenThemeStudio: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -1259,12 +1250,84 @@ internal fun OrbitPlusToolsBottomSheet(
             )
             OrbitSheetListRow(
                 palette = palette,
+                icon = OrbitIconKind.FILE,
+                label = "Sol 办公套件（DAG 表格 · 文档 · 演示 · 互通 WPS）",
+                onClick = { onDismiss(); onOpenOfficeWps() },
+            )
+            OrbitSheetListRow(
+                palette = palette,
+                icon = OrbitIconKind.MIC,
+                label = "多协议车机投屏（Android Auto · 无线 · 双 Type-C）",
+                onClick = { onDismiss(); onOpenCarDriving() },
+            )
+            OrbitSheetListRow(
+                palette = palette,
+                icon = OrbitIconKind.SPEAKER,
+                label = "蓝牙耳机中心（LDAC 高解析监测 · 调音 · 寻物）",
+                onClick = { onDismiss(); onOpenBluetoothHeadset() },
+            )
+            OrbitSheetListRow(
+                palette = palette,
+                icon = OrbitIconKind.BRAIN,
+                label = "电池健康诊断（卡尔曼内阻 · 功率 · 延寿）",
+                onClick = { onDismiss(); onOpenBatteryHealth() },
+            )
+            OrbitSheetListRow(
+                palette = palette,
+                icon = OrbitIconKind.PLAY,
+                label = "Hi-Res 音乐与影音中心（Rust 64-bit DSP）",
+                onClick = { onDismiss(); onOpenOpenMedia() },
+            )
+            OrbitSheetListRow(
+                palette = palette,
+                icon = OrbitIconKind.SEARCH,
+                label = "Sol 离线优先地图导航（原生矢量引擎）",
+                onClick = { onDismiss(); onOpenOpenMap() },
+            )
+            OrbitSheetListRow(
+                palette = palette,
+                icon = OrbitIconKind.PHONE_CALL,
+                label = "电话拨号盘 · 计算器 · 日历 · 录音 · 轻浏览器",
+                onClick = { onDismiss(); onOpenEssentialApps() },
+            )
+            OrbitSheetListRow(
+                palette = palette,
+                icon = OrbitIconKind.GEM,
+                label = "美学与光学主题工坊（12 套 OKLCH 原创主题）",
+                onClick = { onDismiss(); onOpenThemeStudio() },
+            )
+            OrbitSheetListRow(
+                palette = palette,
                 icon = OrbitIconKind.TOOLS,
                 label = "前沿工具箱",
                 onClick = { onDismiss(); onOpenToolbox() },
             )
         }
     }
+}
+
+/**
+ * Shared VisionOS Spatial 3D Liquid-Glass card container used across Settings, Account, and Model surfaces.
+ */
+@Composable
+internal fun OrbitSettingsCard(
+    palette: OrbitPalette,
+    modifier: Modifier = Modifier,
+    accentTint: Color = Color.Unspecified,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Sol3DSpatialCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        containerColor = palette.surface,
+        borderColor = palette.border,
+        isDark = palette.isDark,
+        accentTint = accentTint,
+        elevation = if (palette.isDark) 5.dp else 8.dp,
+        contentPadding = contentPadding,
+        content = content,
+    )
 }
 
 @Composable
@@ -1275,26 +1338,45 @@ private fun OrbitBigSheetTile(
     highlighted: Boolean,
     onClick: () -> Unit,
 ) {
-    Surface(
+    Sol3DSpatialCard(
         onClick = onClick,
         shape = RoundedCornerShape(24.dp),
-        color = if (highlighted) palette.blueContainer else palette.surface,
-        modifier = Modifier.size(width = 106.dp, height = 100.dp),
+        containerColor = if (highlighted) palette.blueContainer else palette.surface,
+        borderColor = if (highlighted) palette.blue.copy(alpha = 0.45f) else palette.border,
+        isDark = palette.isDark,
+        accentTint = if (highlighted) palette.blue else Color.Unspecified,
+        elevation = if (highlighted) 8.dp else 5.dp,
+        interactiveTilt = true,
+        maxTiltDeg = 6.5f,
+        modifier = Modifier.size(width = 108.dp, height = 104.dp),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = 8.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            OrbitIcon(
-                kind = icon,
-                tint = if (highlighted) palette.onBlueContainer else palette.ink,
-                size = 24.dp,
-            )
-            Spacer(Modifier.height(10.dp))
+            Sol3DSculptedIconBadge(
+                size = 40.dp,
+                tint = if (highlighted) palette.blue else palette.ink2,
+                isDark = palette.isDark,
+                cornerRadius = 13.dp,
+            ) {
+                OrbitIcon(
+                    kind = icon,
+                    tint = if (highlighted) palette.onBlueContainer else palette.ink,
+                    size = 21.dp,
+                )
+            }
+            Spacer(Modifier.height(9.dp))
             Text(
                 text = label,
-                style = SolType.Body.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Normal),
+                style = SolType.Body.copy(
+                    fontSize = 13.sp,
+                    fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
+                ),
                 color = if (highlighted) palette.onBlueContainer else palette.ink,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -1316,18 +1398,27 @@ private fun OrbitSheetListRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        OrbitIcon(icon, palette.ink, 21.dp)
+        Sol3DSculptedIconBadge(
+            size = 36.dp,
+            tint = palette.blue,
+            isDark = palette.isDark,
+            cornerRadius = 11.dp,
+        ) {
+            OrbitIcon(icon, palette.ink, 18.dp)
+        }
         Text(
             text = label,
-            style = SolType.Body.copy(fontSize = 16.sp, fontWeight = FontWeight.Normal),
+            style = SolType.Body.copy(fontSize = 15.5.sp, fontWeight = FontWeight.Normal),
             color = palette.ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        OrbitIcon(OrbitIconKind.CHEVRON_RIGHT, palette.ink3.copy(alpha = 0.72f), 14.dp)
     }
 }
 
@@ -1710,20 +1801,18 @@ internal fun OrbitBottomComposer(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(
-                    if (!palette.isDark) {
-                        Modifier.shadow(
-                            elevation = 8.dp,
-                            shape = shape,
-                            ambientColor = Color(0x181A73E8),
-                            spotColor = Color(0x1E1A73E8),
-                        )
-                    } else Modifier,
+                .shadow(
+                    elevation = if (palette.isDark) 6.dp else 10.dp,
+                    shape = shape,
+                    ambientColor = if (palette.isDark) Color(0x99000000) else Color(0x1C1A73E8),
+                    spotColor = if (palette.isDark) Color(0xCC000000) else Color(0x221A73E8),
                 )
                 .clip(shape)
                 .background(palette.composerBg)
-                .then(
-                    if (palette.isDark) Modifier.border(0.8.dp, palette.border, shape) else Modifier,
+                .border(
+                    width = 1.dp,
+                    brush = sol3DFresnelRimBrush(isDark = palette.isDark, borderColor = palette.border),
+                    shape = shape,
                 )
                 .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)
                 .testTag("orbit-bottom-composer"),

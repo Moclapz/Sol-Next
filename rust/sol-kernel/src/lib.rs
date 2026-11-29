@@ -3,19 +3,20 @@
 //! Sol-Next v9.3.0 Rust 2024 Extreme Compute Kernel v6.00 (`libsol_kernel.so`).
 //! Combines hand-written ARM64 NEON/DotProd/I8MM/SVE2 inline assembly, embedded Vulkan 1.1
 //! SPIR-V Compute Shaders (`dlopen("libvulkan.so")`), Android NNAPI Hardware NPU execution
-//! (`-lneuralnetworks`), Qualcomm QNN/OpenCL probing, and zero-copy `-ljnigraphics` Bitmaps
-//! with 16KB Android 16 page alignment.
+//! (`-lneuralnetworks`), Qualcomm QNN/OpenCL probing, 64-bit Hi-Res Audio DSP, and zero-copy
+//! `-ljnigraphics` Bitmaps with 16KB Android 16 page alignment.
 
 pub mod cognition_kernel;
 pub mod fsd_neural_planner;
 pub mod hardware_frame;
+pub mod hires_audio_dsp;
 pub mod kalman;
 pub mod key_vault;
-pub mod shield;
 pub mod npu_accel;
 pub mod one_euro;
 pub mod rtc;
 pub mod semantic_router;
+pub mod sensevoice_frontend;
 pub mod sim_world;
 pub mod simd_arm64;
 pub mod snn_brain;
@@ -25,11 +26,7 @@ pub mod unified_nerve;
 pub mod visual_servo;
 pub mod vulkan_compute;
 
-/// Immutable compile-time authorship provenance embedded inside `libsol_kernel.so`.
-#[used]
-#[unsafe(no_mangle)]
-pub static SOL_KERNEL_AUTHOR_WATERMARK: &[u8] =
-    b"Copyright (c) 2026 \xE9\x87\x8D\xE9\x98\xB3 (Chongyang) -- Sol Next System-0 Native Kernel (Apache-2.0)\0";
+pub use sensevoice_frontend::vad_handles;
 
 /// Thread-safe generational handle registry for [`unified_nerve::UnifiedNerve`] instances.
 ///
@@ -142,6 +139,92 @@ pub mod nerve_handles {
             assert!(with_mut(0, |_| ()).is_none());
             // Sibling handle remains live
             assert!(with_mut(h2, |n| n.update_buttons(915.0, 865.0)).is_some());
+            assert!(destroy(h2));
+        }
+    }
+}
+
+/// Thread-safe generational handle registry for [`hires_audio_dsp::HiResDspPipeline`] instances.
+///
+/// Mirrors [`nerve_handles`] so stale handles, double-destroys, and concurrent configure/process
+/// calls across audio & UI threads can NEVER cause UAF or UB.
+pub mod audio_dsp_handles {
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Mutex, OnceLock};
+
+    use crate::hires_audio_dsp::HiResDspPipeline;
+
+    const MAX_LIVE_HANDLES: usize = 32;
+    static TABLE: OnceLock<Mutex<HashMap<u64, HiResDspPipeline>>> = OnceLock::new();
+    static NEXT_GEN_ID: AtomicU64 = AtomicU64::new(1);
+
+    fn table() -> &'static Mutex<HashMap<u64, HiResDspPipeline>> {
+        TABLE.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    /// Creates a new [`HiResDspPipeline`] at `sample_rate` Hz and returns a unique handle (`i64 > 0`).
+    pub fn create(sample_rate: u32) -> i64 {
+        let mut guard = match table().lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if guard.len() >= MAX_LIVE_HANDLES {
+            if let Some(&oldest) = guard.keys().min() {
+                guard.remove(&oldest);
+            }
+        }
+        let id = NEXT_GEN_ID.fetch_add(1, Ordering::Relaxed);
+        if id == 0 || id > i64::MAX as u64 {
+            return 0;
+        }
+        guard.insert(id, HiResDspPipeline::new(sample_rate));
+        id as i64
+    }
+
+    /// Runs `f` with exclusive mutable access to the live DSP pipeline for `handle`.
+    pub fn with_mut<R, F: FnOnce(&mut HiResDspPipeline) -> R>(handle: i64, f: F) -> Option<R> {
+        if handle <= 0 {
+            return None;
+        }
+        let key = handle as u64;
+        let mut guard = match table().lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.get_mut(&key).map(f)
+    }
+
+    /// Removes and drops the DSP pipeline for `handle`. Idempotent on stale/zero/negative handles.
+    pub fn destroy(handle: i64) -> bool {
+        if handle <= 0 {
+            return false;
+        }
+        let key = handle as u64;
+        let mut guard = match table().lock() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.remove(&key).is_some()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn audio_dsp_generational_handles_prevent_uaf_and_double_free() {
+            let h1 = create(48_000);
+            let h2 = create(192_000);
+            assert!(h1 > 0 && h2 > h1);
+            assert_eq!(with_mut(h1, |d| d.sample_rate()), Some(48_000));
+            assert_eq!(with_mut(h2, |d| d.sample_rate()), Some(192_000));
+            assert!(destroy(h1));
+            assert!(!destroy(h1));
+            assert!(with_mut(h1, |d| d.sample_rate()).is_none());
+            assert!(!destroy(0));
+            assert!(!destroy(-99));
+            assert!(with_mut(h2, |d| d.sample_rate()).is_some());
             assert!(destroy(h2));
         }
     }
@@ -1742,6 +1825,297 @@ mod jni_android {
             }
             let json = crate::npu_accel::run_compute_benchmark_json();
             unsafe { make_byte_array(env, json.as_bytes()) }
+        })
+    }
+
+    // ========================================================================
+    // Zero-Dependency 64-bit Hi-Res Audio DSP JNI Bridge
+    // ========================================================================
+
+    /// Creates a stateful 64-bit Hi-Res Audio DSP pipeline at `sample_rate` Hz (44.1..384 kHz).
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_ai_sol_next_kernel_SolNativeKernel_nativeCreateAudioDsp(
+        _env: JNIEnv,
+        _cls: JObject,
+        sample_rate: i32,
+    ) -> i64 {
+        guard_ffi(0, || {
+            let sr = if sample_rate <= 0 {
+                48_000u32
+            } else {
+                (sample_rate as u32).clamp(8_000, 384_000)
+            };
+            crate::audio_dsp_handles::create(sr)
+        })
+    }
+
+    /// Destroys a 64-bit Hi-Res Audio DSP pipeline handle safely (idempotent).
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_ai_sol_next_kernel_SolNativeKernel_nativeDestroyAudioDsp(
+        _env: JNIEnv,
+        _cls: JObject,
+        handle: i64,
+    ) {
+        guard_ffi((), || {
+            let _ = crate::audio_dsp_handles::destroy(handle);
+        });
+    }
+
+    /// Configures 10-band EQ gains, BS2B crossfeed, M/S width, balance, LUFS norm, limiter, and TPDF dither.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_ai_sol_next_kernel_SolNativeKernel_nativeConfigureAudioDsp(
+        env: JNIEnv,
+        _cls: JObject,
+        handle: i64,
+        eq_gains_db: JFloatArray,
+        crossfeed: f32,
+        stereo_width: f32,
+        balance: f32,
+        lufs_norm_enabled: i32,
+        target_lufs: f32,
+        limiter_enabled: i32,
+        dither_bits: i32,
+    ) {
+        guard_ffi((), || {
+            if handle <= 0 {
+                return;
+            }
+            let mut gains = [0.0f32; 10];
+            if !env.is_null() && !eq_gains_db.is_null() {
+                let len = unsafe { get_array_length(env, eq_gains_db) };
+                if len > 0 {
+                    let take = (len as usize).min(10);
+                    let _ = unsafe { get_float_region(env, eq_gains_db, 0, take as i32, gains.as_mut_ptr()) };
+                }
+            }
+            let bits = if dither_bits <= 0 {
+                0u8
+            } else {
+                (dither_bits.min(24)) as u8
+            };
+            let _ = crate::audio_dsp_handles::with_mut(handle, |dsp| {
+                dsp.configure(
+                    &gains,
+                    crossfeed,
+                    stereo_width,
+                    balance,
+                    lufs_norm_enabled != 0,
+                    target_lufs,
+                    limiter_enabled != 0,
+                    bits,
+                );
+            });
+        });
+    }
+
+    /// Processes an interleaved stereo `f32` PCM buffer in-place (`SetFloatArrayRegion` write-back,
+    /// zero extra JVM PCM allocation) and returns 37 floats telemetry:
+    /// `[peakL, peakR, lufsMomentary, limiterGrDb, dynamicRangeDb, ...32 spectrum bins]`.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_ai_sol_next_kernel_SolNativeKernel_nativeProcessAudioBlock(
+        env: JNIEnv,
+        _cls: JObject,
+        handle: i64,
+        pcm_interleaved: JFloatArray,
+        frames: i32,
+    ) -> JFloatArray {
+        guard_ffi(ptr::null_mut(), || {
+            if env.is_null() || handle <= 0 || pcm_interleaved.is_null() || frames <= 0 {
+                return ptr::null_mut();
+            }
+            let arr_len = unsafe { get_array_length(env, pcm_interleaved) };
+            let Some(sample_count) = (frames as usize).checked_mul(2) else {
+                return ptr::null_mut();
+            };
+            if sample_count == 0 || sample_count > 262_144 || arr_len < (sample_count as i32) {
+                return ptr::null_mut();
+            }
+
+            let telemetry_opt = crate::audio_dsp_handles::with_mut(handle, |dsp| {
+                dsp.io_scratch.resize(sample_count, 0.0);
+                if !unsafe {
+                    get_float_region(
+                        env,
+                        pcm_interleaved,
+                        0,
+                        sample_count as i32,
+                        dsp.io_scratch.as_mut_ptr(),
+                    )
+                } {
+                    return None;
+                }
+                let mut scratch = core::mem::take(&mut dsp.io_scratch);
+                let tel = dsp.process_interleaved_stereo_in_place(&mut scratch[..sample_count]);
+                let ok = unsafe {
+                    set_float_region(
+                        env,
+                        pcm_interleaved,
+                        0,
+                        sample_count as i32,
+                        scratch.as_ptr(),
+                    )
+                };
+                dsp.io_scratch = scratch;
+                if ok { Some(tel) } else { None }
+            })
+            .flatten();
+
+            let Some(tel) = telemetry_opt else {
+                return ptr::null_mut();
+            };
+            let packed = tel.to_array37();
+            unsafe { make_float_array(env, &packed) }
+        })
+    }
+
+    /// Computes 32 log-spaced spectrum bins (`20 Hz..20 kHz`, `0..1`) via 1024-pt Hann Radix-2 FFT.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_ai_sol_next_kernel_SolNativeKernel_nativeComputeAudioFft(
+        env: JNIEnv,
+        _cls: JObject,
+        pcm_mono: JFloatArray,
+    ) -> JFloatArray {
+        guard_ffi(ptr::null_mut(), || {
+            if env.is_null() || pcm_mono.is_null() {
+                return ptr::null_mut();
+            }
+            let len = unsafe { get_array_length(env, pcm_mono) };
+            if len <= 0 {
+                let zeros = [0.0f32; crate::hires_audio_dsp::SPECTRUM_BINS];
+                return unsafe { make_float_array(env, &zeros) };
+            }
+            let take = (len as usize).min(crate::hires_audio_dsp::FFT_SIZE);
+            let start = (len as usize) - take;
+            let mut buf = vec![0.0f32; take];
+            if !unsafe { get_float_region(env, pcm_mono, start as i32, take as i32, buf.as_mut_ptr()) } {
+                return ptr::null_mut();
+            }
+            let bins = crate::hires_audio_dsp::compute_spectrum_32(&buf, 48_000);
+            unsafe { make_float_array(env, &bins) }
+        })
+    }
+
+    // ========================================================================
+    // Zero-Dependency SenseVoice-Small ASR Acoustic Frontend + Real-Time VAD JNI
+    // ========================================================================
+
+    /// Extracts SenseVoice-Small 80-bin Kaldi Log-Mel + LFR(m=7, n=6) + optional CMVN features
+    /// as a flat `[T_lfr * 560]` FP32 array ready for ONNX Runtime `[1, T_lfr, 560]`.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_ai_sol_next_kernel_SolNativeKernel_nativeExtractSenseVoiceLfr(
+        env: JNIEnv,
+        _cls: JObject,
+        pcm_f32: JFloatArray,
+        neg_mean_560: JFloatArray,
+        inv_std_560: JFloatArray,
+    ) -> JFloatArray {
+        guard_ffi(ptr::null_mut(), || {
+            if env.is_null() || pcm_f32.is_null() {
+                return ptr::null_mut();
+            }
+            let len = unsafe { get_array_length(env, pcm_f32) };
+            if len < (crate::sensevoice_frontend::FRAME_LENGTH as i32) {
+                return unsafe { make_float_array(env, &[]) };
+            }
+            // Cap at 5 minutes @ 16 kHz (4,800,000 samples) defensively
+            let sample_count = (len as usize).min(16_000 * 300);
+            let mut pcm = vec![0.0f32; sample_count];
+            if !unsafe { get_float_region(env, pcm_f32, 0, sample_count as i32, pcm.as_mut_ptr()) } {
+                return ptr::null_mut();
+            }
+
+            let mut nm_buf = [0.0f32; crate::sensevoice_frontend::LFR_DIM];
+            let mut is_buf = [0.0f32; crate::sensevoice_frontend::LFR_DIM];
+            let use_cmvn = if !neg_mean_560.is_null() && !inv_std_560.is_null() {
+                let l_nm = unsafe { get_array_length(env, neg_mean_560) };
+                let l_is = unsafe { get_array_length(env, inv_std_560) };
+                let dim = crate::sensevoice_frontend::LFR_DIM as i32;
+                l_nm == dim
+                    && l_is == dim
+                    && unsafe { get_float_region(env, neg_mean_560, 0, dim, nm_buf.as_mut_ptr()) }
+                    && unsafe { get_float_region(env, inv_std_560, 0, dim, is_buf.as_mut_ptr()) }
+            } else {
+                false
+            };
+
+            let lfr = if use_cmvn {
+                crate::sensevoice_frontend::extract_sensevoice_lfr_560(&pcm, Some(&nm_buf), Some(&is_buf))
+            } else {
+                crate::sensevoice_frontend::extract_sensevoice_lfr_560(&pcm, None, None)
+            };
+            unsafe { make_float_array(env, &lfr) }
+        })
+    }
+
+    /// Creates a real-time adaptive Rust Acoustic VAD + Spectral-Subtraction + Barge-In instance.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_ai_sol_next_kernel_SolNativeKernel_nativeCreateAcousticVad(
+        _env: JNIEnv,
+        _cls: JObject,
+        sample_rate: i32,
+    ) -> i64 {
+        guard_ffi(0, || {
+            let sr = if sample_rate <= 0 {
+                16_000u32
+            } else {
+                (sample_rate as u32).clamp(8_000, 48_000)
+            };
+            crate::vad_handles::create(sr)
+        })
+    }
+
+    /// Destroys an Acoustic VAD handle safely (idempotent on stale/zero/negative handles).
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_ai_sol_next_kernel_SolNativeKernel_nativeDestroyAcousticVad(
+        _env: JNIEnv,
+        _cls: JObject,
+        handle: i64,
+    ) {
+        guard_ffi((), || {
+            let _ = crate::vad_handles::destroy(handle);
+        });
+    }
+
+    /// Analyzes a mono `f32` audio frame (typically 20 ms) and returns 5 floats:
+    /// `[isSpeech (0/1), rmsNorm (0..1), speechProb (0..1), bargeInTrigger (0/1), snrDb]`.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_ai_sol_next_kernel_SolNativeKernel_nativeAnalyzeVadFrame(
+        env: JNIEnv,
+        _cls: JObject,
+        handle: i64,
+        pcm_f32: JFloatArray,
+        is_playback_active: i32,
+    ) -> JFloatArray {
+        guard_ffi(ptr::null_mut(), || {
+            if env.is_null() || handle <= 0 || pcm_f32.is_null() {
+                return ptr::null_mut();
+            }
+            let len = unsafe { get_array_length(env, pcm_f32) };
+            if len <= 0 || len > 16_384 {
+                return ptr::null_mut();
+            }
+            let sample_count = len as usize;
+            let res_opt = crate::vad_handles::with_mut(handle, |vad| {
+                let mut scratch = core::mem::take(&mut vad.io_scratch);
+                scratch.resize(sample_count, 0.0);
+                let ok = unsafe {
+                    get_float_region(env, pcm_f32, 0, sample_count as i32, scratch.as_mut_ptr())
+                };
+                let res = if ok {
+                    Some(vad.analyze_frame_f32(&scratch[..sample_count], is_playback_active != 0))
+                } else {
+                    None
+                };
+                vad.io_scratch = scratch;
+                res
+            })
+            .flatten();
+
+            let Some(res) = res_opt else {
+                return ptr::null_mut();
+            };
+            let packed = res.to_array5();
+            unsafe { make_float_array(env, &packed) }
         })
     }
 }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:recognitionService="ai.sol.next.os.SolRecognitionService"
+    android:sessionService="ai.sol.next.os.SolVoiceInteractionSessionService"
+    android:settingsActivity="ai.sol.next.canvas.SolCanvasActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true" />

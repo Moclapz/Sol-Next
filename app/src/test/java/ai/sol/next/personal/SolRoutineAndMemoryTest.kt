@@ -1,8 +1,3 @@
-/*
- * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project
- * Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
- */
-
 package ai.sol.next.personal
 
 import ai.sol.next.session.SolSessionHub
@@ -27,12 +22,28 @@ class SolRoutineAndMemoryTest {
         val file = File(tmp.root, "personal/routines_v1.enc")
         val store = SolRoutineStore(file, cipherAlias = "test-routines-aes")
 
-        // Ships with 3 disabled starter templates and writes ciphertext to disk
-        assertEquals(3, store.routines.value.size)
+        // Ships with 5 disabled starter templates (incl. multi-year creator goals) and writes ciphertext to disk
+        assertEquals(5, store.routines.value.size)
         assertTrue(store.routines.value.all { !it.enabled })
         assertTrue(file.isFile)
         val rawDisk = file.readText(Charsets.ISO_8859_1)
         assertFalse("Encrypted routine store must not expose plaintext titles", rawDisk.contains("金铲铲"))
+
+        // Verify pure multi-year watchdog missed-run detector
+        val activeGoal = SolRoutine(
+            id = "goal_1",
+            title = "长期目标",
+            prompt = "每日整理科技动态",
+            hour = 9,
+            minute = 0,
+            repeatDaily = true,
+            enabled = true,
+            lastRunMs = 1_000_000L,
+            mode = SolRoutine.MODE_GOAL,
+            targetDays = 0,
+        )
+        assertFalse(SolRoutineScheduler.isMissed(activeGoal, nowMs = 1_000_000L + 12L * 3_600_000L))
+        assertTrue(SolRoutineScheduler.isMissed(activeGoal, nowMs = 1_000_000L + 36L * 3_600_000L))
 
         // Rejects high-risk destructive / financial prompts at creation
         val blockedPrompts = listOf(
@@ -48,7 +59,7 @@ class SolRoutineAndMemoryTest {
             )
             assertTrue("Expected rejection for: $bad", res is SolRoutineStore.UpsertResult.Rejected)
         }
-        assertEquals(3, store.routines.value.size)
+        assertEquals(5, store.routines.value.size)
 
         // Safe creation + toggle + markRan + persistence across reload + delete
         val created = store.upsert(
@@ -78,7 +89,7 @@ class SolRoutineAndMemoryTest {
 
         // Reload from encrypted file verifies round-trip persistence
         val reloaded = SolRoutineStore(file, cipherAlias = "test-routines-aes")
-        assertEquals(4, reloaded.routines.value.size)
+        assertEquals(6, reloaded.routines.value.size)
         val reloadedItem = reloaded.getById(saved.id)
         assertNotNull(reloadedItem)
         assertEquals("早间电量巡检", reloadedItem!!.title)
@@ -88,7 +99,7 @@ class SolRoutineAndMemoryTest {
         // Delete removes cleanly and persists
         assertTrue(reloaded.delete(saved.id))
         assertNull(reloaded.getById(saved.id))
-        assertEquals(3, SolRoutineStore(file, cipherAlias = "test-routines-aes").routines.value.size)
+        assertEquals(5, SolRoutineStore(file, cipherAlias = "test-routines-aes").routines.value.size)
     }
 
     @Test

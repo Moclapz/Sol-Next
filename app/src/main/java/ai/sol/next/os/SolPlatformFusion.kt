@@ -40,7 +40,7 @@ import java.util.concurrent.atomic.AtomicLong
  * Official Android 12–16 ADPF (`PerformanceHintManager.Session` + Prime-Core `URGENT_DISPLAY`
  * worker pool + predictive `ThermalHeadroom`) dedicated to accelerating Sol Next's REAL hot paths:
  *  - Rust v3.30 zero-copy screenshot analysis, Set-of-Mark grid overlay & UI-tree pruning
- *  - 896p WebP encoding & on-demand ML Kit OCR / ZXing vision fallback
+ *  - 896p WebP encoding & on-demand ML Kit OCR / SolQrEngine vision fallback
  *  - Active Micro-DSL / SSE execution bursts (with zero idle battery overhead once task finishes)
  */
 object SolAdpfEngine {

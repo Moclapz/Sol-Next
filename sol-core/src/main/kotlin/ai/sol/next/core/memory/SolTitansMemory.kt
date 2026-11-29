@@ -21,9 +21,10 @@ import kotlin.math.exp
 import kotlin.math.ln
 
 /**
- * Sol Next Surprise-Gated Long-Term Memory Engine.
+ * Sol Next Titans / MIRAS Test-Time Surprise Memory Engine.
  *
- * Original on-device episodic & semantic memory architecture for Sol Next:
+ * Inspired by Google Research / DeepMind's **"Titans: Learning to Memorize at Test Time"**
+ * and **"MIRAS"** framework:
  *  - **Surprise-Gated Memorization**: Scores each task insight / extracted data / obstacle lesson
  *    by information surprise (`0.0..1.0`: novelty against existing memory + structured value density
  *    such as amounts, preferences, contacts, and UI workarounds). Only genuinely informative

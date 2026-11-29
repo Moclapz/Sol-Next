@@ -1,8 +1,3 @@
-/*
- * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project
- * Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
- */
-
 package ai.sol.next.personal
 
 import ai.sol.next.auth.SolAccountAuthManager
@@ -363,7 +358,7 @@ class SolAuthPermsPersonalHardeningTest {
             "src/main/java/ai/sol/next/canvas/SolCanvasActivity.kt",
         )
         val forbidden = Regex(
-            """(sk-[a-zA-Z0-9]{16,}|免费验证码|免费手机验证码|免费邮箱验证码|sendPhoneOtp|verifyPhoneOtp|sendEmailOtp|verifyEmailOtp|freeDeliveredCode)""",
+            """(Gemini\s+Live|仿\s*Gemini|复刻|CaMeL|sk-[a-zA-Z0-9]{16,}|免费验证码|免费手机验证码|免费邮箱验证码|sendPhoneOtp|verifyPhoneOtp|sendEmailOtp|verifyEmailOtp|freeDeliveredCode)""",
             RegexOption.IGNORE_CASE,
         )
         for (rel in ownedPaths) {

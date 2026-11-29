@@ -16,16 +16,11 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.os.SystemClock
 import android.util.Base64
+import ai.sol.next.plugins.SolQrEngine
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
-import com.google.zxing.MultiFormatReader
-import com.google.zxing.RGBLuminanceSource
-import com.google.zxing.common.HybridBinarizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -58,7 +53,7 @@ data class OcrBox(
  * Sol-Next 2.0 Hybrid On-Device Vision Pipeline:
  *  1. Rust 2024 Zero-Copy `AndroidBitmap_lockPixels` frame analysis (luminance, edge energy, 64-bit dHash)
  *  2. Google ML Kit Chinese + Latin Text Recognition + normalized (`0..999`) OCR bounding-box click engine (~90ms)
- *  3. Google ZXing Multi-Format QR / Barcode Scanner (100% on-device)
+ *  3. SolQrEngine Self-Developed ISO/IEC 18004 QR Decoder (100% on-device, zero dependencies)
  *  4. Fast 720p JPEG Base64 encoder for multimodal vision fallback
  */
 object SolVisionEngine {
@@ -670,25 +665,7 @@ object SolVisionEngine {
         val scanBmp = scaleDownIfNeeded(bitmap, maxSide = 720)
         return try {
             runCatching {
-                val w = scanBmp.width
-                val h = scanBmp.height
-                val pixels = IntArray(w * h)
-                scanBmp.getPixels(pixels, 0, w, 0, 0, w, h)
-                val source = RGBLuminanceSource(w, h, pixels)
-                val binary = BinaryBitmap(HybridBinarizer(source))
-                val reader = MultiFormatReader().apply {
-                    setHints(
-                        mapOf(
-                            DecodeHintType.TRY_HARDER to true,
-                            DecodeHintType.POSSIBLE_FORMATS to listOf(
-                                BarcodeFormat.QR_CODE,
-                                BarcodeFormat.EAN_13,
-                                BarcodeFormat.CODE_128,
-                            ),
-                        ),
-                    )
-                }
-                val decoded = reader.decodeWithState(binary).text?.trim().orEmpty()
+                val decoded = SolQrEngine.decodeQrBitmap(scanBmp)?.trim().orEmpty()
                 if (decoded.isNotEmpty()) listOf(decoded) else emptyList()
             }.getOrElse { emptyList() }
         } finally {

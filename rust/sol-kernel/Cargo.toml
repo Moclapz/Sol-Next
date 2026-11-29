@@ -11,8 +11,7 @@ crate-type = ["cdylib", "rlib"]
 
 [profile.release]
 opt-level = 3
-lto = "fat"
+lto = true
 codegen-units = 1
 panic = "unwind"
-strip = "symbols"
-overflow-checks = false
+strip = true

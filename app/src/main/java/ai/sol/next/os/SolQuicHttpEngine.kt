@@ -486,10 +486,10 @@ class SolQuicHttpEngine(context: Context) : SolQuicTransportPort {
 
     companion object {
         private const val TAG = "SolQuicHttpEngine"
-        private const val INITIAL_HEADER_TIMEOUT_MS = 10_000L
+        private const val INITIAL_HEADER_TIMEOUT_MS = 3_500L
         private const val IDLE_CHUNK_TIMEOUT_MS = 25_000L
         private const val POST_FINISH_GRACE_MS = 350L
-        private const val QUIC_CIRCUIT_TRIP_THRESHOLD = 2
+        private const val QUIC_CIRCUIT_TRIP_THRESHOLD = 1
         private const val QUIC_CIRCUIT_COOLDOWN_MS = 5 * 60_000L
         private val sseJson = Json { ignoreUnknownKeys = true; isLenient = true }
 

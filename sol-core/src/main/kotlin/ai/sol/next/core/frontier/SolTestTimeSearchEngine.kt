@@ -14,9 +14,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Multi-Branch Deliberative Search & Verifier Engine (Best-of-N + Process Verification + Synthesis).
+ * Test-Time Compute Scaling Engine: Tree-of-Thought + Best-of-N + PRM Verifier + Self-Refinement.
  *
- * Original multi-perspective test-time verification pipeline for Sol Next:
+ * Inspired by Google DeepMind AlphaProof / AlphaEvolve and OpenAI Test-Time Compute Scaling:
  *  1. Spawns `N = 3` diverse reasoning branches concurrently (First-Principles, Algorithmic/Rigorous, Pragmatic).
  *  2. Evaluates every branch with a Process Reward Verifier scoring `0..100` and listing flaws.
  *  3. Synthesizes a refined master answer taking the winning branch and patching every critique.

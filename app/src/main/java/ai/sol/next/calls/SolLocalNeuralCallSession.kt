@@ -6,12 +6,11 @@
 package ai.sol.next.calls
 
 import ai.sol.next.core.net.SolMeshClient
-import ai.sol.next.voice.SolEnergyVad
+import ai.sol.next.voice.SolAcousticVad
 import ai.sol.next.voice.SolLocalNeuralAsr
 import ai.sol.next.voice.SolLocalNeuralDenoiser
 import ai.sol.next.voice.SolLocalNeuralTts
 import ai.sol.next.voice.SolLocalNeuralVad
-import ai.sol.next.voice.pcm16Rms
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,13 +35,15 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.floor
 
 /**
- * On-Device Neural Voice + BYOK LLM implementation of [CallRealtimeSession] running 100% over
- * the carrier-grade `uid=2000` Shell Helper Direct/Redirect PCM pipes ([SolCallPcmBridge]).
+ * Zero-ONNX Cloud ASR + Acoustic DSP VAD + Built-In/Cloud TTS implementation of [CallRealtimeSession]
+ * running over the carrier-grade `uid=2000` Shell Helper Direct/Redirect PCM pipes ([SolCallPcmBridge]).
  *
- * Used automatically when Volcengine Seeduplex 3.0 / OpenAI Realtime credentials are absent
- * (e.g. Public Zero-Key APK with DeepSeek / Claude / Kimi / GLM BYOK), ensuring carrier-grade
- * silent-handset AI phone calls with real-time barge-in, Live Whisper, Scam Shield, IVR DTMF
- * (`[DTMF:123#]`), and natural farewell hangup — zero loudspeaker echo!
+ * Pipeline:
+ * 1. Zero-dependency [SolAcousticVad] spectral noise gate & 20 ms DSP VAD with `< 100 ms` full-duplex caller Barge-In.
+ * 2. Off-pipe async transcription via [SolLocalNeuralAsr] (bridged to [ai.sol.next.voice.SolCloudAsrEngine]) so
+ *    carrier capture frames NEVER stall on network I/O.
+ * 3. Token-streamed BYOK LLM reply -> clause-by-clause TTS via [SolLocalNeuralTts] (Android built-in `TextToSpeech`
+ *    default or optional BYOK Cloud TTS) resampled to 24 kHz PCM16 for carrier uplink injection.
  */
 internal class SolLocalNeuralCallSession(
     private val asr: SolLocalNeuralAsr,
@@ -64,15 +65,25 @@ internal class SolLocalNeuralCallSession(
     private val historyLock = Any()
     private val history = ArrayDeque<SolMeshClient.ChatMessage>()
     private val pcmLock = Any()
-    private val asrStreamLock = Any()
+    private val streamLock = Any()
 
-    @Volatile private var asrSession: SolLocalNeuralAsr.StreamSession? = null
-    @Volatile private var neuralVadSession: SolLocalNeuralVad.Session? = null
+    @Volatile private var acousticVadSession: SolLocalNeuralVad.Session? = null
     @Volatile private var denoiserSession: SolLocalNeuralDenoiser.Session? = null
+    @Volatile private var activeTranscribeJob: Job? = null
     @Volatile private var activeSpeakJob: Job? = null
     @Volatile private var activeReplyJob: Job? = null
-    private var vad = SolEnergyVad(frameMs = 20, silenceCommitMs = CALL_SILENCE_COMMIT_MS, calibrationFrames = 4)
-    private var lastPartial = ""
+
+    private val fallbackVad = SolAcousticVad(
+        sampleRate = SolAcousticVad.DEFAULT_SAMPLE_RATE,
+        frameMs = SolAcousticVad.DEFAULT_FRAME_MS,
+        silenceHangoverMs = CALL_SILENCE_COMMIT_MS,
+    )
+    private val preRollRing = Array(PRE_ROLL_CHUNKS) { ShortArray(0) }
+    private var preRollHead = 0
+    private var preRollCount = 0
+    private var utteranceBuf = ShortArray(SolAcousticVad.DEFAULT_SAMPLE_RATE * 4)
+    private var utteranceCount = 0
+    private var inCallerUtterance = false
     private var callerSpeechNotified = false
 
     override val events: Flow<VolcRealtimeEvent> = flow {
@@ -92,24 +103,22 @@ internal class SolLocalNeuralCallSession(
             asrDeferred.await() to ttsDeferred.await()
         }
         if (!asrOk || !ttsOk || closed.get()) return false
-        val openedAsr = asr.openSession() ?: return false
-        val openedVad = runCatching { vadEngine?.openSession(threshold = 0.46f, minSilenceDuration = 0.30f) }.getOrNull()
+        val openedVad = runCatching {
+            vadEngine?.openSession(threshold = 0.44f, minSilenceDuration = CALL_SILENCE_COMMIT_MS / 1000f)
+        }.getOrNull()
         val openedDenoiser = runCatching { denoiserEngine?.openSession() }.getOrNull()
-        val ok = synchronized(asrStreamLock) {
+        val ok = synchronized(streamLock) {
             if (closed.get()) {
                 false
             } else {
-                runCatching { asrSession?.close() }
-                runCatching { neuralVadSession?.close() }
+                runCatching { acousticVadSession?.close() }
                 runCatching { denoiserSession?.close() }
-                asrSession = openedAsr
-                neuralVadSession = openedVad
+                acousticVadSession = openedVad
                 denoiserSession = openedDenoiser
                 true
             }
         }
         if (!ok) {
-            runCatching { openedAsr.close() }
             runCatching { openedVad?.close() }
             runCatching { openedDenoiser?.close() }
             return false
@@ -131,32 +140,36 @@ internal class SolLocalNeuralCallSession(
             i += 2
         }
 
-        var commitText: String? = null
+        var utteranceToTranscribe: ShortArray? = null
         synchronized(pcmLock) {
             if (closed.get()) return false
-            val (stream, neuralVad, denoiser) = synchronized(asrStreamLock) {
-                Triple(asrSession, neuralVadSession, denoiserSession)
+            val (vadSession, denoiser) = synchronized(streamLock) {
+                acousticVadSession to denoiserSession
             }
-            if (stream == null) return false
 
-            // Stage 1: Real-time GTCRN neural speech denoising (<1ms) strips carrier line & background noise
+            // Stage 1: Zero-dependency spectral noise gate + 100 Hz high-pass (< 0.1 ms)
             val cleanShorts = denoiser?.denoisePcm16(rawShorts, samples) ?: rawShorts
-            // Normalized 0..1 RMS matching SolEnergyVad's scale (previously unnormalized short RMS broke silence detection!)
-            val rms = pcm16Rms(cleanShorts, cleanShorts.size)
-            vad.accept(rms)
+            val assistantTalking = speaking.get()
 
-            // Stage 2: Silero VAD v5 neural speech detector (<0.5ms) with Energy VAD fallback
-            val neuralVadStep = neuralVad?.acceptPcm16(cleanShorts, cleanShorts.size)
-            val speechActive = neuralVadStep?.speechDetected ?: vad.speechDetected
-            val vadCommit = (neuralVadStep?.endpointCommitted == true) || vad.shouldCommit
+            // Stage 2: Zero-dependency SolAcousticVad with elevated Barge-In gate
+            val speechActive: Boolean
+            val bargeIn: Boolean
+            val endpointCommitted: Boolean
+            if (vadSession != null) {
+                val step = vadSession.acceptPcm16(cleanShorts, cleanShorts.size, assistantSpeaking = assistantTalking)
+                speechActive = step.speechDetected
+                bargeIn = step.bargeInTriggered
+                endpointCommitted = step.endpointCommitted
+            } else {
+                val res = fallbackVad.processFrame(cleanShorts, cleanShorts.size, assistantSpeaking = assistantTalking)
+                speechActive = res.isSpeech
+                bargeIn = res.bargeInTriggered
+                endpointCommitted = res.endpointCommitted
+            }
 
-            // Stage 3: Streaming word-by-word Zipformer-CTC ASR (<60ms)
-            val step = stream.feedPcm16(cleanShorts, cleanShorts.size)
-            val text = step.text.trim()
-
-            // Instant <100ms full-duplex caller barge-in!
-            if (speechActive && (!callerSpeechNotified || speaking.get())) {
-                if (speaking.get()) {
+            // Instant < 100 ms full-duplex caller barge-in!
+            if ((bargeIn || speechActive) && (!callerSpeechNotified || assistantTalking)) {
+                if (assistantTalking && (bargeIn || speechActive)) {
                     interruptAssistant()
                 }
                 if (!callerSpeechNotified) {
@@ -164,40 +177,76 @@ internal class SolLocalNeuralCallSession(
                     out.trySend(VolcRealtimeEvent.UserSpeaking)
                 }
             }
-            if (text.isNotEmpty() && text != lastPartial) {
-                lastPartial = text
-                out.trySend(VolcRealtimeEvent.UserTranscript(text = text, isFinal = false))
-            }
-            val shouldCommit = (step.isEndpoint && text.isNotEmpty()) ||
-                (vadCommit && lastPartial.isNotEmpty())
-            if (shouldCommit) {
-                commitText = text.ifEmpty { lastPartial }
-                lastPartial = ""
-                callerSpeechNotified = false
-                vad = SolEnergyVad(frameMs = 20, silenceCommitMs = CALL_SILENCE_COMMIT_MS, calibrationFrames = 3)
-                neuralVad?.reset()
-                stream.reset()
-            } else if (vadCommit) {
-                callerSpeechNotified = false
-                vad = SolEnergyVad(frameMs = 20, silenceCommitMs = CALL_SILENCE_COMMIT_MS, calibrationFrames = 3)
-                neuralVad?.reset()
-                stream.reset()
+
+            if (!inCallerUtterance) {
+                preRollRing[preRollHead] = cleanShorts
+                preRollHead = (preRollHead + 1) % PRE_ROLL_CHUNKS
+                if (preRollCount < PRE_ROLL_CHUNKS) preRollCount++
+
+                if (speechActive || bargeIn) {
+                    inCallerUtterance = true
+                    utteranceCount = 0
+                    val startIdx = (preRollHead - preRollCount + PRE_ROLL_CHUNKS) % PRE_ROLL_CHUNKS
+                    for (k in 0 until preRollCount) {
+                        val slot = (startIdx + k) % PRE_ROLL_CHUNKS
+                        appendUtteranceLocked(preRollRing[slot])
+                    }
+                    preRollHead = 0
+                    preRollCount = 0
+                }
+            } else {
+                appendUtteranceLocked(cleanShorts)
+                val maxReached = utteranceCount >= MAX_CALLER_UTTERANCE_SAMPLES
+                if (endpointCommitted || maxReached) {
+                    if (utteranceCount >= MIN_CALLER_UTTERANCE_SAMPLES) {
+                        utteranceToTranscribe = utteranceBuf.copyOf(utteranceCount)
+                    }
+                    utteranceCount = 0
+                    inCallerUtterance = false
+                    callerSpeechNotified = false
+                    vadSession?.reset()
+                    fallbackVad.reset()
+                }
             }
         }
 
-        val finalUtterance = commitText?.trim().orEmpty()
-        if (finalUtterance.isNotEmpty()) {
+        // Stage 3: Off-pipe async Cloud BYOK ASR transcription (never stalls carrier capture!)
+        val capturedPcm = utteranceToTranscribe
+        if (capturedPcm != null && !closed.get()) {
+            dispatchCallerAudioForTranscription(capturedPcm)
+        }
+        return true
+    }
+
+    private fun appendUtteranceLocked(chunk: ShortArray) {
+        if (chunk.isEmpty()) return
+        val remaining = MAX_CALLER_UTTERANCE_SAMPLES - utteranceCount
+        if (remaining <= 0) return
+        val take = minOf(chunk.size, remaining)
+        val needed = utteranceCount + take
+        if (needed > utteranceBuf.size) {
+            val nextCap = maxOf(utteranceBuf.size * 2, needed).coerceAtMost(MAX_CALLER_UTTERANCE_SAMPLES)
+            utteranceBuf = utteranceBuf.copyOf(nextCap)
+        }
+        System.arraycopy(chunk, 0, utteranceBuf, utteranceCount, take)
+        utteranceCount += take
+    }
+
+    private fun dispatchCallerAudioForTranscription(pcm16: ShortArray) {
+        activeTranscribeJob?.cancel()
+        activeTranscribeJob = scope.launch(Dispatchers.IO) {
+            val transcript = runCatching { asr.transcribePcm16(pcm16) }.getOrDefault("").trim()
+            if (!isActive || closed.get() || transcript.isEmpty()) return@launch
             out.trySend(
                 VolcRealtimeEvent.UserTranscript(
-                    text = finalUtterance,
+                    text = transcript,
                     isFinal = true,
                     isCompleteFinal = true,
                     isCurrentTurn = true,
                 ),
             )
-            generateAndSpeakReply(finalUtterance)
+            generateAndSpeakReply(transcript)
         }
-        return true
     }
 
     override fun sendGreeting(text: String): Boolean {
@@ -230,13 +279,12 @@ internal class SolLocalNeuralCallSession(
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         speechGeneration.incrementAndGet()
+        activeTranscribeJob?.cancel()
         activeReplyJob?.cancel()
         activeSpeakJob?.cancel()
-        synchronized(asrStreamLock) {
-            runCatching { asrSession?.close() }
-            asrSession = null
-            runCatching { neuralVadSession?.close() }
-            neuralVadSession = null
+        synchronized(streamLock) {
+            runCatching { acousticVadSession?.close() }
+            acousticVadSession = null
             runCatching { denoiserSession?.close() }
             denoiserSession = null
         }
@@ -266,8 +314,6 @@ internal class SolLocalNeuralCallSession(
                 append("如果对方语音菜单明确要求按数字键，在回答末尾单独输出 [DTMF:数字]（例如 [DTMF:0]），系统会自动发送真实电话按键。")
             }
 
-            // Ultra-low-latency token-to-audio streaming uplink pipeline:
-            // Starts synthesizing Clause 1 (~4-10 chars) in Matcha-TTS the millisecond tokens arrive (~600ms TTFA!).
             val clauseChannel = Channel<String>(capacity = 8)
             val clauseLock = Any()
             val clauseBuf = StringBuilder()
@@ -326,7 +372,6 @@ internal class SolLocalNeuralCallSession(
                             synchronized(clauseLock) {
                                 streamedRaw.append(chunk)
                                 clauseBuf.append(chunk)
-                                // Hold back only if an unfinished `[DTMF:...` tag is currently forming at the tail
                                 val openBracket = clauseBuf.indexOf('[')
                                 if (openBracket >= 0 && clauseBuf.indexOf(']', openBracket) < 0) {
                                     if (openBracket >= 4) {
@@ -353,7 +398,6 @@ internal class SolLocalNeuralCallSession(
                 }
             }.getOrNull()?.trim().orEmpty().ifBlank {
                 streamedRaw.toString().trim().ifBlank {
-                    // Zero-API / Offline On-Device Call Responder fallback so AI phone calls NEVER go silent!
                     offlineCallFallbackReply(callerUtterance)
                 }
             }
@@ -426,7 +470,6 @@ internal class SolLocalNeuralCallSession(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (_: Throwable) {
-                // Best-effort synthesis; bridge stays alive
             } finally {
                 if (expectedGen == speechGeneration.get() && !closed.get()) {
                     speaking.set(false)
@@ -437,10 +480,6 @@ internal class SolLocalNeuralCallSession(
         }
     }
 
-    /**
-     * Enqueues uplink PCM audio while preserving headroom in [out] so control/transcript events
-     * are never dropped and barge-in / close aborts in <= 5ms without non-cancellable `runBlocking`.
-     */
     private fun enqueueAudioWithBackpressure(slice: ByteArray, expectedGen: Long): Boolean {
         val deadline = System.nanoTime() + AUDIO_BACKPRESSURE_TIMEOUT_NS
         while (!closed.get() && expectedGen == speechGeneration.get()) {
@@ -479,17 +518,16 @@ internal class SolLocalNeuralCallSession(
 
     companion object {
         private const val TARGET_RATE = VolcRealtimeClient.OUTPUT_SAMPLE_RATE // 24_000 Hz
-        private const val CALL_SILENCE_COMMIT_MS = 380
+        private const val CALL_SILENCE_COMMIT_MS = 450
+        private const val PRE_ROLL_CHUNKS = 12
+        private const val MIN_CALLER_UTTERANCE_SAMPLES = SolAcousticVad.DEFAULT_SAMPLE_RATE / 4 // 250 ms
+        private const val MAX_CALLER_UTTERANCE_SAMPLES = SolAcousticVad.DEFAULT_SAMPLE_RATE * 15 // 15 s
         private const val MAX_HISTORY = 14
         private const val CHANNEL_CAPACITY = 128
         private const val MAX_QUEUED_AUDIO_CHUNKS = 48
         private const val AUDIO_BACKPRESSURE_TIMEOUT_NS = 3_000_000_000L
         private val DTMF_TAG = Regex("""\[DTMF:([0-9*#]{1,16})]""", RegexOption.IGNORE_CASE)
 
-        /**
-         * Splits streamed phone-call LLM tokens into ultra-snappy speech clauses so Clause 1 hits
-         * Matcha-TTS within ~70-100ms while the LLM is still streaming the rest of the reply.
-         */
         internal fun findCallStreamingClauseBoundary(buf: StringBuilder, isFirstClause: Boolean = false): Int {
             val openBracket = buf.indexOf('[')
             if (openBracket >= 0 && buf.indexOf(']', openBracket) < 0) {

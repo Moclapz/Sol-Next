@@ -46,6 +46,10 @@ class SolCanvasActivity : ComponentActivity() {
         const val EXTRA_VOICE_TRIGGER = "sol_next_voice_trigger"
         const val EXTRA_OPEN_VIRTUAL_PHONE = "sol_next_open_virtual_phone"
         const val EXTRA_OPEN_CALLS = "sol_next_open_calls"
+        const val EXTRA_OPEN_STAR_PET = "sol_next_open_star_pet"
+        const val EXTRA_OPEN_VOICE_LIVE = "sol_open_voice_live"
+        const val EXTRA_SCREEN_RADAR = "sol_open_screen_radar"
+        const val EXTRA_OPEN_DESKTOP_CLI = "sol_open_desktop_cli"
         const val EXTRA_OPEN_TAB = "sol_next_open_tab"
         const val EXTRA_NEW_CHAT = "sol_next_new_chat"
         const val EXTRA_NEURAL_SELF_TEST_WAV = "sol_next_neural_self_test_wav"
@@ -66,6 +70,8 @@ class SolCanvasActivity : ComponentActivity() {
     private val incomingIntent = mutableStateOf<String?>(null)
     private val requestedTab = mutableStateOf<SolTab?>(null)
     private val openCallsTrigger = mutableStateOf(false)
+    private val openStarPetTrigger = mutableStateOf(false)
+    private val openDesktopCliTrigger = mutableStateOf(false)
     private val permissionRefreshTick = mutableIntStateOf(0)
     private var pendingDuplexRequest = false
 
@@ -249,8 +255,22 @@ class SolCanvasActivity : ComponentActivity() {
                 solSystemBarsFor(dark = statusBarLightIcons)
             }
 
+            val uiThemePresetId by app.settings.uiThemePreset.collectAsState()
+            val uiVisualStyleId by app.settings.uiVisualStyle.collectAsState()
+            val resolvedThemePreset = remember(uiThemePresetId) {
+                ai.sol.next.ui.theme.SolThemePreset.fromId(uiThemePresetId)
+            }
+            val resolvedUiStyle = remember(uiVisualStyleId) {
+                ai.sol.next.ui.theme.SolUiStyle.fromId(uiVisualStyleId)
+            }
+
             ai.sol.next.i18n.ProvideSolI18n(savedLanguageCode = appLanguage) {
-                SolTheme(dark = isDark, reduceMotion = reduceMotion) {
+                SolTheme(
+                    dark = isDark,
+                    reduceMotion = reduceMotion,
+                    themePreset = resolvedThemePreset,
+                    uiStyle = resolvedUiStyle,
+                ) {
                     SolKeyboardDismissArea(Modifier.fillMaxSize()) {
                         SolCanvasRoot(
                             app = app,
@@ -260,6 +280,10 @@ class SolCanvasActivity : ComponentActivity() {
                             onConsumeRequestedTab = { requestedTab.value = null },
                             openCallsInitially = openCallsTrigger.value,
                             onConsumeOpenCalls = { openCallsTrigger.value = false },
+                            openStarPetInitially = openStarPetTrigger.value,
+                            onConsumeOpenStarPet = { openStarPetTrigger.value = false },
+                            openDesktopCliInitially = openDesktopCliTrigger.value,
+                            onConsumeOpenDesktopCli = { openDesktopCliTrigger.value = false },
                             permissionRefreshTick = permissionRefreshTick.intValue,
                             onRequestAllRuntimePermissions = { requestMissingRuntimePermissions() },
                             onRequestCallPermissions = { requestMissingCallPermissions() },
@@ -308,6 +332,7 @@ class SolCanvasActivity : ComponentActivity() {
         permissionRefreshTick.intValue += 1
         app.otaManager.onHostActivityResumed(this)
         app.wirelessAdb.refreshEnvironmentStatus()
+        ai.sol.next.voice.SolWakeWordService.sync(this, app.realtimeVoicePrefs.state.value.wakeWordEnabled)
         if (!app.bgHelper.connected.value) {
             app.appScope.launch(Dispatchers.IO) {
                 if (runCatching { app.bgHelper.ping() }.getOrDefault(false)) {
@@ -459,11 +484,25 @@ class SolCanvasActivity : ComponentActivity() {
         var consumed = false
         runCatching {
             val deepUri = intent.data
-            if (deepUri != null &&
+            if (deepUri != null && deepUri.scheme.equals("solbridge", ignoreCase = true)) {
+                val res = app.desktopBridge.pairFromUri(deepUri.toString())
+                openDesktopCliTrigger.value = true
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    runCatching {
+                        val msg = res.fold(
+                            onSuccess = { m -> "✓ 已安全配对电脑「${m.machineName}」" },
+                            onFailure = { e -> e.message ?: "电脑配对链接无效" },
+                        )
+                        android.widget.Toast.makeText(app, msg, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+                intent.data = null
+                consumed = true
+            } else if (deepUri != null &&
                 (deepUri.scheme.equals("ccswitch", ignoreCase = true) ||
                     (deepUri.scheme.equals("solnext", ignoreCase = true) && deepUri.host.equals("v1", ignoreCase = true)))
             ) {
-                val imported = ai.sol.next.core.net.SolProviderGateway.parseProviderImport(deepUri.toString())
+                val imported = ai.sol.next.core.net.SolProviderGateway.parseCcSwitchImport(deepUri.toString())
                 if (imported != null) {
                     app.settings.addCustomModelProfile(
                         displayName = imported.displayName,
@@ -544,6 +583,32 @@ class SolCanvasActivity : ComponentActivity() {
             if (intent.getBooleanExtra(EXTRA_OPEN_CALLS, false)) {
                 openCallsTrigger.value = true
                 intent.removeExtra(EXTRA_OPEN_CALLS)
+                consumed = true
+            }
+            if (intent.getBooleanExtra(EXTRA_OPEN_STAR_PET, false)) {
+                openStarPetTrigger.value = true
+                intent.removeExtra(EXTRA_OPEN_STAR_PET)
+                consumed = true
+            }
+            if (intent.getBooleanExtra(EXTRA_OPEN_DESKTOP_CLI, false)) {
+                openDesktopCliTrigger.value = true
+                intent.removeExtra(EXTRA_OPEN_DESKTOP_CLI)
+                consumed = true
+            }
+            if (intent.getBooleanExtra(EXTRA_OPEN_VOICE_LIVE, false)) {
+                requestedTab.value = SolTab.VOICE_LIVE
+                if (SolPermissionBootstrap.isStartupGatePassed(this, app) && !app.liveVoice.state.value.active) {
+                    toggleVoice()
+                }
+                intent.removeExtra(EXTRA_OPEN_VOICE_LIVE)
+                consumed = true
+            }
+            if (intent.getBooleanExtra(EXTRA_SCREEN_RADAR, false)) {
+                if (SolPermissionBootstrap.isStartupGatePassed(this, app)) {
+                    requestedTab.value = SolTab.CHAT
+                    app.session.runScreenTranslateOrSummary(translate = false)
+                }
+                intent.removeExtra(EXTRA_SCREEN_RADAR)
                 consumed = true
             }
             val tabExtra = intent.getStringExtra(EXTRA_OPEN_TAB)?.trim().orEmpty()

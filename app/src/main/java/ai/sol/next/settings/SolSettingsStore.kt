@@ -165,6 +165,18 @@ class SolSettingsStore internal constructor(
     private val _themeMode = MutableStateFlow(normalizeThemeMode(prefs.getString(K_THEME_MODE, "light")))
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
+    /** Sol Next original optical color theme preset id (12 original OKLCH / APCA themes). */
+    private val _uiThemePreset = MutableStateFlow(
+        ai.sol.next.ui.theme.SolThemePreset.fromId(prefs.getString(K_UI_THEME_PRESET, null)).id,
+    )
+    val uiThemePreset: StateFlow<String> = _uiThemePreset.asStateFlow()
+
+    /** v9.5.0 Customizable UI surface & corner style (`standard` | `soft` | `minimal` | `glass`). */
+    private val _uiVisualStyle = MutableStateFlow(
+        ai.sol.next.ui.theme.SolUiStyle.fromId(prefs.getString(K_UI_VISUAL_STYLE, null)).id,
+    )
+    val uiVisualStyle: StateFlow<String> = _uiVisualStyle.asStateFlow()
+
     /** App UI language (`"auto"` follows phone system language strictly, or any `SolLanguage.code`). */
     private val _appLanguage = MutableStateFlow(normalizeAppLanguage(prefs.getString(K_APP_LANGUAGE, "auto")))
     val appLanguage: StateFlow<String> = _appLanguage.asStateFlow()
@@ -669,6 +681,18 @@ class SolSettingsStore internal constructor(
         prefs.edit().putString(K_THEME_MODE, clean).apply()
     }
 
+    fun setUiThemePreset(presetId: String) {
+        val clean = ai.sol.next.ui.theme.SolThemePreset.fromId(presetId).id
+        _uiThemePreset.value = clean
+        prefs.edit().putString(K_UI_THEME_PRESET, clean).apply()
+    }
+
+    fun setUiVisualStyle(styleId: String) {
+        val clean = ai.sol.next.ui.theme.SolUiStyle.fromId(styleId).id
+        _uiVisualStyle.value = clean
+        prefs.edit().putString(K_UI_VISUAL_STYLE, clean).apply()
+    }
+
     fun setAppLanguage(code: String) {
         val clean = normalizeAppLanguage(code)
         _appLanguage.value = clean
@@ -910,6 +934,8 @@ class SolSettingsStore internal constructor(
         private const val K_CUSTOM_MODEL_PROFILES_ENC = "custom_model_profiles_enc"
         private const val K_ACTIVE_MODEL_PROFILE_ID = "active_model_profile_id"
         private const val K_APP_LANGUAGE = "app_language"
+        private const val K_UI_THEME_PRESET = "ui_theme_preset_v1"
+        private const val K_UI_VISUAL_STYLE = "ui_visual_style_v1"
         private const val K_NEURAL_VOICE_SID = "neural_voice_sid_v1"
         const val MEDIA_MODE_DUCK = "duck"
         const val MEDIA_MODE_PAUSE = "pause"

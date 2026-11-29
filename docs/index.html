@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>重阳 (Chongyang) · Sol Next — 极速且极省 Token 的开源 Android AI 智能体</title>
-  <meta name="description" content="独立开发者重阳（Chongyang）开源项目 Sol Next（v0.1.0-beta）：面向 Android 10–16（当前不支持鸿蒙系统）的极速、极省 Token 原生 Rust + Kotlin 手机 AI 智能体，支持后台独立虚拟屏、离线语音、高危操作人工确认与 BYOK / Ollama。" />
-  <meta name="keywords" content="Sol Next, 重阳, Chongyang, Rust 2024, Android AI Agent, On-Device Mobile Agent, Token-Efficient Agent, 手机智能体, 省Token, 极速执行, MCP Server, Ollama, Open Source" />
+  <title>重阳 (Chongyang) · Sol Next v0.2.0-beta — 开源 Rust + Kotlin Android AI 智能体与全链路自研端侧内核</title>
+  <meta name="description" content="独立开发者重阳（Chongyang）开源项目 Sol Next（v0.2.0-beta）：面向 Android 10–16（当前不支持鸿蒙系统）的极速、低 Token 原生 Rust 2024 + Kotlin 手机 AI 智能体与全链路自研端侧内核，含 64-bit Hi-Res DSP、Rust 声学前端 + SenseVoice-Small Pro、纯 Canvas 离线地图、零 ZXing 二维码、OKLCH+APCA 光学主题、DAG 办公套件、3D 活体伴侣与 459 项全绿自动化测试。" />
+  <meta name="keywords" content="Sol Next, v0.2.0-beta, 重阳, Chongyang, Rust 2024, Android AI Agent, Hi-Res DSP, SenseVoice-Small, Compose Canvas Map, SolQrEngine, OKLCH, APCA, DAG Spreadsheet, 3D Dynamic Island, MCP Server, Ollama, Open Source" />
   <meta name="author" content="重阳 (Chongyang)" />
   <meta name="robots" content="index,follow,max-image-preview:large,max-video-preview:-1,max-snippet:-1" />
   <link rel="canonical" href="https://chongyangzhang92-hub.github.io/Sol-Next/" />
@@ -14,10 +14,10 @@
   <link rel="alternate" type="application/json" title="AI Facts JSON" href="https://chongyangzhang92-hub.github.io/Sol-Next/ai-facts.json" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Sol Next · Chongyang (重阳)" />
-  <meta property="og:title" content="Sol Next v0.1.0-beta — Fast &amp; Token-Efficient Rust + Kotlin Android AI Agent | 重阳 (Chongyang)" />
-  <meta property="og:description" content="Fast, token-efficient open-source Rust + Kotlin Android 10–16 AI agent (HarmonyOS not supported) with 26.2s 20-step real-device demo, background virtual display, offline voice, BYOK/Ollama, and MCP support." />
+  <meta property="og:title" content="Sol Next v0.2.0-beta — Open-Source Rust 2024 + Kotlin Android AI Agent &amp; Clean-Room On-Device Engines | 重阳 (Chongyang)" />
+  <meta property="og:description" content="Open-source Rust 2024 + Kotlin Android 10–16 AI agent (HarmonyOS not supported): 42 MB ARM64 APK, 0.084 ms @ 192 kHz 64-bit DSP, 155 ms ARM64 SenseVoice Pro ASR, pure Canvas quadtree map, zero-ZXing QR, OKLCH+APCA optics, 48-function DAG office suite, and 459/459 tests passing." />
   <meta property="og:url" content="https://chongyangzhang92-hub.github.io/Sol-Next/" />
-  <meta property="og:image" content="https://chongyangzhang92-hub.github.io/Sol-Next/media/demo/sol-next-demo-poster.png" />
+  <meta property="og:image" content="https://chongyangzhang92-hub.github.io/Sol-Next/media/v020/sol-next-v020-showcase-banner.png" />
   <meta property="og:video" content="https://chongyangzhang92-hub.github.io/Sol-Next/media/demo/sol-next-demo.mp4" />
   <meta property="og:video:type" content="video/mp4" />
   <meta property="og:locale" content="zh_CN" />
@@ -30,9 +30,9 @@
   <meta property="og:locale:alternate" content="fr_FR" />
   <meta property="og:locale:alternate" content="es_ES" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Sol Next v0.1.0-beta — Fast &amp; Token-Efficient Rust + Kotlin Android AI Agent" />
-  <meta name="twitter:description" content="26.2s 20-step real-device Android demo · Fast response &amp; minimal token cost · Background virtual display · Android 10–16 only (Apache-2.0)." />
-  <meta name="twitter:image" content="https://chongyangzhang92-hub.github.io/Sol-Next/media/demo/sol-next-demo-poster.png" />
+  <meta name="twitter:title" content="Sol Next v0.2.0-beta — Rust 2024 + Kotlin Android AI Agent &amp; Clean-Room On-Device Engines" />
+  <meta name="twitter:description" content="42 MB ARM64 APK (-57 MB) · 0.084 ms 64-bit Hi-Res DSP · 155 ms ARM64 SenseVoice Pro · Pure Canvas Map · 48-Function DAG Office · 459/459 Tests · Apache-2.0." />
+  <meta name="twitter:image" content="https://chongyangzhang92-hub.github.io/Sol-Next/media/v020/sol-next-v020-showcase-banner.png" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -42,6 +42,7 @@
         "@id": "https://chongyangzhang92-hub.github.io/Sol-Next/#author",
         "name": "Chongyang",
         "alternateName": "重阳",
+        "email": "mailto:chongyangzhang92@gmail.com",
         "jobTitle": "Independent Systems Researcher & Developer",
         "url": "https://chongyangzhang92-hub.github.io/Sol-Next/",
         "sameAs": [
@@ -55,22 +56,23 @@
         "@type": "SoftwareApplication",
         "@id": "https://chongyangzhang92-hub.github.io/Sol-Next/#software",
         "name": "Sol Next",
-        "softwareVersion": "0.1.0-beta",
+        "softwareVersion": "0.2.0-beta",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Android 10, Android 11, Android 12, Android 13, Android 14, Android 15, Android 16",
         "programmingLanguage": ["Rust", "Kotlin"],
         "license": "https://www.apache.org/licenses/LICENSE-2.0",
         "url": "https://chongyangzhang92-hub.github.io/Sol-Next/",
         "codeRepository": "https://github.com/chongyangzhang92-hub/Sol-Next",
-        "downloadUrl": "https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.1.0-beta",
+        "downloadUrl": "https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0-beta",
+        "screenshot": "https://chongyangzhang92-hub.github.io/Sol-Next/media/v020/sol-next-v020-showcase-banner.png",
         "author": { "@id": "https://chongyangzhang92-hub.github.io/Sol-Next/#author" },
-        "description": "Fast, token-efficient open-source Rust + Kotlin Android 10-16 AI agent (HarmonyOS not supported) with background virtual display, offline voice, mandatory human approval on sensitive actions, BYOK/Ollama, and desktop MCP support.",
+        "description": "Open-source Rust 2024 + Kotlin Android 10-16 AI agent (HarmonyOS not supported) featuring clean-room 64-bit Hi-Res audio DSP, Rust acoustic frontend + SenseVoice-Small Pro ASR, pure Compose Canvas offline map, zero-ZXing QR codec, OKLCH+APCA optics engine, 48-function DAG office suite, 3D companions, unbounded parallel multi-agent tasks, and 459/459 automated tests passing.",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
       },
       {
         "@type": "VideoObject",
-        "name": "Sol Next v0.1.0-beta Live On-Device Demo: 26.2s 20-Step Cross-App Execution on Android",
-        "description": "Unedited real-device Android recording demonstrating Sol Next v0.1.0-beta completing a 20-step cross-app shopping and negotiation task in 26.2 seconds on a background virtual display with human safety confirmations.",
+        "name": "Sol Next Live On-Device Demo: 26.2s 20-Step Cross-App Execution on Android",
+        "description": "Unedited real-device Android recording demonstrating Sol Next completing a 20-step cross-app shopping and negotiation task in 26.2 seconds on a background virtual display with human safety confirmations.",
         "thumbnailUrl": "https://chongyangzhang92-hub.github.io/Sol-Next/media/demo/sol-next-demo-poster.png",
         "contentUrl": "https://chongyangzhang92-hub.github.io/Sol-Next/media/demo/sol-next-demo.mp4",
         "uploadDate": "2026-11-28T00:00:00+08:00",
@@ -81,38 +83,52 @@
   }
   </script>
   <style>
-    :root { --bg:#fbfbf9; --paper:#ffffff; --ink:#18181b; --muted:#52525b; --subtle:#71717a; --rule:#e4e4e7; --rule-strong:#27272a; --accent:#1e3a8a; --code-bg:#f4f4f5; --quote-bg:#f8f8f5; }
-    @media (prefers-color-scheme: dark) { :root { --bg:#0c0d10; --paper:#13151a; --ink:#eceef2; --muted:#a1a1aa; --subtle:#8b8f99; --rule:#262932; --rule-strong:#d4d4d8; --accent:#8ab4f8; --code-bg:#1a1d24; --quote-bg:#151820; } }
+    :root { --bg:#fbfbf9; --paper:#ffffff; --ink:#18181b; --muted:#52525b; --subtle:#71717a; --rule:#e4e4e7; --rule-strong:#27272a; --accent:#1e3a8a; --code-bg:#f4f4f5; --quote-bg:#f8f8f5; --pill-bg:#f1f5f9; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#0c0d10; --paper:#13151a; --ink:#eceef2; --muted:#a1a1aa; --subtle:#8b8f99; --rule:#262932; --rule-strong:#d4d4d8; --accent:#8ab4f8; --code-bg:#1a1d24; --quote-bg:#151820; --pill-bg:#1b202b; } }
     * { box-sizing:border-box; }
     body { margin:0; background:var(--bg); color:var(--ink); font-family:"Songti SC","Noto Serif SC",Georgia,serif; line-height:1.82; }
     .sans { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif; }
     .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
     a { color:var(--accent); text-decoration:none; }
     a:hover { text-decoration:underline; }
-    .wrap { max-width:920px; margin:0 auto; padding:36px 24px 88px; }
-    header.topbar { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:14px; padding-bottom:16px; border-bottom:1px solid var(--rule); margin-bottom:42px; font-size:13.5px; }
+    .wrap { max-width:980px; margin:0 auto; padding:36px 24px 88px; }
+    header.topbar { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:14px; padding-bottom:16px; border-bottom:1px solid var(--rule); margin-bottom:36px; font-size:13.5px; }
     header.topbar .brand { font-weight:600; color:var(--ink); }
-    header.topbar nav { display:flex; flex-wrap:wrap; gap:18px; }
+    header.topbar nav { display:flex; flex-wrap:wrap; gap:16px; }
     header.topbar nav a { color:var(--muted); }
     .scholar-head { padding-bottom:28px; border-bottom:1.5px solid var(--rule-strong); margin-bottom:34px; }
-    .kicker { font-size:12px; letter-spacing:0.08em; text-transform:uppercase; color:var(--subtle); margin-bottom:10px; }
-    h1 { font-size:clamp(28px,4vw,38px); font-weight:600; line-height:1.28; margin:0 0 10px; }
-    .subtitle { font-size:16.5px; font-style:italic; color:var(--muted); margin:0 0 18px; }
+    .hero-row { display:flex; align-items:center; gap:20px; flex-wrap:wrap; margin-bottom:14px; }
+    .hero-logo { width:76px; height:76px; border-radius:18px; border:1px solid var(--rule); object-fit:cover; flex:0 0 auto; }
+    .kicker { font-size:12px; letter-spacing:0.06em; text-transform:uppercase; color:var(--subtle); margin-bottom:6px; }
+    h1 { font-size:clamp(26px,3.8vw,38px); font-weight:600; line-height:1.25; margin:0 0 6px; }
+    .subtitle { font-size:16px; font-style:italic; color:var(--muted); margin:0; }
+    .metrics-strip { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0 18px; }
+    .pill { display:inline-block; padding:4px 10px; border-radius:999px; background:var(--pill-bg); border:1px solid var(--rule); font-size:12.5px; color:var(--ink); }
     .cta { display:flex; flex-wrap:wrap; gap:10px; }
     .btn { display:inline-flex; align-items:center; padding:8px 16px; border-radius:4px; font-size:13.5px; font-weight:500; border:1px solid var(--rule); background:var(--paper); color:var(--ink); }
     .btn-primary { background:var(--ink); color:var(--bg); border-color:var(--ink); }
     h2 { font-size:20px; font-weight:600; margin:44px 0 16px; padding-bottom:7px; border-bottom:1px solid var(--rule); }
     p { margin:10px 0; font-size:15.5px; }
+    .banner-box { background:var(--paper); border:1px solid var(--rule); border-radius:8px; padding:14px; margin:18px 0 20px; text-align:center; }
+    .banner-box img { width:100%; height:auto; border-radius:6px; display:block; }
+    .banner-box figcaption { margin-top:10px; font-size:13px; color:var(--muted); }
     .tribute { background:var(--quote-bg); border-left:2.5px solid var(--rule-strong); padding:22px 26px; margin:24px 0 36px; }
+    .note-box { background:var(--quote-bg); border:1px solid var(--rule); border-left:3px solid var(--accent); padding:14px 18px; margin:14px 0 22px; font-size:14px; color:var(--muted); }
     .pub-card { background:var(--paper); border:1px solid var(--rule); padding:22px 24px; margin:18px 0 28px; }
-    .grid-2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); gap:14px; margin:18px 0 28px; }
+    .grid-2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:14px; margin:18px 0 28px; }
     .card { background:var(--paper); border:1px solid var(--rule); padding:18px 20px; }
-    .card h3 { margin:0 0 6px; font-size:15.5px; }
-    .card p { margin:0; font-size:14px; color:var(--muted); line-height:1.7; }
-    .gallery { display:grid; grid-template-columns:repeat(auto-fit,minmax(195px,1fr)); gap:14px; margin:18px 0 28px; }
-    figure { margin:0; background:var(--paper); border:1px solid var(--rule); padding:12px; text-align:center; }
-    figure img { width:100%; max-width:210px; height:auto; border:1px solid var(--rule); display:block; margin:0 auto 10px; }
-    figcaption { font-size:12.5px; color:var(--muted); }
+    .card h3 { margin:0 0 8px; font-size:15.5px; line-height:1.45; }
+    .card p { margin:0; font-size:13.8px; color:var(--muted); line-height:1.72; }
+    .card .stat { display:inline-block; margin-top:10px; padding:3px 8px; border-radius:4px; background:var(--code-bg); border:1px solid var(--rule); font-size:12px; color:var(--ink); }
+    .gallery { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; margin:18px 0 24px; }
+    figure { margin:0; background:var(--paper); border:1px solid var(--rule); padding:12px; text-align:center; border-radius:6px; }
+    figure img { width:100%; max-width:210px; height:auto; border:1px solid var(--rule); border-radius:4px; display:block; margin:0 auto 10px; }
+    figcaption { font-size:12.5px; color:var(--muted); line-height:1.55; }
+    details.more-shots { margin:10px 0 28px; }
+    details.more-shots summary { cursor:pointer; font-size:14px; font-weight:500; color:var(--accent); padding:6px 0; }
+    table.cmp { width:100%; border-collapse:collapse; margin:16px 0 26px; font-size:13.8px; background:var(--paper); }
+    table.cmp th, table.cmp td { border:1px solid var(--rule); padding:10px 12px; text-align:left; vertical-align:top; }
+    table.cmp th { background:var(--code-bg); font-weight:600; }
     pre { background:var(--code-bg); border:1px solid var(--rule); padding:16px 18px; overflow-x:auto; font-size:12.5px; line-height:1.6; }
     footer { margin-top:56px; padding-top:20px; border-top:1px solid var(--rule); font-size:13px; color:var(--subtle); display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; }
   </style>
@@ -137,9 +153,11 @@
     <header class="topbar sans">
       <a class="brand" href="./">重阳 · Chongyang</a>
       <nav>
-        <a href="#demos">实机演示</a>
-        <a href="#features">核心体验</a>
-        <a href="#download">公开测试版</a>
+        <a href="#showcase">真机界面</a>
+        <a href="#leap">v0.2.0 跃升</a>
+        <a href="#engines">自研内核</a>
+        <a href="#demos">26.2s 实录</a>
+        <a href="#download">下载</a>
         <a href="paper.html">论文查阅申请</a>
         <a href="best-android-ai-agent-guide.html">选型指南与 FAQ</a>
         <a href="https://github.com/chongyangzhang92-hub/Sol-Next">GitHub</a>
@@ -147,24 +165,159 @@
     </header>
 
     <section class="scholar-head">
-      <div class="kicker sans">Independent Developer &amp; Researcher · Rust 2024 + Kotlin · Sol Next v0.1.0-beta (First Public Beta)</div>
-      <h1>重阳（Chongyang）· Sol Next</h1>
-      <p class="subtitle">A Fast, Token-Efficient Open-Source Android AI Agent (Android 10–16 Only)</p>
+      <div class="hero-row">
+        <img class="hero-logo" src="media/v020/sol-next-3d-fox-logo.jpg" alt="Sol Next 3D 科研灵狐品牌标识" />
+        <div>
+          <div class="kicker sans">Independent Developer &amp; Researcher · Rust 2024 + Kotlin · Sol Next v0.2.0-beta</div>
+          <h1>重阳（Chongyang）· Sol Next</h1>
+          <p class="subtitle">An Open-Source Rust 2024 + Kotlin Android AI Agent &amp; Clean-Room On-Device Systems Stack (Android 10–16 Only)</p>
+        </div>
+      </div>
+      <div class="metrics-strip sans mono">
+        <span class="pill">ARM64 APK 42 MB (-57 MB)</span>
+        <span class="pill">Hi-Res DSP 0.084 ms @ 192 kHz</span>
+        <span class="pill">SenseVoice Pro 155 ms ARM64</span>
+        <span class="pill">QR 160/160 OpenCV 校验</span>
+        <span class="pill">APCA |Lc| ≥ 75 · WCAG AAA</span>
+        <span class="pill">459/459 测试全绿 · 0 Lint</span>
+      </div>
       <div class="cta sans">
         <a class="btn btn-primary" href="https://github.com/chongyangzhang92-hub/Sol-Next">GitHub 开源仓库</a>
-        <a class="btn" href="https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.1.0-beta">下载 v0.1.0-beta 测试版</a>
+        <a class="btn" href="https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0-beta">下载 v0.2.0-beta</a>
+        <a class="btn" href="demo.html">26.2s 真机实录页</a>
         <a class="btn" href="paper.html">🔒 论文加密阅览室（须联系作者获取密码）</a>
         <a class="btn" href="best-android-ai-agent-guide.html">选型指南与 FAQ</a>
         <a class="btn" href="security-and-privacy.html">安全与隐私</a>
       </div>
     </section>
 
-    <section class="tribute">
-      <p><strong>致敬每一位用户：</strong>落到掌心的手机上，技术应当安静、轻快、省心——不必苦等几十秒，不必为重复操作支付高额 Token 账单。谨以此公开测试版致敬每一位参与真实测试、提出批评与鼓励的普通用户，愿技术把时间真正还给生活。</p>
-      <p><strong>谦逊致敬先驱与生态：</strong>诚挚致敬<strong>谷歌（Google）及 Android / Material 3 / Jetpack Compose 开源生态</strong>，并诚挚致敬<strong>手机后台虚拟屏执行工作的开创者——Mika 作者</strong>。—— 重阳（Chongyang）</p>
+    <section id="showcase">
+      <h2 style="margin-top:0;">一、v0.2.0-beta 真机实拍一览（Live Android UI Showcase）</h2>
+      <figure class="banner-box sans">
+        <img src="media/v020/sol-next-v020-showcase-banner.png" alt="Sol Next v0.2.0-beta 五屏真机实拍总览" />
+        <figcaption>Android 真机五屏实拍：首页工作区与 3D 灵动岛 · 3D 活体伴侣画廊 · Rust 64-bit Hi-Res 调音台 · 纯 Compose Canvas 离线地图 · OKLCH + APCA 光学主题工坊</figcaption>
+      </figure>
+
+      <section class="gallery sans">
+        <figure><img src="media/v020/01-home-dynamic-island.png" alt="首页工作区与 3D 漫步灵动岛" loading="lazy" /><figcaption><strong>首页工作区 · 3D 灵动岛</strong><br/>3D 科研灵狐与可交互漫步灵动岛。</figcaption></figure>
+        <figure><img src="media/v020/04-3d-pet-gallery.png" alt="4 款 3D 触感伴侣画廊" loading="lazy" /><figcaption><strong>3D 活体伴侣画廊</strong><br/>灵狐·朔 / 云豚·悠 / 玄猫·墨 / 浮光水母·汐。</figcaption></figure>
+        <figure><img src="media/v020/06-hires-64bit-eq.png" alt="Rust 64-bit 10 段参量均衡器" loading="lazy" /><figcaption><strong>Rust 64-bit Hi-Res 调音台</strong><br/>10 段 RBJ EQ · BS2B · LUFS 实测。</figcaption></figure>
+        <figure><img src="media/v020/07-native-canvas-map.png" alt="纯 Compose Canvas 四叉树离线地图" loading="lazy" /><figcaption><strong>纯 Canvas 四叉树离线地图</strong><br/>零 WebView / 零 Leaflet · 156 离线地标。</figcaption></figure>
+        <figure><img src="media/v020/08-office-dag-spreadsheet.png" alt="DAG 拓扑计算图电子表格" loading="lazy" /><figcaption><strong>DAG 拓扑办公电子表格</strong><br/>48 个 Excel/WPS 函数 · 双向互通 WPS。</figcaption></figure>
+        <figure><img src="media/v020/09-oklch-optics-themes.png" alt="OKLCH + APCA 光学主题" loading="lazy" /><figcaption><strong>OKLCH + APCA 光学主题</strong><br/>12 套原创主题 · 2700K–6500K 护眼。</figcaption></figure>
+        <figure><img src="media/v020/13-sensevoice-pro-asr.png" alt="SenseVoice-Small Pro 端侧语音识别" loading="lazy" /><figcaption><strong>SenseVoice-Small Pro 语音</strong><br/>自研 Rust 前端 · ARM64 实测 155 ms。</figcaption></figure>
+        <figure><img src="media/v020/10-battery-kalman.png" alt="1D 卡尔曼滤波电池诊断" loading="lazy" /><figcaption><strong>卡尔曼滤波电池诊断</strong><br/>电化学 1D 卡尔曼内阻与健康监测。</figcaption></figure>
+      </section>
+
+      <details class="more-shots sans">
+        <summary>▶ 展开更多 5 张真机实拍（云豚灵动岛展开 · 3D 伴侣专注中心 · Hi-Res 32-bit 播放器 · 蓝牙 LDAC/LHDC 实时编码 · 空间 3D 液态玻璃设置）</summary>
+        <section class="gallery">
+          <figure><img src="media/v020/02-dynamic-island-capybara.png" alt="展开态 3D 灵动岛：云豚·悠" loading="lazy" /><figcaption><strong>灵动岛实时切换</strong><br/>展开态 3D 云豚·悠。</figcaption></figure>
+          <figure><img src="media/v020/03-3d-pet-center.png" alt="3D 活体伴侣专注中心" loading="lazy" /><figcaption><strong>3D 伴侣专注中心</strong><br/>灵狐·朔 · 专注计时与目标。</figcaption></figure>
+          <figure><img src="media/v020/05-hires-audio-player.png" alt="Hi-Res 32-bit Float 播放器" loading="lazy" /><figcaption><strong>Hi-Res 32-bit Float 播放</strong><br/>Android 14+ Bit-Perfect USB-C DAC。</figcaption></figure>
+          <figure><img src="media/v020/11-bluetooth-hires.png" alt="蓝牙 LDAC / LHDC / aptX 真编码监测" loading="lazy" /><figcaption><strong>蓝牙高清编码真监测</strong><br/>LDAC / LHDC / aptX 实时协商码率。</figcaption></figure>
+          <figure><img src="media/v020/12-spatial-3d-settings.png" alt="空间 3D 液态玻璃设置" loading="lazy" /><figcaption><strong>空间 3D 液态玻璃设置</strong><br/>Android 13+ AGSL 120Hz 光学材质。</figcaption></figure>
+        </section>
+      </details>
     </section>
 
-    <h2 id="demos">一、26.2 秒真机零剪辑实录演示（20 步跨应用找店讲价）</h2>
+    <section class="tribute">
+      <p><strong>致敬每一位用户：</strong>落到掌心的手机上，技术应当安静、轻快、省心——不必苦等几十秒，不必为重复操作支付高额 Token 账单。谨以 <code>v0.2.0-beta</code> 致敬每一位参与真实测试、提出批评与鼓励的普通用户，愿技术把时间真正还给生活。</p>
+      <p><strong>谦逊致敬先驱与生态：</strong>诚挚致敬<strong>谷歌（Google）及 Android / Material 3 / Jetpack Compose / AGSL 开源生态</strong>，诚挚致敬<strong>手机后台虚拟屏执行工作的开创者——Mika 作者</strong>，并感谢 Rust、Kotlin、ONNX Runtime 与开源语音社区的每一位贡献者。—— 重阳（Chongyang）</p>
+    </section>
+
+    <h2 id="leap">二、较 v0.1.0-beta 的任务处理与工程跃升</h2>
+    <table class="cmp sans">
+      <thead>
+        <tr>
+          <th style="width:22%;">演进维度</th>
+          <th style="width:32%;">v0.1.0-beta（首个公开测试版）</th>
+          <th>v0.2.0-beta（当前版本实测）</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>任务并行编排</strong></td>
+          <td>以单通道顺序任务执行为主</td>
+          <td><strong>无上限并行多智能体任务</strong>（Unbounded Parallel Multi-Agent），多条跨应用与本地任务并行推进</td>
+        </tr>
+        <tr>
+          <td><strong>经验沉淀与复用</strong></td>
+          <td>通用提示词与基础工具调用</td>
+          <td>新增 <strong>Knowledge-to-Skill 知识转技能编译器</strong>，将个人知识与 SOP 自动编译为低 Token 可复用技能</td>
+        </tr>
+        <tr>
+          <td><strong>远程开发联动</strong></td>
+          <td>本地桌面 CLI（<code>sol-cli</code>）与 <code>stdio</code> MCP</td>
+          <td>新增 <strong>E2EE 端到端加密远程桌面编程桥接</strong>，移动端安全连接桌面代码仓库与终端</td>
+        </tr>
+        <tr>
+          <td><strong>零 Token 离线工具</strong></td>
+          <td>基础离线辅助工具</td>
+          <td>扩展至 <strong>54 项纯 JVM 零 Token 离线核心工具 + 32 套原创模板</strong>，确定性本地任务消耗 0 云端 Token</td>
+        </tr>
+        <tr>
+          <td><strong>语音栈与包体体积</strong></td>
+          <td>内置重型模型（解耦前 ARM64 99 MB；首版全量 352 MB）</td>
+          <td>自研 Rust 声学前端 + 按需 SenseVoice-Small Pro + 零占用系统默认 TTS，<strong>ARM64 APK 瘦身至 42 MB（-57 MB）</strong></td>
+        </tr>
+        <tr>
+          <td><strong>工程测试覆盖</strong></td>
+          <td>基础构建与核心用例</td>
+          <td>Rust / <code>sol-core</code> / Android <code>app</code> <strong>459 / 459 自动化测试全绿</strong>，<strong>0 Lint 告警</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2 id="engines">三、全链路深度自研内核与实测指标（Clean-Room Self-Developed Engines）</h2>
+    <div class="note-box sans">
+      <strong>透明的平台边界说明：</strong>我们保留行业标准的 <strong>AndroidX / Jetpack Compose / OkHttp / ML Kit / ONNX Runtime</strong> 作为系统与推理运行时底座；在下列核心业务内核上采用无第三方业务依赖的纯自研实现——<strong>彻底零 ZXing、彻底零 <code>sherpa-onnx</code>、彻底零 Leaflet、彻底零第三方预设调色板</strong>。所有数据均来自可复现基准或真机实测。
+    </div>
+
+    <section class="grid-2 sans">
+      <article class="card">
+        <h3>1. Rust 2024 零依赖 64-bit Hi-Res 音频引擎</h3>
+        <p><code>hires_audio_dsp.rs</code> + <code>SolHiResAudioPipeline</code>，零第三方 Rust crate。完整链路涵盖 <code>MediaCodec</code> → 64-bit Double 10 段 RBJ 参量 EQ + BS2B 交叉声场 + M/S 宽度 + ITU-R BS.1770-4 LUFS + 4× Cubic Hermite 真峰值限幅器 + 24-bit TPDF 抖动 + 1024 点基-2 FFT + WSOLA → <code>AudioTrack(ENCODING_PCM_FLOAT)</code> 与 Android 14+ Bit-Perfect USB-C DAC 协商。</p>
+        <span class="stat mono">0.084 ms / 1024-frame @ 192 kHz (63× 实时) · THD+N &lt; -100 dB</span>
+      </article>
+      <article class="card">
+        <h3>2. 自研 Rust 声学前端 + SenseVoice-Small Pro（零 sherpa-onnx）</h3>
+        <p>零依赖 Rust 2024 Kaldi 80-bin Log-Mel Fbank + LFR(7,6) + CMVN + 自适应 Boll 谱减法 VAD，通过标准 ONNX Runtime 按需驱动阿里 SenseVoice-Small INT8，并叠加 75 Hz 滤波/AGC、XNNPACK 多核、650 ms 伪流式、自定义热词纠错、多模态情绪同步 3D 伴侣；附 6 家 BYOK 云端 ASR + 系统 ASR + 零占用内置 Android TTS。</p>
+        <span class="stat mono">前端 1.491 ms/10s (&gt;6,700×) · VAD 1.47 µs/帧 · ARM64 155 ms (52.6×)</span>
+      </article>
+      <article class="card">
+        <h3>3. 纯 Compose Canvas 四叉树离线地图引擎（零 WebView / 零 Leaflet）</h3>
+        <p>原生 Jetpack Compose GPU 瓦片管线，L1 16 MB 内存 + L2 100 MB 磁盘 LRU 缓存，支持 <code>z-1..z-3</code> 父级瓦片无缝回退、速度预取、156 个内置离线地标、WGS-84 ↔ GCJ-02 转换、Vincenty 椭球测距、Douglas-Peucker 轨迹抽稀与硬件 <code>ColorMatrix</code> 夜间导航。</p>
+        <span class="stat mono">0 WebView · 0 Leaflet · L1 16 MB + L2 100 MB · 156 离线地标</span>
+      </article>
+      <article class="card">
+        <h3>4. 零依赖 ISO/IEC 18004 二维码引擎（SolQrEngine · 零 ZXing）</h3>
+        <p>洁净室实现 Versions 1–40、GF(256) Reed-Solomon、8 掩码 N1–N4 罚分优化，以及 Berlekamp-Massey / Chien / Forney 纠错解码链，内置圆角码点与中心徽标渲染器。</p>
+        <span class="stat mono">160 / 160 矩阵经 OpenCV 交叉验证逐字节一致 · 0 ZXing</span>
+      </article>
+      <article class="card">
+        <h3>5. OKLCH + APCA (WCAG 3.0) 光学主题 + AGSL 120Hz + Spatial 3D UI</h3>
+        <p>12 套 Sol Next 原创主题与 96 组色板，线性光 2700K–6500K 普朗克黑体暖色温护眼，Android 13+ <code>RuntimeShader</code> AGSL 液态极光与谐波着色器，空间 3D 液态玻璃交互与 3D 科研灵狐视觉标识。</p>
+        <span class="stat mono">96 组色板全过 APCA |Lc| ≥ 75 &amp; WCAG AAA ≥ 7:1 · 120Hz AGSL</span>
+      </article>
+      <article class="card">
+        <h3>6. DAG 拓扑计算图办公套件（SolOpenOfficeEngine · 零外部 Jar）</h3>
+        <p>Kahn 拓扑排序 + Kosaraju SCC 循环引用检测（<code>#CIRC!</code>），48 个真实 Excel/WPS 函数（<code>XLOOKUP</code> / <code>INDEX</code> / <code>MATCH</code> / <code>IRR</code> / <code>NPV</code> / <code>SUMIF</code> / <code>VLOOKUP</code> / <code>PMT</code> / <code>STDEV</code> 等），柱状/折线/饼图 3 类原生矢量图表 + PDF 矢量导出，5 套原创 PPT 主题，支持 Markdown 表格/代码块/水印并与 WPS 双向互通。</p>
+        <span class="stat mono">48 真实函数 · 3 类矢量图表 + PDF 导出 · 0 外部 Jar</span>
+      </article>
+      <article class="card">
+        <h3>7. 3D 活体伴侣与漫步灵动岛</h3>
+        <p>灵狐·朔 / 云豚·悠 / 玄猫·墨 / 浮光水母·汐——8 张零白边 3D 触感渲染（总计 341 KB），实时 ±22° 3D 透视触摸倾斜与 Pixar 挤压拉伸物理；可展开/一键关闭的 3D 漫步灵动岛与伴侣悬浮窗、Muse 风格目标管理及人工介入审批护栏。</p>
+        <span class="stat mono">8 张 3D 零白边资产 341 KB · ±22° 3D 倾角 · 一键开关</span>
+      </article>
+      <article class="card">
+        <h3>8. 卡尔曼电池诊断 · 蓝牙高清编码 · 车机投屏 · 54 离线工具</h3>
+        <p>电化学 1D 卡尔曼滤波估计电池内阻与健康度；蓝牙 LDAC / LHDC / aptX 实时真编码监测；多协议车机投屏；54 项纯 JVM 零 Token 离线核心工具 + 32 套原创模板。</p>
+        <span class="stat mono">1D Kalman 电池 · LDAC/LHDC/aptX · 54 工具 + 32 模板</span>
+      </article>
+    </section>
+
+    <h2 id="demos">四、26.2 秒真机零剪辑实录演示（20 步跨应用找店讲价）</h2>
     <article class="pub-card" style="display:flex;flex-wrap:wrap;gap:22px;align-items:center;">
       <div style="flex:0 0 220px;max-width:240px;margin:0 auto;">
         <video controls autoplay muted loop playsinline preload="auto" poster="media/demo/sol-next-demo-poster.png" style="width:100%;border:1px solid var(--rule);border-radius:6px;display:block;background:#000;">
@@ -177,6 +330,7 @@
           真实 Android 手机无加速录屏：发出指令「打开淘宝找个卖5090的商家和他讲价」后，Sol Next 在后台独立虚拟屏中自动执行 20 步跨应用操作，并在高额商品交易入口与发送消息前两次弹出人工确认，含两次人工确认耗时在内全程仅 <strong>26.2 秒</strong>。
         </p>
         <p class="sans" style="font-size:13.5px;">
+          <a href="demo.html">[进入独立演示页]</a> ·
           <a href="media/demo/sol-next-demo.mp4">[播放 / 下载 MP4 (760 KB)]</a> ·
           <a href="https://webui.67-230-181-51.sslip.io/assets/sol-public/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4">[国内高速直链]</a> ·
           <a href="https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4">[GitHub Release MP4]</a>
@@ -184,38 +338,31 @@
       </div>
     </article>
 
-    <h2 id="why">二、行业审视：为何多数手机智能体仍停留在「玩具阶段」？</h2>
-    <article class="pub-card">
-      <p>纵观当前市面上绝大多数手机 AI 智能体方案，在真实日常使用中普遍受困于两大致命短板：其一，<strong>执行速度极慢</strong>，常规跨应用任务动辄耗时数十秒甚至超一分钟，远不如亲手点击；其二，<strong>云端 Token 消耗极高</strong>，寥寥几次操作便产生沉重账单，难以长期高频使用。正因“既慢又贵”，市面上多数同类产品至今仍基本停留在仅能演示的<strong>「玩具阶段」</strong>。</p>
-      <p><strong>Sol Next（<code>v0.1.0-beta</code>）</strong>直面上述行业顽疾，将产品力打磨至主力机日用级标准（底层技术原理、技术方法与研发路线属归档研究内容，不在公开页面展示）。</p>
-    </article>
-
-    <h2 id="features">三、Sol Next 的核心产品优势</h2>
-    <section class="grid-2 sans">
-      <article class="card"><h3>1. 极速响应与极省 Token</h3><p>原生 Rust 2024 + Kotlin 深度打磨，复杂跨应用任务秒级响应，大幅降低云端 API Token 消耗，高频使用依然轻盈省心。</p></article>
-      <article class="card"><h3>2. 后台独立虚拟屏办事</h3><p>跨应用任务在独立后台虚拟屏中静默运行，不霸占手机主屏，前台可照常浏览或回复消息。</p></article>
-      <article class="card"><h3>3. 全离线语音与音量键瞬停</h3><p>内置全离线低延迟语音交互与 AI 电话辅助，通勤免看屏朗读通知自动脱敏验证码，轻按音量键瞬间静音。</p></article>
-      <article class="card"><h3>4. 安全确认与开放 BYOK</h3><p>支付、转账、删除、发消息默认强制人工确认；0 内置密钥，自由接入 DeepSeek、OpenAI、Anthropic、Gemini 或本地 Ollama，并支持桌面 Rust CLI / MCP。</p></article>
-    </section>
-
     <section class="gallery sans">
-      <figure><img src="media/v930/final_06_light_expanded_pip.png" alt="后台独立虚拟屏" /><figcaption><strong>后台独立虚拟屏</strong><br/>后台静默办事不霸占主屏。</figcaption></figure>
-      <figure><img src="media/v931/volume_key_instant_stop.png" alt="音量键瞬停播报" /><figcaption><strong>免看屏通知朗读</strong><br/>自动隐藏验证码，音量键即停。</figcaption></figure>
-      <figure><img src="media/v920/05-ai-call-dial.png" alt="离线语音与 AI 电话" /><figcaption><strong>全离线语音与 AI 电话</strong><br/>无需额外配置云端语音 API。</figcaption></figure>
-      <figure><img src="media/v940/03_quick_model_switch.png" alt="开放模型一键切换" /><figcaption><strong>开放模型与网关工作室</strong><br/>支持拉取模型列表与一键切换。</figcaption></figure>
+      <figure><img src="media/v930/final_06_light_expanded_pip.png" alt="后台独立虚拟屏" loading="lazy" /><figcaption><strong>后台独立虚拟屏</strong><br/>后台静默办事不霸占主屏。</figcaption></figure>
+      <figure><img src="media/v931/volume_key_instant_stop.png" alt="音量键瞬停播报" loading="lazy" /><figcaption><strong>免看屏通知朗读</strong><br/>自动隐藏验证码，音量键即停。</figcaption></figure>
+      <figure><img src="media/v920/05-ai-call-dial.png" alt="离线语音与 AI 电话" loading="lazy" /><figcaption><strong>离线语音与 AI 电话辅助</strong><br/>支持端侧语音与多端回退。</figcaption></figure>
+      <figure><img src="media/v940/03_quick_model_switch.png" alt="开放模型一键切换" loading="lazy" /><figcaption><strong>开放模型与网关工作室</strong><br/>支持拉取模型列表与一键切换。</figcaption></figure>
     </section>
 
-    <h2 id="download">三、公开测试版下载、最佳配置与法律声明</h2>
-    <p class="sans">面向 <strong>Android 10–16（API 29–36）</strong>，<strong>当前不支持鸿蒙系统（HarmonyOS）</strong>；0 内置 API 密钥。<strong>最佳性能与性价比体验建议：推荐使用 DeepSeek 官方直连 API（<code>https://api.deepseek.com/v1</code>），输入完 API Key 后点击「拉取模型」，优先选择 Flash（若无 Flash 则选择 Chat），并将思考强度设置为最低。</strong></p>
-    <p class="sans" style="color:var(--muted);font-size:14px;"><strong>保密、版权与法律声明</strong>：底层技术方法与研发路线属归档研究内容，不在公开文档与宣发中展示；配套研究论文全文版权完全归原作者所有，<strong>所有查看论文的方式均已 AES-256-GCM 加密，必须联系原作者获取解密密码</strong>（<a href="paper.html">点击前往申请</a>）。开源代码遵循 Apache License 2.0 及 <code>NOTICE</code>，任何使用、分发或二次开发<strong>必须完整保留原作者署名「重阳 (Chongyang)」</strong>；对于任何侵犯版权或违反署名义务的行为，<strong>欢迎开源学习、使用与二次开发，请按 Apache-2.0 协议保留原作者署名</strong>。</p>
-    <pre class="mono">Release: v0.1.0-beta (First Public Beta · versionCode 10 · Apache-2.0)
+    <h2 id="download">五、v0.2.0-beta 下载、最佳配置与声明</h2>
+    <p class="sans">面向 <strong>Android 10–16（API 29–36）</strong>，<strong>当前不支持鸿蒙系统（HarmonyOS）</strong>；0 内置 API 密钥（纯 BYOK / 支持本地 Ollama）。<strong>最佳性能与性价比体验建议：推荐使用 DeepSeek 官方直连 API（<code>https://api.deepseek.com/v1</code>），输入完 API Key 后点击「拉取模型」，优先选择 Flash（若无 Flash 则选择 Chat），并将思考强度设置为最低。</strong></p>
+    <p class="sans" style="color:var(--muted);font-size:14px;"><strong>论文加密与开源协议声明</strong>：配套研究论文全文版权归原作者 <strong>重阳（Chongyang）</strong> 所有，<strong>所有查看方式均采用 AES-256-GCM 加密，必须联系原作者获取解密密码</strong>（<a href="paper.html">点击前往申请</a>，联系邮箱 <code>chongyangzhang92@gmail.com</code>）。项目源代码与自研端侧引擎遵循 Apache License 2.0 及 <code>NOTICE</code> 完全开源，欢迎学习、Fork 与二次开发，请按协议完整保留原作者署名「重阳 (Chongyang)」。</p>
+    <pre class="mono">Latest Release: v0.2.0-beta (Apache-2.0 · ARM64 APK 41.6 MB / Universal 72.9 MB)
+Release Page:   https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0-beta
 Signing Cert SHA-256: d7a6fed0ff42843a20329944f2b1741060048610546df6cf2ad8179cfe335478
+
+v0.2.0-beta APK SHA-256:
+Sol-Next-v0.2.0-beta-arm64.apk     (43624809 bytes): eadc79c0e915587bf1fb79fea5c1b1c50c5af29db7dffc9c6e5c0243ffa7264b
+Sol-Next-v0.2.0-beta-universal.apk (76479137 bytes): 1a0d3bdaf83ed0bdc5b8d8cecae4c78af040b02bd9ecdea960c135003f480001
+
+Archived v0.1.0-beta SHA-256:
 Sol-Next-v0.1.0-beta-arm64.apk     (352201275 bytes): 34223166ae4d006c4f23971d30c6c6932917f0bba51bff462c90cf881d1f124f
 Sol-Next-v0.1.0-beta-universal.apk (392765319 bytes): 711dbc34e8028d94d8a59e63c622aedc6eb9615f1f9529ee2042466e963254ab</pre>
 
     <footer class="sans">
-      <span>作者：重阳 (Chongyang) · Apache-2.0 完全开源，鼓励自由复刻（Fork）、优化、二次开发与传播，希望更多开发者共同二创 · 感谢所有传播爱的人</span>
-      <span><a href="paper.html">论文查阅申请</a> · <a href="best-android-ai-agent-guide.html">选型指南与 FAQ</a> · <a href="security-and-privacy.html">安全与隐私</a> · <a href="mcp-and-byok-guide.html">BYOK &amp; MCP</a></span>
+      <span>作者：重阳 (Chongyang) · chongyangzhang92@gmail.com · Apache-2.0 完全开源，鼓励自由复刻（Fork）、优化与二次开发 · 感谢所有传播爱与善意的人</span>
+      <span><a href="demo.html">实机演示页</a> · <a href="paper.html">论文查阅申请</a> · <a href="best-android-ai-agent-guide.html">选型指南与 FAQ</a> · <a href="security-and-privacy.html">安全与隐私</a> · <a href="mcp-and-byok-guide.html">BYOK &amp; MCP</a></span>
     </footer>
   </main>
 </body>

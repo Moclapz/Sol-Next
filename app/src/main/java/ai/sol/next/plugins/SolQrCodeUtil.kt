@@ -10,50 +10,28 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
-import com.google.zxing.EncodeHintType
-import com.google.zxing.MultiFormatReader
-import com.google.zxing.RGBLuminanceSource
-import com.google.zxing.common.HybridBinarizer
-import com.google.zxing.qrcode.QRCodeWriter
-import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 
 /**
  * 100% On-Device QR Code Renderer, Zero-Permission Gallery Saver, Gallery QR Decoder,
- * and Deep-Link Launcher powered by `com.google.zxing:core` (zero cloud QR services!).
+ * and Deep-Link Launcher powered by Sol Next's zero-dependency in-house [SolQrEngine]
+ * (zero cloud QR services and zero external QR libraries!).
  */
 object SolQrCodeUtil {
 
-    /** Renders a crisp high-contrast QR code [Bitmap] locally on device. */
+    /** Renders a crisp styled high-contrast QR code [Bitmap] locally on device via [SolQrEngine]. */
     fun generateQrBitmap(content: String, sizePx: Int = 640): Bitmap? {
         val clean = content.trim()
         if (clean.isEmpty()) return null
-        return runCatching {
-            val hints = mapOf(
-                EncodeHintType.CHARACTER_SET to "UTF-8",
-                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-                EncodeHintType.MARGIN to 2,
-            )
-            val matrix = QRCodeWriter().encode(clean, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
-            val w = matrix.width
-            val h = matrix.height
-            val pixels = IntArray(w * h)
-            for (y in 0 until h) {
-                val offset = y * w
-                for (x in 0 until w) {
-                    pixels[offset + x] = if (matrix.get(x, y)) Color.BLACK else Color.WHITE
-                }
-            }
-            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
-                setPixels(pixels, 0, w, 0, 0, w, h)
-            }
-        }.getOrNull()
+        return SolQrEngine.renderStyledQrBitmap(
+            content = clean,
+            sizePx = sizePx,
+            eccLevel = SolQrEngine.EccLevel.M,
+            quietZoneModules = 3,
+            roundedStyle = true,
+        )
     }
 
     /** Saves a QR bitmap into `Pictures/SolNext` via Android 10+ zero-permission MediaStore. */
@@ -80,7 +58,7 @@ object SolQrCodeUtil {
         }
     }.getOrDefault(false)
 
-    /** Decodes any QR code image picked from the user's photo gallery completely offline. */
+    /** Decodes any QR code image picked from the user's photo gallery completely offline via [SolQrEngine]. */
     fun decodeQrFromUri(context: Context, uri: Uri): String? = runCatching {
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, boundsOpts) }
@@ -96,18 +74,7 @@ object SolQrCodeUtil {
             BitmapFactory.decodeStream(it, null, decodeOpts)
         } ?: return@runCatching null
         try {
-            val w = bmp.width
-            val h = bmp.height
-            val pixels = IntArray(w * h)
-            bmp.getPixels(pixels, 0, w, 0, 0, w, h)
-            val source = RGBLuminanceSource(w, h, pixels)
-            val bitmap = BinaryBitmap(HybridBinarizer(source))
-            val hints = mapOf(
-                DecodeHintType.TRY_HARDER to true,
-                DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
-                DecodeHintType.CHARACTER_SET to "UTF-8",
-            )
-            MultiFormatReader().decode(bitmap, hints).text?.trim()
+            SolQrEngine.decodeQrBitmap(bmp)?.trim()?.takeIf { it.isNotEmpty() }
         } finally {
             if (!bmp.isRecycled) bmp.recycle()
         }

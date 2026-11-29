@@ -362,6 +362,124 @@ class SolNextApp : Application() {
         ai.sol.next.core.frontier.SolTestTimeSearchEngine(mesh)
     }
 
+    /** v9.5.0 Native Android multi-tab headless WebView + Protocol-First HTTP browser engine. */
+    val hyperBrowser: ai.sol.next.browser.SolHyperBrowserEngine by lazy {
+        ai.sol.next.browser.SolHyperBrowserEngine(this)
+    }
+
+    /** v9.5.0 Progressive-disclosure Antigravity operational skill book (+ /learn persistence). */
+    val skillBook: ai.sol.next.core.hyper.SolSkillBookEngine by lazy {
+        ai.sol.next.core.hyper.SolSkillBookEngine(File(File(filesDir, "skills"), "custom_skills_v1.json"))
+    }
+
+    /** v9.5.0 Ultra-low-token compactor, LRU Q&A cache & zero-token local utilities. */
+    val tokenSaver: ai.sol.next.core.hyper.SolTokenSaverEngine by lazy {
+        ai.sol.next.core.hyper.SolTokenSaverEngine()
+    }
+
+    /** v9.5.0 Unified GitHub Top-Trending SuperHub (Goals, Spark Notes, Clipboard Intelligence, 12 Workflows). */
+    val superHub: ai.sol.next.core.hyper.SolSuperHubEngine by lazy {
+        ai.sol.next.core.hyper.SolSuperHubEngine(File(filesDir, "superhub"))
+    }
+
+    /** v9.5.0 Custom Realtime Voice API & Local-Only mode preferences + Wake-Word settings. */
+    val realtimeVoicePrefs: ai.sol.next.voice.SolRealtimeVoicePrefs by lazy {
+        ai.sol.next.voice.SolRealtimeVoicePrefs(this)
+    }
+
+    /** v9.5.0 Ultra-low-power offline wake-word engine ("Hi, 阿比比"). */
+    val wakeWord: ai.sol.next.voice.SolWakeWordController by lazy {
+        ai.sol.next.voice.SolWakeWordController(this)
+    }
+
+    /** v9.5.0 Native Starling Companion Pet ("星光小星人阿比比") state & blind-box wardrobe. */
+    val starPet: ai.sol.next.pet.SolStarPetStore by lazy {
+        ai.sol.next.pet.SolStarPetStore(this)
+    }
+
+    /** v9.5.0 Android System Default Digital Assistant role & launch-action manager. */
+    val defaultAssistant: ai.sol.next.os.SolDefaultAssistantManager by lazy {
+        ai.sol.next.os.SolDefaultAssistantManager(this)
+    }
+
+    /** v9.5.0 Pre-Built Sub2API Managed Gateway (zero-rebuild remote entitlement + 1-tap self-hosted binding). */
+    val sub2Gateway: ai.sol.next.auth.SolSub2ManagedGateway by lazy {
+        ai.sol.next.auth.SolSub2ManagedGateway(this, settings)
+    }
+
+    /** v9.5.0 Native End-to-End Encrypted Desktop CLI Remote Coding Bridge (LAN direct & zero-knowledge E2EE relay). */
+    val desktopBridge: ai.sol.next.bridge.SolDesktopBridgeManager by lazy {
+        ai.sol.next.bridge.SolDesktopBridgeManager(this)
+    }
+
+    /** v9.5.0 Native GitHub Integration (Repos / Issues / PRs / Actions / 1-tap Desktop CLI handoff). */
+    val githubHub: ai.sol.next.github.SolGitHubManager by lazy {
+        ai.sol.next.github.SolGitHubManager(this)
+    }
+
+    /** v9.5.0 Universal App Installation Engine (220+ Store Deep-Links + Verified HTTPS/GitHub APK Installer). */
+    val universalInstaller: ai.sol.next.os.SolUniversalAppInstaller by lazy {
+        ai.sol.next.os.SolUniversalAppInstaller(this)
+    }
+
+    /** v9.5.0 Frontier Zero-Context-Bloat Knowledge-to-Skill Compiler (write-time compilation + O(1) inverted index). */
+    val knowledgeCompiler: ai.sol.next.core.hyper.SolKnowledgeSkillCompiler by lazy {
+        ai.sol.next.core.hyper.SolKnowledgeSkillCompiler(File(filesDir, "knowledge_skills"), skillBook)
+    }
+
+    /** v9.5.0 True Concurrent Multi-Task Execution Manager (unbounded multi-agent parallel lanes!). */
+    val parallelTasks: ai.sol.next.hub.SolParallelTaskManager by lazy {
+        ai.sol.next.hub.SolParallelTaskManager(this)
+    }
+
+    /** v9.5.0 Zero-Bloat Open-Source Music, Video & SSRF-Safe Media Crawler Engine. */
+    val openMedia: ai.sol.next.media.SolOpenMediaEngine by lazy {
+        ai.sol.next.media.SolOpenMediaEngine.get(this)
+    }
+
+    /** v9.5.0 Zero-Bloat Open-Source Navigation Map Engine (OpenStreetMap + Nominatim + OSRM + GPS). */
+    val openMap: ai.sol.next.map.SolOpenMapEngine by lazy {
+        ai.sol.next.map.SolOpenMapEngine.get(this)
+    }
+
+    /** v9.5.0 Zero-Bloat Open-Source Office Suite (.docx/.xlsx/.pptx/.pdf) & Deep 2-Way WPS Interop Engine. */
+    val openOffice: ai.sol.next.office.SolOpenOfficeEngine by lazy {
+        ai.sol.next.office.SolOpenOfficeEngine.get(this)
+    }
+
+    /** v9.5.0 Built-In Bluetooth Earbuds Companion (Battery, Neural Wake-Word, Hardware EQ, Find Earbuds). */
+    val bluetoothHeadset: ai.sol.next.bluetooth.SolBluetoothHeadsetEngine by lazy {
+        ai.sol.next.bluetooth.SolBluetoothHeadsetEngine.get(this)
+    }
+
+    /** v9.5.0 Built-In Battery Health Diagnostic & Longevity Care Engine. */
+    val batteryHealth: ai.sol.next.battery.SolBatteryHealthEngine by lazy {
+        ai.sol.next.battery.SolBatteryHealthEngine.get(this)
+    }
+
+    /** v9.5.0 Parallel multi-agent subagent fan-out & reactive synthesis orchestrator. */
+    val hyperOrchestrator: ai.sol.next.core.hyper.SolHyperOrchestrator by lazy {
+        ai.sol.next.core.hyper.SolHyperOrchestrator(
+            mesh = mesh,
+            browser = hyperBrowser,
+            deepResearch = deepResearch,
+            knowledgeGraph = knowledgeGraph,
+            mcpToolProvider = { mode, target, toolName, argsJson ->
+                mcpA2aStore.handleAgentTool(mode, target, toolName, argsJson)
+            },
+            reportQueryProvider = { op, query ->
+                reportArchive.handleToolQuery(
+                    op = op,
+                    threadId = conversations.activeThreadId.value,
+                    reportId = "",
+                    round = null,
+                    roundsCsv = "",
+                    query = query,
+                )
+            },
+        )
+    }
+
     val groundedAgent: ai.sol.next.core.agent.SolGroundedAgent by lazy {
         ai.sol.next.core.agent.SolGroundedAgent(
             mesh = mesh,
@@ -399,6 +517,30 @@ class SolNextApp : Application() {
             deepResearch = deepResearch,
             agentSwarm = agentSwarm,
             testTimeSearch = testTimeSearch,
+            hyperBrowser = hyperBrowser,
+            hyperOrchestrator = hyperOrchestrator,
+            skillBook = skillBook,
+            tokenSaver = tokenSaver,
+            superHub = superHub,
+            desktopCliToolProvider = { op, cli, prompt, workspace, approvalId, allow ->
+                desktopBridge.handleAgentToolCall(op, cli, prompt, workspace, approvalId, allow)
+            },
+            githubToolProvider = { op, repo, title, body, number, query ->
+                githubHub.handleAgentToolCall(op, repo, title, body, number, query)
+            },
+            appInstallToolProvider = { op, appName, pkg, apkUrl ->
+                universalInstaller.handleAgentToolCall(op, appName, pkg, apkUrl)
+            },
+            openMediaToolProvider = { op, query, url, kind ->
+                openMedia.handleAgentToolCall(op, query, url, kind)
+            },
+            openMapToolProvider = { op, query, mode ->
+                openMap.handleAgentToolCall(op, query, mode)
+            },
+            openOfficeToolProvider = { op, title, content, format, openInWps ->
+                openOffice.handleAgentToolCall(op, title, content, format, openInWps)
+            },
+            preferredLanguageProvider = { settings.appLanguage.value },
             fullAutopilotProvider = { settings.fullAutopilotMode.value },
             scheduleAutomationProvider = { op, title, prompt, hour, minute, repeatDaily, routineId, enabled ->
                 when (op.lowercase()) {
@@ -702,8 +844,11 @@ class SolNextApp : Application() {
             }
         }
 
-        // Start foldable hinge tracker, permission guardian, Harmony headless screen & WeChat iLink strictly off UI thread
+        // Start foldable hinge tracker, permission guardian, and Harmony headless screen off UI thread
         appScope.launch(Dispatchers.Default) {
+            // Ensure compiled personal knowledge skills are indexed into skillBook off main thread
+            runCatching { knowledgeCompiler }
+            // Sub2API gateway stays strictly local/offline until the user explicitly binds a server (no auto backend call).
             runCatching { foldableTracker.start() }
             runCatching { permissionGuardian.start() }
             if (isHarmonyEdition && !bgHelper.connected.value) {
@@ -810,7 +955,7 @@ class SolNextApp : Application() {
                     runCatching { mesh.probeRouterStats() }.getOrDefault(SolMeshClient.RouterTelemetry(false))
                 }
             }
-            // Zero self-hosted server models in 9.0.1: strictly Cloud API + 100% On-Device (Rust/ML Kit/ZXing/LiteRT).
+            // Strictly Cloud API + 100% On-Device self-developed compute (Rust/ML Kit/SolQrEngine).
             val adpfTask = async { runCatching { SolAdpfEngine.inspect(this@SolNextApp) }.getOrDefault(SolAdpfEngine.State()) }
             val kernelWarmup = async { runCatching { SolNativeKernel.simulateHex(1, 2, 0b1111, 16) } }
 

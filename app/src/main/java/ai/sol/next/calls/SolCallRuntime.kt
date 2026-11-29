@@ -240,9 +240,10 @@ class SolCallRuntime(private val app: SolNextApp) {
     private fun resolveVoiceEngineLabel(cfg: CallConfig): String = when {
         hasExplicitCustomCloudVoice(cfg) && cfg.voiceProtocol == CallVoiceProtocol.OPENAI_REALTIME -> "OpenAI Realtime 全双工"
         hasExplicitCustomCloudVoice(cfg) -> "自定义云端实时语音"
-        isLocalNeuralCallFallbackReady() -> "内置端侧实时语音 · 四级神经引擎"
+        ai.sol.next.voice.SolCloudAsrEngine.hasCloudAsrConfigured(app) -> "云端 SOTA 语音 + 系统内置 TTS"
+        isLocalNeuralCallFallbackReady() -> "系统内置语音 · 声学 VAD"
         cfg.credentialsConfigured -> "云端实时语音"
-        else -> "端侧语音初始化中"
+        else -> "实时语音初始化中"
     }
 
     /** Attempts zero-click recovery of the `uid=2000` Shell Helper via Binder ping + paired Wireless ADB / Harmony TCP. */
@@ -1412,7 +1413,7 @@ class SolCallRuntime(private val app: SolNextApp) {
                             )
                             if (!local.initialize()) {
                                 local.close()
-                                throw CallMediaFailure("端侧实时语音引擎初始化失败")
+                                throw CallMediaFailure("实时语音引擎初始化失败")
                             }
                             local
                         }

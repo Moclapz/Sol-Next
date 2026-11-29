@@ -486,6 +486,10 @@ class SolMeshClient(
         @Volatile var useMaxCompletionTokens: Boolean = false,
         /** DeepSeek-style `reasoning_content` passback on assistant turns (official DeepSeek hosts only). */
         @Volatile var supportsReasoningPassback: Boolean = false,
+        /** OpenAI Responses API (`/v1/responses`) support; cached false on 404/405/501 so fallback pays 0 extra RTTs. */
+        @Volatile var supportsResponsesApi: Boolean = true,
+        /** Anthropic prompt caching (`cache_control: {"type":"ephemeral"}`) cuts Claude TTFT by 40-65% & input cost by 80%. */
+        @Volatile var supportsAnthropicPromptCache: Boolean = true,
     )
 
     private val endpointCaps = java.util.concurrent.ConcurrentHashMap<String, EndpointCapabilities>()
@@ -697,15 +701,18 @@ class SolMeshClient(
             (deepseekApiKey.isNotBlank() && customKey != deepseekApiKey)
     }
 
-    private fun supportsReasoningEffortParam(model: String): Boolean {
+    private fun supportsReasoningEffortParam(model: String, baseUrl: String = ""): Boolean {
         val m = model.lowercase()
-        return m == DEFAULT_MODEL ||
-            m.contains("deepseek-flash") ||
-            m.contains("deepseek-reasoner") ||
+        if (m == DEFAULT_MODEL || m.contains("deepseek-flash")) return true
+        val isOfficialOpenAi = baseUrl.isBlank() ||
+            baseUrl.contains("api.openai.com", ignoreCase = true) ||
+            baseUrl.contains("azure.com", ignoreCase = true)
+        return isOfficialOpenAi && (
             m.startsWith("o1") ||
-            m.startsWith("o3") ||
-            m.startsWith("o4") ||
-            m.startsWith("gpt-5")
+                m.startsWith("o3") ||
+                m.startsWith("o4") ||
+                m.startsWith("gpt-5")
+            )
     }
 
     private fun buildChatCandidates(modelAlias: String, reasoningEffort: String?): List<ChatRouteCandidate> {
@@ -727,7 +734,7 @@ class SolMeshClient(
                 baseUrl = resolvedBase,
                 bearerToken = resolvedKey,
                 model = effectiveModel,
-                reasoningEffort = if (caps.supportsReasoningEffort && supportsReasoningEffortParam(effectiveModel)) effort else null,
+                reasoningEffort = if (caps.supportsReasoningEffort && supportsReasoningEffortParam(effectiveModel, resolvedBase)) effort else null,
                 defaultLane = if (effectiveModel == DEFAULT_MODEL && !customByok) "deepseek_flash" else "byok_direct",
             )
         }
@@ -758,7 +765,7 @@ class SolMeshClient(
                         baseUrl = base,
                         bearerToken = key.trim(),
                         model = mdl,
-                        reasoningEffort = if (caps.supportsReasoningEffort && supportsReasoningEffortParam(mdl)) effort else null,
+                        reasoningEffort = if (caps.supportsReasoningEffort && supportsReasoningEffortParam(mdl, base)) effort else null,
                         defaultLane = "hedged_api_${idx + 2}",
                     )
                 }
@@ -827,8 +834,8 @@ class SolMeshClient(
             for (m in normalized) {
                 add(buildJsonObject {
                     put("role", m.role)
-                    if (m.role == "assistant" && reasoningPassback) {
-                        put("reasoning_content", m.reasoningContent.orEmpty())
+                    if (m.role == "assistant" && reasoningPassback && m.reasoningContent != null) {
+                        put("reasoning_content", m.reasoningContent)
                     }
                     if (m.role == "tool" && !m.toolCallId.isNullOrBlank()) {
                         put("tool_call_id", m.toolCallId)
@@ -879,7 +886,9 @@ class SolMeshClient(
      * against `deepseekBaseUrl` and `routerBaseUrl` in parallel (1.5s bounded timeout, status ignored),
      * shaving 300-450 ms off Turn 1 latency.
      */
-    suspend fun warmConnections(): Unit = withContext(Dispatchers.IO) {
+    private val lastWarmByTargetMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    suspend fun warmConnections(skipLoopback: Boolean = false): Unit = withContext(Dispatchers.IO) {
         val warmClient = cloudClient.newBuilder()
             .connectTimeout(1_500L, TimeUnit.MILLISECONDS)
             .readTimeout(1_500L, TimeUnit.MILLISECONDS)
@@ -906,17 +915,29 @@ class SolMeshClient(
                 targets.putIfAbsent("$base/models", routerToken)
             }
         }
-        if (targets.isEmpty()) return@withContext
+        val nowMs = System.currentTimeMillis()
+        val filtered = targets.entries.filter { (url, _) ->
+            val host = runCatching { URL(url).host.lowercase() }.getOrDefault("")
+            if (skipLoopback && (host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]")) return@filter false
+            val prev = lastWarmByTargetMs[url] ?: 0L
+            if (nowMs - prev < 30_000L) return@filter false
+            lastWarmByTargetMs[url] = nowMs
+            true
+        }
+        if (filtered.isEmpty()) return@withContext
 
         val t0 = System.nanoTime()
 
         val probeResults = coroutineScope {
-            targets.entries.map { (url, bearer) ->
+            filtered.map { (url, bearer) ->
                 async(Dispatchers.IO) {
                     val isAnthropic = isAnthropicNativeEndpoint(url)
+                    val isResponses = isResponsesApiEndpoint(url, activePrimaryModel())
                     val isPriv = runCatching { isPrivateHost(URL(url).host) }.getOrDefault(false)
                     val usePinnedDirect = shouldUsePinnedDirectDeepSeek(url)
-                    if (!isPriv && !usePinnedDirect && quicTransport?.isAvailable == true) {
+                    // Anthropic `/messages` and OpenAI `/responses` execute exclusively over OkHttp (not QUIC):
+                    // warm OkHttp directly so Claude/GPT-5 BYOK Turn 1 always hits a hot TLS 1.3 + HTTP/2 socket!
+                    if (!isPriv && !usePinnedDirect && !isAnthropic && !isResponses && quicTransport?.isAvailable == true) {
                         val hdrs = buildMap {
                             put("User-Agent", USER_AGENT)
                             if (bearer.isNotBlank()) {
@@ -1402,12 +1423,14 @@ class SolMeshClient(
                             (safeMsg.contains("tool_choice", ignoreCase = true) || !rejectImages)
                         val rejectStream = caps.supportsStreaming && safeMsg.contains("stream", ignoreCase = true)
                         val rejectPassback = caps.supportsReasoningPassback && safeMsg.contains("reasoning_content", ignoreCase = true)
+                        val rejectCacheControl = caps.supportsAnthropicPromptCache && safeMsg.contains("cache_control", ignoreCase = true)
 
                         if (rejectImages) caps.supportsVision = false
                         if (rejectReasoning) caps.supportsReasoningEffort = false
                         if (rejectToolChoice) caps.supportsToolChoice = false
                         if (rejectStream) caps.supportsStreaming = false
                         if (rejectPassback) caps.supportsReasoningPassback = false
+                        if (rejectCacheControl) caps.supportsAnthropicPromptCache = false
 
                         val retryCand = if (rejectReasoning) cand.copy(reasoningEffort = null) else cand
                         val retryMsgs = if (rejectImages) messages.map { it.copy(imageBase64Png = null) } else messages
@@ -1415,7 +1438,8 @@ class SolMeshClient(
                             retryCand !== cand ||
                             rejectImages ||
                             rejectStream ||
-                            rejectPassback
+                            rejectPassback ||
+                            rejectCacheControl
                         if (canRetryRelaxed) {
                             runCatching {
                                 val res = executeStreamCandidate(
@@ -1707,7 +1731,8 @@ class SolMeshClient(
                 onFirstPayload = onFirstPayload,
             )
         }
-        if (isResponsesApiEndpoint(cand.baseUrl, cand.model)) {
+        val caps = capsFor(cand.baseUrl, cand.model)
+        if (caps.supportsResponsesApi && isResponsesApiEndpoint(cand.baseUrl, cand.model)) {
             var streamedAnyFromResponses = false
             try {
                 return executeResponsesStreamCandidate(
@@ -1726,10 +1751,10 @@ class SolMeshClient(
                 if (streamedAnyFromResponses || hf.statusCode !in setOf(404, 405, 501)) {
                     throw hf
                 }
-                // Gateway does not expose /responses; transparently fall back to /chat/completions.
+                // Gateway does not expose /responses; cache false so subsequent turns never pay a repeat 404 RTT!
+                caps.supportsResponsesApi = false
             }
         }
-        val caps = capsFor(cand.baseUrl, cand.model)
         val wantStream = caps.supportsStreaming
         val effectiveEffort = cand.reasoningEffort?.takeIf { caps.supportsReasoningEffort }
         val effectiveToolChoice = toolChoice?.takeIf { caps.supportsToolChoice }
@@ -1983,8 +2008,11 @@ class SolMeshClient(
                 }
                 sseProtocolError?.let { throw it }
                 val isSseResp = "text/event-stream" in ct || sawDone
-                val completeSse = (!isSseResp && (textBuf.isNotEmpty() || tcNames.isNotEmpty())) ||
-                    (isSseResp && (sawDone || sawFinishReason) && !hasMalformedToolArgs())
+                val hasValidPayload = (textBuf.isNotEmpty() || tcNames.isNotEmpty()) && !hasMalformedToolArgs()
+                // Accept clean EOF with valid complete payload even when third-party OpenAI-compat relays
+                // (Gemini proxies, New API, Sub2API) omit trailing `data: [DONE]` or `finish_reason`!
+                val completeSse = (!isSseResp && hasValidPayload) ||
+                    (isSseResp && (sawDone || sawFinishReason || hasValidPayload) && !hasMalformedToolArgs())
                 if (completeSse) {
                     val totalMs = ((System.nanoTime() - t0) / 1_000_000L).coerceAtLeast(1L)
                     val toolCalls = tcNames.entries.sortedBy { it.key }.mapNotNull { (idx, name) ->
@@ -2086,7 +2114,8 @@ class SolMeshClient(
                 } finally {
                     postFinishCancelJob?.cancel()
                 }
-                if ((!sawDone && !sawFinishReason) || hasMalformedToolArgs()) {
+                val hasValidPayload = (textBuf.isNotEmpty() || tcNames.isNotEmpty()) && !hasMalformedToolArgs()
+                if ((!sawDone && !sawFinishReason && !hasValidPayload) || hasMalformedToolArgs()) {
                     throw java.io.IOException("${cand.label} SSE stream truncated before [DONE]/finish_reason")
                 }
             } else {
@@ -2142,6 +2171,7 @@ class SolMeshClient(
         stream: Boolean,
         allowImages: Boolean,
         maxTokens: Int = 4096,
+        enablePromptCache: Boolean = false,
     ): String {
         val redactPii = privacyFirewallEnabledProvider()
         val systemParts = mutableListOf<String>()
@@ -2248,26 +2278,37 @@ class SolMeshClient(
             turns.add(0, "user" to mutableListOf(buildJsonObject { put("type", "text"); put("text", "继续") }))
         }
 
+        val rawAnthropicTools = mutableListOf<JsonObject>()
+        toolsJson?.forEach { el ->
+            val obj = el as? JsonObject ?: return@forEach
+            val fn = (obj["function"] as? JsonObject) ?: obj
+            val name = (fn["name"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            if (name.isEmpty()) return@forEach
+            val desc = (fn["description"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            val schema = (fn["parameters"] as? JsonObject)
+                ?: (fn["input_schema"] as? JsonObject)
+                ?: buildJsonObject {
+                    put("type", "object")
+                    put("properties", buildJsonObject {})
+                }
+            rawAnthropicTools += buildJsonObject {
+                put("name", name)
+                if (desc.isNotBlank()) put("description", desc)
+                put("input_schema", schema)
+            }
+        }
         val anthropicTools = buildJsonArray {
-            toolsJson?.forEach { el ->
-                val obj = el as? JsonObject ?: return@forEach
-                val fn = (obj["function"] as? JsonObject) ?: obj
-                val name = (fn["name"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-                if (name.isEmpty()) return@forEach
-                val desc = (fn["description"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-                val schema = (fn["parameters"] as? JsonObject)
-                    ?: (fn["input_schema"] as? JsonObject)
-                    ?: buildJsonObject {
-                        put("type", "object")
-                        put("properties", buildJsonObject {})
-                    }
-                add(
-                    buildJsonObject {
-                        put("name", name)
-                        if (desc.isNotBlank()) put("description", desc)
-                        put("input_schema", schema)
-                    },
-                )
+            rawAnthropicTools.forEachIndexed { idx, toolObj ->
+                if (enablePromptCache && idx == rawAnthropicTools.lastIndex) {
+                    add(
+                        buildJsonObject {
+                            toolObj.forEach { (k, v) -> put(k, v) }
+                            put("cache_control", buildJsonObject { put("type", "ephemeral") })
+                        },
+                    )
+                } else {
+                    add(toolObj)
+                }
             }
         }
 
@@ -2276,7 +2317,23 @@ class SolMeshClient(
             put("max_tokens", maxTokens)
             put("stream", stream)
             if (systemParts.isNotEmpty()) {
-                put("system", systemParts.joinToString("\n\n"))
+                val joinedSys = systemParts.joinToString("\n\n")
+                if (enablePromptCache && joinedSys.length >= 1_200) {
+                    put(
+                        "system",
+                        buildJsonArray {
+                            add(
+                                buildJsonObject {
+                                    put("type", "text")
+                                    put("text", joinedSys)
+                                    put("cache_control", buildJsonObject { put("type", "ephemeral") })
+                                },
+                            )
+                        },
+                    )
+                } else {
+                    put("system", joinedSys)
+                }
             }
             put(
                 "messages",
@@ -2317,6 +2374,7 @@ class SolMeshClient(
             toolsJson = toolsJson,
             stream = wantStream,
             allowImages = caps.supportsVision,
+            enablePromptCache = caps.supportsAnthropicPromptCache,
         )
         val url = "${cand.baseUrl}/messages"
         val reqHeaders = buildMap {
@@ -2800,6 +2858,9 @@ class SolMeshClient(
                     val line = reader.readLine() ?: break
                     processResponsesSseLine(line)
                     responsesSseError?.let { throw it }
+                    // Break immediately upon response.completed / response.done so HTTP/2 keep-alive proxies
+                    // (Sub2API / New API / Codex gateways) never stall until the 35s read timeout!
+                    if (sawCompleted) break
                 }
                 if (!sawCompleted && textBuf.isEmpty() && tcNames.isEmpty()) {
                     throw java.io.IOException("${cand.label} Responses SSE stream ended empty")

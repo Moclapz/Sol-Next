@@ -3,65 +3,130 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Sol Next v0.1.0-beta 26.2 秒真机一镜到底实录 — 开源极速省 Token Android 手机 AI 智能体</title>
-  <meta name="description" content="重阳（Chongyang）开源项目 Sol Next v0.1.0-beta 真机零剪辑实录：26.2 秒完成 20 步复杂跨应用流程（含 2 次人工安全确认），完全开源（Apache-2.0），鼓励复刻与二次开发。仅支持 Android 10–16，当前不支持鸿蒙系统。" />
+  <title>Sol Next v0.2.0-beta 真机实录与界面展示 — 26.2 秒 20 步跨应用实录 · 全链路自研端侧内核</title>
+  <meta name="description" content="重阳（Chongyang）开源项目 Sol Next v0.2.0-beta 真机实录与界面展示：含 26.2 秒一镜到底 20 步跨应用实录（含 2 次人工安全确认）、v0.2.0-beta 五屏及 13 张真机界面实拍与全链路自研端侧引擎实测指标。仅支持 Android 10–16，当前不支持鸿蒙系统。" />
   <link rel="canonical" href="https://chongyangzhang92-hub.github.io/Sol-Next/demo.html" />
   <meta property="og:type" content="video.other" />
-  <meta property="og:title" content="Sol Next v0.1.0-beta — 26.2s Unedited 20-Step Android AI Agent Real-Device Demo" />
-  <meta property="og:description" content="100% open-source (Apache-2.0) fast, token-efficient Rust + Kotlin Android AI agent by 重阳 (Chongyang). Forks & secondary development warmly encouraged." />
-  <meta property="og:image" content="https://chongyangzhang92-hub.github.io/Sol-Next/media/sol-next-demo-poster.png" />
-  <meta property="og:video" content="https://webui.67-230-181-51.sslip.io/assets/sol-public/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4" />
+  <meta property="og:title" content="Sol Next v0.2.0-beta — Live Android UI Showcase &amp; 26.2s Unedited 20-Step Demo" />
+  <meta property="og:description" content="Open-source (Apache-2.0) Rust 2024 + Kotlin Android AI agent &amp; clean-room on-device engines by 重阳 (Chongyang). 42 MB ARM64 APK, 459/459 tests passing." />
+  <meta property="og:image" content="https://chongyangzhang92-hub.github.io/Sol-Next/media/v020/sol-next-v020-showcase-banner.png" />
+  <meta property="og:video" content="https://chongyangzhang92-hub.github.io/Sol-Next/media/demo/sol-next-demo.mp4" />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://chongyangzhang92-hub.github.io/Sol-Next/media/v020/sol-next-v020-showcase-banner.png" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "VideoObject",
-    "name": "Sol Next v0.1.0-beta — 26.2s Unedited 20-Step Real-Device Android AI Agent Demo",
-    "description": "Unedited real-device demonstration of Sol Next v0.1.0-beta completing 20 real cross-app steps (including 2 human safety confirmations) in 26.2 seconds on Android. Built in native Rust 2024 + Kotlin by 重阳 (Chongyang), fully open-sourced under Apache-2.0.",
-    "thumbnailUrl": "https://chongyangzhang92-hub.github.io/Sol-Next/media/sol-next-demo-poster.png",
+    "name": "Sol Next — 26.2s Unedited 20-Step Real-Device Android AI Agent Demo & v0.2.0-beta UI Showcase",
+    "description": "Unedited real-device demonstration of Sol Next completing 20 real cross-app steps (including 2 human safety confirmations) in 26.2 seconds on Android, alongside live v0.2.0-beta UI captures and verified on-device engine benchmarks. Built in native Rust 2024 + Kotlin by 重阳 (Chongyang), open-sourced under Apache-2.0.",
+    "thumbnailUrl": "https://chongyangzhang92-hub.github.io/Sol-Next/media/demo/sol-next-demo-poster.png",
     "uploadDate": "2026-11-28T15:30:00+08:00",
     "duration": "PT26S",
-    "contentUrl": "https://webui.67-230-181-51.sslip.io/assets/sol-public/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4",
+    "contentUrl": "https://chongyangzhang92-hub.github.io/Sol-Next/media/demo/sol-next-demo.mp4",
     "embedUrl": "https://chongyangzhang92-hub.github.io/Sol-Next/demo.html",
-    "author": { "@type": "Person", "name": "重阳 (Chongyang)", "url": "https://github.com/chongyangzhang92-hub" }
+    "author": { "@type": "Person", "name": "重阳 (Chongyang)", "email": "mailto:chongyangzhang92@gmail.com", "url": "https://github.com/chongyangzhang92-hub" }
   }
   </script>
   <style>
-    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif; background:#f8fafc; color:#0f172a; line-height:1.7; }
-    main { max-width:860px; margin:0 auto; padding:32px 20px 64px; }
-    .card { background:#fff; border:1px solid #e2e8f0; border-radius:16px; padding:24px; margin-top:20px; box-shadow:0 4px 20px rgba(15,23,42,.04); }
-    video { width:100%; max-height:620px; border-radius:12px; background:#000; }
-    a.btn { display:inline-block; padding:10px 16px; border-radius:10px; text-decoration:none; font-weight:600; margin:6px 8px 0 0; }
-    .primary { background:#0f172a; color:#fff; }
-    .secondary { background:#e2e8f0; color:#0f172a; }
-    footer { margin-top:32px; font-size:13px; color:#64748b; }
+    :root { --bg:#f8fafc; --card:#ffffff; --ink:#0f172a; --muted:#475569; --subtle:#64748b; --border:#e2e8f0; --chip:#f1f5f9; --accent:#1d4ed8; --btn-bg:#0f172a; --btn-ink:#ffffff; --btn2-bg:#e2e8f0; --btn2-ink:#0f172a; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#0c0d10; --card:#13151a; --ink:#eceef2; --muted:#a1a1aa; --subtle:#8b8f99; --border:#262932; --chip:#1b202b; --accent:#8ab4f8; --btn-bg:#eceef2; --btn-ink:#0c0d10; --btn2-bg:#1f2430; --btn2-ink:#eceef2; } }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans SC",sans-serif; background:var(--bg); color:var(--ink); line-height:1.72; }
+    a { color:var(--accent); text-decoration:none; }
+    a:hover { text-decoration:underline; }
+    main { max-width:960px; margin:0 auto; padding:32px 20px 68px; }
+    .head { display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-top:10px; }
+    .head img { width:64px; height:64px; border-radius:16px; border:1px solid var(--border); object-fit:cover; }
+    h1 { margin:0; font-size:clamp(22px,3.2vw,30px); line-height:1.3; }
+    h2 { margin:0 0 12px; font-size:19px; }
+    .meta { color:var(--muted); font-size:14.5px; margin:8px 0 0; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:24px; margin-top:20px; box-shadow:0 4px 20px rgba(15,23,42,.04); }
+    .banner { width:100%; height:auto; border-radius:10px; border:1px solid var(--border); display:block; }
+    .caption { margin-top:10px; font-size:13.5px; color:var(--muted); }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(195px,1fr)); gap:14px; margin-top:16px; }
+    figure { margin:0; background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:10px; text-align:center; }
+    figure img { width:100%; max-width:210px; height:auto; border-radius:6px; border:1px solid var(--border); display:block; margin:0 auto 8px; }
+    figcaption { font-size:12.5px; color:var(--muted); line-height:1.5; }
+    .bench-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; margin-top:14px; }
+    .bench { background:var(--chip); border:1px solid var(--border); border-radius:10px; padding:12px 14px; font-size:13.5px; color:var(--muted); }
+    .bench strong { color:var(--ink); display:block; margin-bottom:4px; }
+    .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+    video { width:100%; max-height:600px; border-radius:12px; background:#000; display:block; }
+    a.btn { display:inline-block; padding:9px 16px; border-radius:8px; text-decoration:none; font-weight:600; font-size:14px; margin:8px 8px 0 0; }
+    .primary { background:var(--btn-bg); color:var(--btn-ink); }
+    .secondary { background:var(--btn2-bg); color:var(--btn2-ink); }
+    details { margin-top:14px; }
+    details summary { cursor:pointer; font-weight:600; font-size:14px; color:var(--accent); }
+    footer { margin-top:36px; padding-top:18px; border-top:1px solid var(--border); font-size:13px; color:var(--subtle); }
   </style>
 </head>
 <body>
   <main>
     <p><a href="index.html">← 返回 Sol Next 主页 / Back to Home</a></p>
-    <h1>Sol Next <code>v0.1.0-beta</code> — 26.2 秒真机一镜到底实录</h1>
-    <p>作者：<strong>重阳（Chongyang）</strong> · 平台：<strong>仅支持 Android 10–16（当前不支持鸿蒙系统）</strong> · <strong>Apache-2.0 完全开源</strong></p>
+
+    <div class="head">
+      <img src="media/v020/sol-next-3d-fox-logo.jpg" alt="Sol Next 3D 科研灵狐" />
+      <div>
+        <h1>Sol Next <code>v0.2.0-beta</code> — 真机界面实拍与 26.2 秒一镜到底实录</h1>
+        <p class="meta">作者：<strong>重阳（Chongyang）</strong> · 平台：<strong>仅支持 Android 10–16（当前不支持鸿蒙系统）</strong> · <strong>Apache-2.0 完全开源</strong> · <strong>459/459 测试全绿</strong></p>
+      </div>
+    </div>
 
     <section class="card">
-      <video controls playsinline preload="metadata" poster="media/sol-next-demo-poster.png">
-        <source src="https://webui.67-230-181-51.sslip.io/assets/sol-public/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4" type="video/mp4" />
-        <source src="https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4" type="video/mp4" />
-      </video>
-      <p style="margin-top:14px;">20 步真实跨应用连续交互（含 2 次敏感操作人工确认），全程零剪辑、不加速，仅耗时 <strong>26.2 秒</strong>。相比市面上不少速度慢、Token 消耗高、仍停留在「玩具阶段」的同类手机智能体，Sol Next 将全部重心放在真正日常可用的极速体验与极低 Token 消耗上。</p>
-      <div>
-        <a class="btn primary" href="https://github.com/chongyangzhang92-hub/Sol-Next">GitHub 完全开源仓库（欢迎 Fork / 二次开发）</a>
-        <a class="btn secondary" href="https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.1.0-beta">下载 v0.1.0-beta APK</a>
-        <a class="btn secondary" href="paper.html">加密研究论文入口</a>
+      <h2>一、v0.2.0-beta 真机五屏总览与实拍画廊</h2>
+      <img class="banner" src="media/v020/sol-next-v020-showcase-banner.png" alt="Sol Next v0.2.0-beta 五屏真机实拍总览" />
+      <p class="caption">Android 真机五屏实拍：首页工作区与 3D 灵动岛 · 3D 活体伴侣画廊 · Rust 64-bit Hi-Res 调音台 · 纯 Compose Canvas 四叉树离线地图 · OKLCH + APCA 光学主题工坊。</p>
+
+      <div class="grid">
+        <figure><img src="media/v020/01-home-dynamic-island.png" alt="首页工作区与 3D 灵动岛" loading="lazy" /><figcaption><strong>首页 · 3D 灵动岛</strong><br/>3D 科研灵狐与漫步灵动岛</figcaption></figure>
+        <figure><img src="media/v020/04-3d-pet-gallery.png" alt="4 款 3D 活体伴侣画廊" loading="lazy" /><figcaption><strong>3D 伴侣画廊</strong><br/>灵狐 / 云豚 / 玄猫 / 水母</figcaption></figure>
+        <figure><img src="media/v020/06-hires-64bit-eq.png" alt="Rust 64-bit 10 段参量均衡器" loading="lazy" /><figcaption><strong>64-bit Hi-Res 调音台</strong><br/>0.084 ms @ 192 kHz</figcaption></figure>
+        <figure><img src="media/v020/07-native-canvas-map.png" alt="纯 Compose Canvas 四叉树离线地图" loading="lazy" /><figcaption><strong>纯 Canvas 离线地图</strong><br/>零 WebView / 零 Leaflet</figcaption></figure>
+        <figure><img src="media/v020/08-office-dag-spreadsheet.png" alt="DAG 拓扑电子表格" loading="lazy" /><figcaption><strong>DAG 48 函数表格</strong><br/>零外部 Jar · 互通 WPS</figcaption></figure>
+        <figure><img src="media/v020/09-oklch-optics-themes.png" alt="OKLCH + APCA 光学主题" loading="lazy" /><figcaption><strong>OKLCH + APCA 主题</strong><br/>12 套原创 · WCAG AAA</figcaption></figure>
+        <figure><img src="media/v020/13-sensevoice-pro-asr.png" alt="SenseVoice-Small Pro 端侧语音" loading="lazy" /><figcaption><strong>SenseVoice Pro 语音</strong><br/>ARM64 实测 155 ms</figcaption></figure>
+        <figure><img src="media/v020/10-battery-kalman.png" alt="1D 卡尔曼滤波电池诊断" loading="lazy" /><figcaption><strong>卡尔曼电池诊断</strong><br/>内阻估计与健康监测</figcaption></figure>
+      </div>
+
+      <details>
+        <summary>▶ 展开其余 5 张真机实拍（云豚灵动岛展开 · 3D 伴侣专注中心 · Hi-Res 32-bit 播放器 · 蓝牙 LDAC/LHDC 实时编码 · 空间 3D 液态玻璃设置）</summary>
+        <div class="grid">
+          <figure><img src="media/v020/02-dynamic-island-capybara.png" alt="展开态 3D 灵动岛云豚" loading="lazy" /><figcaption><strong>灵动岛实时切换</strong><br/>展开态云豚·悠</figcaption></figure>
+          <figure><img src="media/v020/03-3d-pet-center.png" alt="3D 伴侣专注中心" loading="lazy" /><figcaption><strong>3D 伴侣专注中心</strong><br/>灵狐·朔 · 专注计时</figcaption></figure>
+          <figure><img src="media/v020/05-hires-audio-player.png" alt="Hi-Res 32-bit 播放器" loading="lazy" /><figcaption><strong>Hi-Res 32-bit 播放</strong><br/>USB-C DAC 直出</figcaption></figure>
+          <figure><img src="media/v020/11-bluetooth-hires.png" alt="蓝牙高清编码监测" loading="lazy" /><figcaption><strong>蓝牙高清编码</strong><br/>LDAC / LHDC / aptX</figcaption></figure>
+          <figure><img src="media/v020/12-spatial-3d-settings.png" alt="空间 3D 液态玻璃设置" loading="lazy" /><figcaption><strong>空间 3D 设置</strong><br/>AGSL 120Hz 液态玻璃</figcaption></figure>
+        </div>
+      </details>
+
+      <div class="bench-list">
+        <div class="bench"><strong>64-bit Hi-Res DSP（零第三方 Rust crate）</strong><span class="mono">0.084 ms / 1024-frame @ 192 kHz</span>（63× 实时），平直 EQ <span class="mono">THD+N &lt; -100 dB</span>，支持 Android 14+ Bit-Perfect USB-C DAC。</div>
+        <div class="bench"><strong>Rust 声学前端 + SenseVoice Pro（零 sherpa-onnx）</strong>Fbank 10s 音频 <span class="mono">1.491 ms</span>（&gt;6,700×），VAD <span class="mono">1.47 µs/帧</span>，ARM64 实测 <span class="mono">155 ms</span>（52.6×），ARM64 APK 瘦身至 <span class="mono">42 MB (-57 MB)</span>。</div>
+        <div class="bench"><strong>自研基础引擎 + 54 项零 Token 离线工具</strong>零 ZXing 二维码 <span class="mono">160/160</span> OpenCV 逐字节验证；零 WebView 四叉树离线地图；48 函数 DAG 办公套件；无上限并行多智能体与 E2EE 远程编程桥接。</div>
       </div>
     </section>
 
     <section class="card">
-      <h2>推荐模型配置（快且省 Token）</h2>
-      <p>零内置 API Key，支持 BYOK 与本地 Ollama。推荐直连 <strong>DeepSeek 官方 API</strong>（<code>https://api.deepseek.com/v1</code>）：输入完 API Key 后点击「<strong>拉取模型</strong>」，优先选择 <strong>Flash</strong>（无 Flash 选 <strong>Chat</strong>），并将<strong>思考强度设置为最低</strong>。</p>
+      <h2>二、26.2 秒真机一镜到底实录（20 步跨应用找店讲价）</h2>
+      <video controls playsinline preload="metadata" poster="media/demo/sol-next-demo-poster.png">
+        <source src="media/demo/sol-next-demo.mp4" type="video/mp4" />
+        <source src="https://webui.67-230-181-51.sslip.io/assets/sol-public/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4" type="video/mp4" />
+        <source src="https://github.com/chongyangzhang92-hub/Sol-Next/releases/download/v0.1.0-beta/Sol-Next-v0.1.0-beta-demo.mp4" type="video/mp4" />
+      </video>
+      <p style="margin-top:14px;">20 步真实跨应用连续交互（含 2 次敏感操作人工确认），全程零剪辑、不加速，仅耗时 <strong>26.2 秒</strong>。结合 <code>v0.2.0-beta</code> 新增的无上限并行多智能体、Knowledge-to-Skill 技能编译器与 54 项纯 JVM 零 Token 离线工具，Sol Next 将重心放在日常可用的真实速度与低 Token 成本上。</p>
+      <div>
+        <a class="btn primary" href="https://github.com/chongyangzhang92-hub/Sol-Next">GitHub 完全开源仓库（欢迎 Fork / 二次开发）</a>
+        <a class="btn secondary" href="https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0-beta">下载 v0.2.0-beta APK</a>
+        <a class="btn secondary" href="paper.html">🔒 加密研究论文入口</a>
+      </div>
     </section>
 
-    <footer>作者：重阳 (Chongyang) · Apache-2.0 完全开源，鼓励自由复刻（Fork）、优化、二次开发与传播，希望更多开发者共同参与，惠及每一个人；感谢所有传播爱与善意的人。</footer>
+    <section class="card">
+      <h2>三、推荐模型配置（快且省 Token · 零内置密钥）</h2>
+      <p>公开版零内置 API Key，支持 BYOK 与本地 Ollama。推荐直连 <strong>DeepSeek 官方 API</strong>（<code>https://api.deepseek.com/v1</code>）：输入完 API Key 后点击「<strong>拉取模型</strong>」，优先选择 <strong>Flash</strong>（无 Flash 选 <strong>Chat</strong>），并将<strong>思考强度设置为最低</strong>。</p>
+    </section>
+
+    <footer>作者：重阳 (Chongyang) · chongyangzhang92@gmail.com · Apache-2.0 完全开源，鼓励自由复刻（Fork）、优化、二次开发与传播，希望更多开发者共同参与，惠及每一个人；感谢所有传播爱与善意的人。</footer>
   </main>
 </body>
 </html>

@@ -5,33 +5,35 @@
 
 package ai.sol.next.os
 
+import ai.sol.next.voice.SolCloudAsrClient
 import ai.sol.next.voice.SolLocalNeuralTts
+import ai.sol.next.voice.SolRealtimeVoiceConfig
+import ai.sol.next.voice.SolVoiceTts
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
-import android.media.AudioFormat
 import android.media.AudioManager
-import android.media.AudioTrack
+import android.media.MediaDataSource
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -39,14 +41,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Full-Duplex Voice Speaker (`TextToSpeech` with instant barge-in `stop()`).
+ * Full-Duplex Voice Speaker (`TextToSpeech` default + optional BYOK Cloud TTS, with instant barge-in `stop()`).
  *
- * - [speakConcise] honours the global "auto speak" toggle (`voiceAutoSpeak`, default OFF so Sol never talks
- *   unexpectedly in public).
- * - [speak] with `force = true` is used for explicit per-turn voice requests (`submitIntent(speakReply = true)`):
- *   it atomically queues the utterance while TTS initializes (zero init-vs-speak race), plays through the
- *   loudspeaker (`USAGE_ASSISTANT` / `CONTENT_TYPE_SPEECH`) with transient ducking audio focus, and reports
- *   completion via `onDone` so a duplex mic can re-open only after playback ends.
+ * - **Default mode**: Android built-in `TextToSpeech` with smart local ZH/EN neural system voice selection,
+ *   sentence-chunked `QUEUE_ADD` streaming (`< 200 ms` first-sentence latency), and configurable rate/pitch.
+ * - **Optional BYOK Cloud TTS**: When `cloudTtsEnabled == true` in `SolRealtimeVoicePrefs`, fetches
+ *   MP3/WAV from `/v1/audio/speech` and plays via `MediaPlayer`, automatically falling back to Android
+ *   built-in `TextToSpeech` on any network/auth failure!
+ * - Zero bundled ONNX models.
  */
 class SolVoiceSpeaker(
     context: Context,
@@ -58,12 +60,11 @@ class SolVoiceSpeaker(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val ttsLock = Any()
     private val focusLock = Any()
-    private val neuralTrackLock = Any()
-    private val localNeuralTts by lazy { SolLocalNeuralTts(appContext) }
-    private val neuralExecutor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "sol-speaker-neural-tts").apply { isDaemon = true }
+    private val cloudPlayerLock = Any()
+    private val cloudExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "sol-speaker-cloud-tts").apply { isDaemon = true }
     }
-    private val neuralScope = CoroutineScope(SupervisorJob() + neuralExecutor.asCoroutineDispatcher())
+    private val cloudScope = CoroutineScope(SupervisorJob() + cloudExecutor.asCoroutineDispatcher())
 
     private val _ready = MutableStateFlow(false)
     val ready: StateFlow<Boolean> = _ready.asStateFlow()
@@ -77,15 +78,11 @@ class SolVoiceSpeaker(
     private val _previewingSid = MutableStateFlow<Int?>(null)
     val previewingSid: StateFlow<Int?> = _previewingSid.asStateFlow()
 
-    @Volatile
-    private var tts: TextToSpeech? = null
-    @Volatile
-    private var neuralJob: Job? = null
-    @Volatile
-    private var neuralTrack: AudioTrack? = null
-    @Volatile
-    private var isShutdown = false
-    private val neuralGen = AtomicInteger(0)
+    @Volatile private var tts: TextToSpeech? = null
+    @Volatile private var cloudJob: Job? = null
+    @Volatile private var cloudPlayer: MediaPlayer? = null
+    @Volatile private var isShutdown = false
+    private val cloudGen = AtomicInteger(0)
     private val previewTokenGen = AtomicInteger(0)
     private var initStarted = false
     private val bindGeneration = AtomicInteger(0)
@@ -95,29 +92,26 @@ class SolVoiceSpeaker(
         val text: String,
         val onDone: (() -> Unit)?,
         val preferEnglish: Boolean = false,
+        val sidOverride: Int = SolLocalNeuralTts.USE_PREFERRED_SID,
+        val speedOverride: Float? = null,
     )
 
-    /** Utterance queued while TTS was still initialising (guarded by [ttsLock]). */
+    /** Utterance queued while Android `TextToSpeech` is still initialising (guarded by [ttsLock]). */
     private var pending: PendingUtterance? = null
 
     private val doneCallbacks = ConcurrentHashMap<String, () -> Unit>()
     private val watchdogRunnables = ConcurrentHashMap<String, Runnable>()
 
     init {
-        if (SolLocalNeuralTts.isAvailable(appContext)) {
-            _ready.value = true
-        }
         if (initialEnabled) {
             ensureInitialized()
         }
     }
 
+    private fun realtimeVoiceConfig(): SolRealtimeVoiceConfig? =
+        runCatching { (appContext as? ai.sol.next.SolNextApp)?.realtimeVoicePrefs?.state?.value }.getOrNull()
+
     private fun ensureInitialized() {
-        if (SolLocalNeuralTts.isAvailable(appContext)) {
-            _ready.value = true
-            neuralScope.launch(Dispatchers.Default) { runCatching { localNeuralTts.warmUp() } }
-            return
-        }
         val genToStart = synchronized(ttsLock) {
             if (initStarted) -1
             else {
@@ -157,7 +151,6 @@ class SolVoiceSpeaker(
                 runCatching { created.shutdown() }
                 return@post
             }
-            // Guard against OEM ROMs that never invoke OnInitListener when no TTS engine is installed.
             mainHandler.postDelayed({
                 if (bindGeneration.get() == gen && !_ready.value) {
                     onTtsInit(gen, TextToSpeech.ERROR)
@@ -193,7 +186,15 @@ class SolVoiceSpeaker(
             }
         }
         if (usable) {
-            queued?.let { item -> speakNow(item.text, item.onDone, preferEnglish = item.preferEnglish) }
+            queued?.let { item ->
+                speakNow(
+                    text = item.text,
+                    onDone = item.onDone,
+                    preferEnglish = item.preferEnglish,
+                    sidOverride = item.sidOverride,
+                    speedOverride = item.speedOverride,
+                )
+            }
         } else {
             queued?.onDone?.let { cb -> runCatching { cb() } }
         }
@@ -206,8 +207,8 @@ class SolVoiceSpeaker(
         if (!isLanguageUsable(zhCn) && !isLanguageUsable(zh) && !isLanguageUsable(def)) {
             return false
         }
-        engine.setSpeechRate(1.08f)
-        engine.setPitch(1.0f)
+        engine.setSpeechRate(SolRealtimeVoiceConfig.DEFAULT_TTS_SPEECH_RATE)
+        engine.setPitch(SolRealtimeVoiceConfig.DEFAULT_TTS_PITCH)
         engine.setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ASSISTANT)
@@ -236,7 +237,7 @@ class SolVoiceSpeaker(
             watchdogRunnables.remove(id)?.let { mainHandler.removeCallbacks(it) }
         }
         val cb = utteranceId?.let { doneCallbacks.remove(it) }
-        if (doneCallbacks.isEmpty()) {
+        if (doneCallbacks.isEmpty() && cloudJob?.isActive != true) {
             _speaking.value = false
             abandonDuckFocus()
             notifyStopGuard(speaking = false)
@@ -283,12 +284,21 @@ class SolVoiceSpeaker(
     }
 
     /**
-     * Speaks [rawMarkdown] (Markdown stripped, trimmed to a natural sentence boundary).
-     * Uses the live `SolSettingsStore.neuralVoiceSid` immediately via 24 kHz Kokoro v1.1 HD TTS.
+     * Speaks [rawMarkdown] via Android built-in `TextToSpeech` (default) or optional BYOK Cloud TTS.
      * @param force bypass the global auto-speak toggle (explicit voice-initiated turns).
      * @param onDone invoked once playback finishes, errors, is interrupted, or is skipped.
      */
     fun speak(rawMarkdown: String, force: Boolean = false, onDone: (() -> Unit)? = null) {
+        speakWithRate(rawMarkdown, force = force, speedOverride = null, onDone = onDone)
+    }
+
+    /** Speaks [rawMarkdown] with an optional explicit speech rate override (used by notification readout). */
+    fun speakWithRate(
+        rawMarkdown: String,
+        force: Boolean = false,
+        speedOverride: Float? = null,
+        onDone: (() -> Unit)? = null,
+    ) {
         val safeDone = onceCallback(onDone)
         if (isShutdown || (!force && !_enabled.value)) {
             safeDone?.invoke()
@@ -301,21 +311,31 @@ class SolVoiceSpeaker(
         }
         SolLocalNeuralTts.stopActivePreview()
         _previewingSid.value = null
-        // Prefer 24 kHz Studio HD Kokoro v1.1 Neural TTS over robotic system Android TTS!
-        if (SolLocalNeuralTts.isAvailable(appContext)) {
-            speakWithLocalNeural(clean, safeDone, sidOverride = SolLocalNeuralTts.USE_PREFERRED_SID)
+        val rtCfg = realtimeVoiceConfig()
+        if (rtCfg != null && rtCfg.hasCloudTtsConfigured) {
+            speakWithOptionalCloudTts(
+                text = clean,
+                cfg = rtCfg,
+                onDone = safeDone,
+                preferEnglish = false,
+                sidOverride = SolLocalNeuralTts.USE_PREFERRED_SID,
+                speedOverride = speedOverride,
+            )
             return
         }
-        speakViaSystemTts(clean, safeDone, preferEnglish = false)
+        speakViaSystemTts(
+            clean = clean,
+            safeDone = safeDone,
+            preferEnglish = false,
+            sidOverride = SolLocalNeuralTts.USE_PREFERRED_SID,
+            speedOverride = speedOverride,
+        )
     }
 
     /**
-     * Plays a crisp short audition phrase in the requested 24 kHz Kokoro v1.1 HD voice ([sid]:
-     * `3` 自然女声 / `5` 温柔女声 / `58` 沉稳男声 / `1` 英文 Sol).
-     *
-     * Immediately preempts any in-flight utterance or prior preview (both within [SolVoiceSpeaker]
-     * and across [ai.sol.next.voice.SolVoiceTts]) so rapid taps never cause overlapping audio, and
-     * bypasses the `voiceAutoSpeak` mute toggle so Settings/Live Voice auditions are always audible.
+     * Plays a crisp short audition phrase in the requested voice preset ([sid]:
+     * `3` 自然女声 / `5` 温柔女声 / `58` 沉稳男声 / `1` 英文 Sol) using Android built-in `TextToSpeech`
+     * (or optional BYOK Cloud TTS when enabled), mutually exclusive with [SolVoiceTts].
      */
     fun previewVoice(sid: Int, onDone: (() -> Unit)? = null) {
         val safeDone = onceCallback(onDone)
@@ -339,14 +359,34 @@ class SolVoiceSpeaker(
             SolLocalNeuralTts.releasePreviewSlot(slotStopper)
             safeDone?.invoke()
         }
-        if (SolLocalNeuralTts.isAvailable(appContext)) {
-            speakWithLocalNeural(sample, wrappedDone, sidOverride = targetSid)
-        } else {
-            speakViaSystemTts(sample, wrappedDone, preferEnglish = preferEnglish)
+        val rtCfg = realtimeVoiceConfig()
+        if (rtCfg != null && rtCfg.hasCloudTtsConfigured) {
+            speakWithOptionalCloudTts(
+                text = sample,
+                cfg = rtCfg,
+                onDone = wrappedDone,
+                preferEnglish = preferEnglish,
+                sidOverride = targetSid,
+                speedOverride = null,
+            )
+            return
         }
+        speakViaSystemTts(
+            clean = sample,
+            safeDone = wrappedDone,
+            preferEnglish = preferEnglish,
+            sidOverride = targetSid,
+            speedOverride = null,
+        )
     }
 
-    private fun speakViaSystemTts(clean: String, safeDone: (() -> Unit)?, preferEnglish: Boolean = false) {
+    private fun speakViaSystemTts(
+        clean: String,
+        safeDone: (() -> Unit)?,
+        preferEnglish: Boolean = false,
+        sidOverride: Int = SolLocalNeuralTts.USE_PREFERRED_SID,
+        speedOverride: Float? = null,
+    ) {
         var staleCallback: (() -> Unit)? = null
         var readyNow = false
         var startBindGen = -1
@@ -355,7 +395,7 @@ class SolVoiceSpeaker(
                 readyNow = true
             } else {
                 staleCallback = pending?.onDone
-                pending = PendingUtterance(clean, safeDone, preferEnglish)
+                pending = PendingUtterance(clean, safeDone, preferEnglish, sidOverride, speedOverride)
                 if (!initStarted) {
                     initStarted = true
                     startBindGen = bindGeneration.incrementAndGet()
@@ -364,74 +404,65 @@ class SolVoiceSpeaker(
         }
         staleCallback?.let { runCatching { it() } }
         when {
-            readyNow -> speakNow(clean, safeDone, preferEnglish = preferEnglish)
+            readyNow -> speakNow(clean, safeDone, preferEnglish = preferEnglish, sidOverride = sidOverride, speedOverride = speedOverride)
             startBindGen >= 0 -> startTtsBind(startBindGen)
         }
     }
 
-    private fun speakWithLocalNeural(
+    private fun speakWithOptionalCloudTts(
         text: String,
+        cfg: SolRealtimeVoiceConfig,
         onDone: (() -> Unit)?,
-        sidOverride: Int = SolLocalNeuralTts.USE_PREFERRED_SID,
+        preferEnglish: Boolean,
+        sidOverride: Int,
+        speedOverride: Float?,
     ) {
         stopSystemOnly()
-        stopNeuralOnly()
-        val gen = neuralGen.incrementAndGet()
+        stopCloudOnly()
+        val gen = cloudGen.incrementAndGet()
         _speaking.value = true
         notifyStopGuard(speaking = true)
-        neuralJob = neuralScope.launch {
-            var track: AudioTrack? = null
-            var activeSr = SolLocalNeuralTts.DEFAULT_SAMPLE_RATE
-            var activeMinBuf = 0
-            var scratchShorts = ShortArray(0)
-            var producedAny = false
+        cloudJob = cloudScope.launch {
             var handedOffToSystem = false
             try {
-                acquireDuckFocus()
-                val effectiveSid = if (sidOverride >= 0) sidOverride else localNeuralTts.currentPreferredSid()
-                producedAny = localNeuralTts.synthesizeStream(text, sid = effectiveSid) { samples, sampleRate ->
-                    if (!isActive || neuralGen.get() != gen) return@synthesizeStream false
-                    if (samples.isEmpty()) return@synthesizeStream true
-                    val currentTrack = track ?: run {
-                        val minBuf = AudioTrack.getMinBufferSize(
-                            sampleRate,
-                            AudioFormat.CHANNEL_OUT_MONO,
-                            AudioFormat.ENCODING_PCM_16BIT,
-                        ).coerceAtLeast((sampleRate * 2) / 5)
-                        val created = createSpeakerAudioTrack(sampleRate, minBuf * 2) ?: return@synthesizeStream false
-                        synchronized(neuralTrackLock) {
-                            if (neuralGen.get() != gen) {
-                                runCatching { created.release() }
-                                return@synthesizeStream false
-                            }
-                            neuralTrack = created
+                val url = SolVoiceTts.buildCloudTtsSpeechUrl(cfg.cloudTtsBaseUrl)
+                val key = cfg.cloudTtsApiKey.trim()
+                val audioBytes = if (SolCloudAsrClient.isAllowedAsrUrl(url) && key.isNotEmpty()) {
+                    val payload = SolVoiceTts.buildCloudTtsRequestJson(
+                        model = cfg.cloudTtsModel,
+                        voice = cfg.cloudTtsVoice,
+                        input = text.take(MAX_SPOKEN_CHARS),
+                        responseFormat = "mp3",
+                    )
+                    val req = Request.Builder()
+                        .url(url)
+                        .header("Authorization", "Bearer $key")
+                        .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                        .build()
+                    runCatching {
+                        SolCloudAsrClient.sharedVoiceHttp.newCall(req).execute().use { resp ->
+                            if (resp.isSuccessful) resp.body?.bytes()?.takeIf { it.size >= 64 } else null
                         }
-                        activeSr = sampleRate
-                        activeMinBuf = minBuf
-                        created.play()
-                        track = created
-                        created
-                    }
-                    if (scratchShorts.size < samples.size) scratchShorts = ShortArray(samples.size)
-                    SolLocalNeuralTts.floatPcmToPcm16(samples, scratchShorts)
-                    var off = 0
-                    while (off < samples.size && neuralGen.get() == gen) {
-                        val count = minOf(NEURAL_WRITE_SHORTS, samples.size - off)
-                        val written = runCatching { currentTrack.write(scratchShorts, off, count) }.getOrDefault(-1)
-                        if (written <= 0) return@synthesizeStream false
-                        off += written
-                    }
-                    neuralGen.get() == gen
-                }
-                if (producedAny && track != null && neuralGen.get() == gen && currentCoroutineContext().isActive) {
-                    val tailMs = if (activeSr > 0) (activeMinBuf * 1000L) / (activeSr * 2) else 90L
-                    delay(tailMs.coerceIn(50L, 160L))
-                } else if (!producedAny && neuralGen.get() == gen && !isShutdown) {
+                    }.getOrNull()
+                } else null
+
+                val played = if (audioBytes != null && cloudGen.get() == gen) {
+                    acquireDuckFocus()
+                    playMediaBytes(audioBytes, gen)
+                } else false
+
+                if (!played && cloudGen.get() == gen && !isShutdown) {
+                    // Seamless automatic fallback to Android built-in TextToSpeech!
                     handedOffToSystem = true
-                    val preferEn = sidOverride >= 0 && SolLocalNeuralTts.isEnglishVoiceSid(sidOverride)
                     mainHandler.post {
-                        if (neuralGen.get() == gen && !isShutdown) {
-                            speakViaSystemTts(text, onDone, preferEnglish = preferEn)
+                        if (cloudGen.get() == gen && !isShutdown) {
+                            speakViaSystemTts(
+                                clean = text,
+                                safeDone = onDone,
+                                preferEnglish = preferEnglish,
+                                sidOverride = sidOverride,
+                                speedOverride = speedOverride,
+                            )
                         } else {
                             onDone?.invoke()
                         }
@@ -439,15 +470,8 @@ class SolVoiceSpeaker(
                 }
             } catch (_: CancellationException) {
             } finally {
-                track?.let { t ->
-                    synchronized(neuralTrackLock) {
-                        if (neuralTrack === t) neuralTrack = null
-                        runCatching { t.stop() }
-                        runCatching { t.release() }
-                    }
-                }
                 if (!handedOffToSystem) {
-                    if (doneCallbacks.isEmpty() && neuralGen.get() == gen) {
+                    if (doneCallbacks.isEmpty() && cloudGen.get() == gen) {
                         _speaking.value = false
                         abandonDuckFocus()
                         notifyStopGuard(speaking = false)
@@ -458,53 +482,72 @@ class SolVoiceSpeaker(
         }
     }
 
-    private fun createSpeakerAudioTrack(sampleRate: Int, bufferBytes: Int): AudioTrack? {
-        val track = runCatching {
-            AudioTrack.Builder()
-                .setAudioAttributes(
+    private suspend fun playMediaBytes(audioBytes: ByteArray, gen: Int): Boolean {
+        val done = CompletableDeferred<Boolean>()
+        var mp: MediaPlayer? = null
+        try {
+            val player = MediaPlayer().apply {
+                setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ASSISTANT)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .build(),
                 )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setSampleRate(sampleRate)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .build(),
-                )
-                .setBufferSizeInBytes(bufferBytes)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
-        }.getOrNull() ?: return null
-        if (track.state != AudioTrack.STATE_INITIALIZED) {
-            runCatching { track.release() }
-            return null
-        }
-        runCatching {
-            if (!SolAudioDeviceDetector.isHeadsetOrCarBluetoothConnected(appContext)) {
-                val outputs = audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)?.toList().orEmpty()
-                outputs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }?.let { speaker ->
-                    track.setPreferredDevice(speaker)
+                setDataSource(object : MediaDataSource() {
+                    override fun getSize(): Long = audioBytes.size.toLong()
+                    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+                        if (position < 0 || position >= audioBytes.size) return -1
+                        val start = position.toInt()
+                        val available = (audioBytes.size - start).coerceAtMost(size)
+                        if (available <= 0) return -1
+                        System.arraycopy(audioBytes, start, buffer, offset, available)
+                        return available
+                    }
+                    override fun close() = Unit
+                })
+                setOnCompletionListener { done.complete(true) }
+                setOnErrorListener { _, _, _ ->
+                    done.complete(false)
+                    true
+                }
+                prepare()
+            }
+            synchronized(cloudPlayerLock) {
+                if (cloudGen.get() != gen) {
+                    runCatching { player.release() }
+                    return false
+                }
+                mp = player
+                cloudPlayer = player
+            }
+            player.start()
+            return done.await()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            return false
+        } finally {
+            val toRelease = mp
+            if (toRelease != null) {
+                synchronized(cloudPlayerLock) {
+                    if (cloudPlayer === toRelease) cloudPlayer = null
+                    runCatching { if (toRelease.isPlaying) toRelease.stop() }
+                    runCatching { toRelease.release() }
                 }
             }
         }
-        return track
     }
 
-    private fun stopNeuralOnly() {
-        neuralGen.incrementAndGet()
-        neuralJob?.cancel()
-        neuralJob = null
-        synchronized(neuralTrackLock) {
-            neuralTrack?.let { t ->
-                runCatching {
-                    t.pause()
-                    t.flush()
-                    t.stop()
-                }
+    private fun stopCloudOnly() {
+        cloudGen.incrementAndGet()
+        cloudJob?.cancel()
+        cloudJob = null
+        synchronized(cloudPlayerLock) {
+            cloudPlayer?.let { p ->
+                runCatching { if (p.isPlaying) p.stop() }
+                runCatching { p.release() }
             }
+            cloudPlayer = null
         }
     }
 
@@ -519,42 +562,94 @@ class SolVoiceSpeaker(
         waiters.forEach { runCatching { it() } }
     }
 
-    private fun speakNow(text: String, onDone: (() -> Unit)?, preferEnglish: Boolean = false) {
-        stopNeuralOnly()
+    private fun speakNow(
+        text: String,
+        onDone: (() -> Unit)?,
+        preferEnglish: Boolean = false,
+        sidOverride: Int = SolLocalNeuralTts.USE_PREFERRED_SID,
+        speedOverride: Float? = null,
+    ) {
+        stopCloudOnly()
         val engine = synchronized(ttsLock) { tts }
         if (engine == null) {
             onDone?.invoke()
             return
         }
+        val cfg = realtimeVoiceConfig()
+        val effectiveSid = if (sidOverride >= 0) {
+            SolLocalNeuralTts.normalizeVoiceSid(sidOverride)
+        } else {
+            SolLocalNeuralTts.resolvePreferredSid(appContext)
+        }
+        val useEnglish = preferEnglish || (!text.any { it in '\u4E00'..'\u9FFF' } && SolLocalNeuralTts.isEnglishVoiceSid(effectiveSid))
+        val baseRate = speedOverride ?: (cfg?.ttsSpeechRate ?: SolRealtimeVoiceConfig.DEFAULT_TTS_SPEECH_RATE)
+        val basePitch = cfg?.ttsPitch ?: SolRealtimeVoiceConfig.DEFAULT_TTS_PITCH
+        val (rateAdj, pitchAdj) = when (effectiveSid) {
+            SolLocalNeuralTts.SID_ZH_FEMALE_WARM -> 0.96f to 1.04f
+            SolLocalNeuralTts.SID_ZH_MALE_CALM -> 1.04f to 0.88f
+            SolLocalNeuralTts.SID_EN_SOL -> 1.02f to 1.00f
+            else -> 1.00f to 1.00f
+        }
         runCatching {
-            if (preferEnglish) {
-                val us = engine.setLanguage(Locale.US)
-                if (!isLanguageUsable(us)) engine.setLanguage(Locale.ENGLISH)
-            } else {
-                val zhCn = engine.setLanguage(Locale.SIMPLIFIED_CHINESE)
-                if (!isLanguageUsable(zhCn)) engine.setLanguage(Locale.CHINESE)
+            engine.setSpeechRate((baseRate * rateAdj).coerceIn(0.6f, 1.8f))
+            engine.setPitch((basePitch * pitchAdj).coerceIn(0.6f, 1.6f))
+            val bestVoice = SolVoiceTts.selectBestLocalVoice(
+                engine = engine,
+                preferEnglish = useEnglish,
+                preferMale = effectiveSid == SolLocalNeuralTts.SID_ZH_MALE_CALM,
+            )
+            if (bestVoice == null || engine.setVoice(bestVoice) != TextToSpeech.SUCCESS) {
+                if (useEnglish) {
+                    val us = engine.setLanguage(Locale.US)
+                    if (!isLanguageUsable(us)) engine.setLanguage(Locale.ENGLISH)
+                } else {
+                    val zhCn = engine.setLanguage(Locale.SIMPLIFIED_CHINESE)
+                    if (!isLanguageUsable(zhCn)) engine.setLanguage(Locale.CHINESE)
+                }
             }
         }
-        // QUEUE_FLUSH immediately preempts prior utterances; release superseded waiters so focus/speaking never leak.
+
         val priorIds = doneCallbacks.keys.toList()
         priorIds.forEach { oldId ->
             watchdogRunnables.remove(oldId)?.let { mainHandler.removeCallbacks(it) }
             doneCallbacks.remove(oldId)?.let { runCatching { it() } }
         }
         acquireDuckFocus()
-        val id = "sol_reply_${System.nanoTime()}"
-        doneCallbacks[id] = onDone ?: {}
-        val watchdog = Runnable { if (doneCallbacks.containsKey(id)) finish(id) }
-        watchdogRunnables[id] = watchdog
+
+        val sentences = SolVoiceTts.splitIntoSentences(text).ifEmpty { listOf(text) }
         val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f) }
-        val result = runCatching { engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, id) }
-            .getOrDefault(TextToSpeech.ERROR)
-        if (result != TextToSpeech.SUCCESS) {
-            finish(id)
-        } else {
+        var queuedAny = false
+        for (i in sentences.indices) {
+            val sentence = sentences[i]
+            val isFirst = i == 0
+            val isLast = i == sentences.lastIndex
+            val id = "sol_reply_${System.nanoTime()}_$i"
+            if (isLast) {
+                doneCallbacks[id] = onDone ?: {}
+            }
+            val mode = if (isFirst) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            val result = runCatching { engine.speak(sentence, mode, params, id) }
+                .getOrDefault(TextToSpeech.ERROR)
+            if (result != TextToSpeech.SUCCESS) {
+                if (isLast) finish(id)
+                if (!queuedAny) {
+                    onDone?.invoke()
+                    return
+                }
+            } else {
+                queuedAny = true
+                if (isLast) {
+                    val watchdog = Runnable { if (doneCallbacks.containsKey(id)) finish(id) }
+                    watchdogRunnables[id] = watchdog
+                    mainHandler.postDelayed(watchdog, estimateMaxSpeechMs(text))
+                }
+            }
+        }
+        if (queuedAny) {
             _speaking.value = true
             notifyStopGuard(speaking = true)
-            mainHandler.postDelayed(watchdog, estimateMaxSpeechMs(text))
+        } else {
+            onDone?.invoke()
         }
     }
 
@@ -590,7 +685,7 @@ class SolVoiceSpeaker(
     fun stop() {
         previewTokenGen.incrementAndGet()
         _previewingSid.value = null
-        stopNeuralOnly()
+        stopCloudOnly()
         stopSystemOnly()
         _speaking.value = false
         abandonDuckFocus()
@@ -607,14 +702,14 @@ class SolVoiceSpeaker(
             tts.also { tts = null }
         }
         runCatching { engine?.shutdown() }
-        runCatching { neuralScope.cancel() }
-        runCatching { neuralExecutor.shutdownNow() }
+        runCatching { cloudScope.cancel() }
+        runCatching { cloudExecutor.shutdownNow() }
     }
 
     companion object {
         private const val MAX_SPOKEN_CHARS = 360
         private const val INIT_TIMEOUT_MS = 5_000L
-        private const val NEURAL_WRITE_SHORTS = 1_024
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         internal fun estimateMaxSpeechMs(text: String): Long = 4_000L + text.length * 260L
 

@@ -18,9 +18,9 @@ import java.nio.file.StandardCopyOption
 import kotlin.math.pow
 
 /**
- * On-Device Probabilistic Transition World Model & Discounted Bellman Action Rollout Simulator.
+ * On-Device Probabilistic World Model & Bellman Action Rollout Simulator.
  *
- * Original empirical transition predictor for Sol Next mobile UI states:
+ * Inspired by Google DeepMind DreamerV3 & Research World Models (RWM):
  *  - Learns empirical `(stateKey, actionSignature) -> TransitionStats` from every live UI step.
  *  - Predicts success probability, expected next package/screen, and dead-end/loop risk BEFORE
  *    the agent taps the physical screen.

@@ -153,13 +153,15 @@ fun SolOrbitOnboardingScreen(
         }
     }
 
+    val hairlineColor = palette.ink.copy(alpha = if (palette.isDark) 0.11f else 0.08f)
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(palette.bg)
             .testTag("sol-orbit-onboarding"),
     ) {
-        // Subtle Material 3 Sky-Blue Bottom Wash
+        // Subtle studio bottom atmospheric wash
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -168,8 +170,8 @@ fun SolOrbitOnboardingScreen(
                 .background(
                     Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.55f to palette.chatBottomGlow.copy(alpha = if (palette.isDark) 0.30f else 0.38f),
-                        1.0f to palette.chatBottomGlow.copy(alpha = if (palette.isDark) 0.56f else 0.72f),
+                        0.55f to palette.chatBottomGlow.copy(alpha = if (palette.isDark) 0.24f else 0.30f),
+                        1.0f to palette.chatBottomGlow.copy(alpha = if (palette.isDark) 0.48f else 0.62f),
                     ),
                 ),
         )
@@ -179,14 +181,14 @@ fun SolOrbitOnboardingScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(top = 20.dp, bottom = 16.dp),
+                    .padding(top = 18.dp, bottom = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -196,7 +198,7 @@ fun SolOrbitOnboardingScreen(
                     Surface(
                         shape = SolShapes.Pill,
                         color = if (palette.isDark) palette.surfaceHigh else Color.White,
-                        border = BorderStroke(0.8.dp, palette.border),
+                        border = BorderStroke(0.5.dp, hairlineColor),
                     ) {
                         Row(
                             modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
@@ -212,7 +214,7 @@ fun SolOrbitOnboardingScreen(
                             Surface(
                                 onClick = onSwitchAccount,
                                 shape = SolShapes.Pill,
-                                color = palette.blueContainer,
+                                color = palette.blueContainer.copy(alpha = 0.85f),
                             ) {
                                 Text(
                                     text = "切换账号",
@@ -225,22 +227,75 @@ fun SolOrbitOnboardingScreen(
                     }
                 }
 
-                SolOrbitLogoMark(size = 50.dp)
+                // Centered iconic 96dp 3D Research Spirit Fox Logo over soft ambient radial glow
+                Box(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .size(144.dp)
+                        .background(
+                            brush = Brush.radialGradient(
+                                0.0f to palette.blue.copy(alpha = if (palette.isDark) 0.28f else 0.18f),
+                                0.56f to palette.blue.copy(alpha = if (palette.isDark) 0.10f else 0.06f),
+                                1.0f to Color.Transparent,
+                            ),
+                            shape = CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SolOrbitLogoMark(size = 96.dp)
+                }
+
                 Text(
-                    text = "开启核心体验权限",
-                    style = SolType.Title.copy(fontSize = 24.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.3).sp),
+                    text = "开启 Sol Next 旗舰体验",
+                    style = SolType.Title.copy(
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.5).sp,
+                        lineHeight = 34.sp,
+                    ),
                     color = palette.ink,
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    text = "只需开启以下 3 项基础权限，即可获得高清实时语音、跨应用智能代办与后台稳定运行体验",
-                    style = SolType.Body.copy(fontSize = 13.5.sp, lineHeight = 19.5.sp),
+                    text = "全栈自研旗舰引擎与原生 AI 智能代办，开启核心权限即可步入你的专属工作台",
+                    style = SolType.Body.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
                     color = palette.ink2,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 10.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp),
                 )
 
                 Spacer(Modifier.height(4.dp))
+
+                // Calm 3-point flagship capability highlights (16dp padding & 0.5dp hairline borders)
+                OrbitOnboardingCapabilityCard(
+                    palette = palette,
+                    icon = OrbitIconKind.MIC,
+                    title = "超感 SenseVoice 实时语音 · Hi-Res 音频引擎",
+                    subtitle = "100% 自研 64-bit DSP 高解析调音与超低延迟全双工实时语音交互",
+                )
+                OrbitOnboardingCapabilityCard(
+                    palette = palette,
+                    icon = OrbitIconKind.FILE,
+                    title = "原生 Canvas 离线地图 · DAG 智能办公套件",
+                    subtitle = "纯原生矢量离线地图导航与互通 WPS 的公式表格、演示文档一体流",
+                )
+                OrbitOnboardingCapabilityCard(
+                    palette = palette,
+                    icon = OrbitIconKind.GEM,
+                    title = "3D 灵动伴生伙伴 · 后台独立虚拟屏代办",
+                    subtitle = "有生命力的 3D 陪伴互动与零打扰跨应用自动执行，主屏随时对话",
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                Text(
+                    text = "必选权限配置",
+                    style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
+                    color = palette.ink3,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                )
 
                 OrbitOnboardingStepCard(
                     palette = palette,
@@ -293,7 +348,7 @@ fun SolOrbitOnboardingScreen(
                 }
             }
 
-            // Native Material 3 Primary Action Button — strictly guides through every missing mandatory permission
+            // Generous 54dp Primary CTA Pill — strictly guides through every missing mandatory permission
             val primaryLabel = when {
                 allDone -> "全部就绪 · 进入 Sol Next"
                 !step1Granted -> "第 1 步：一键开启语音、通知与通话权限"
@@ -322,12 +377,12 @@ fun SolOrbitOnboardingScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .height(54.dp)
                     .testTag("orbit-onboarding-primary"),
             ) {
                 Text(
                     text = primaryLabel,
-                    style = SolType.BodyStrong.copy(fontSize = 15.5.sp),
+                    style = SolType.BodyStrong.copy(fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold),
                 )
             }
 
@@ -365,6 +420,56 @@ fun SolOrbitOnboardingScreen(
 }
 
 @Composable
+private fun OrbitOnboardingCapabilityCard(
+    palette: OrbitPalette,
+    icon: OrbitIconKind,
+    title: String,
+    subtitle: String,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (palette.isDark) palette.surface else Color.White,
+        border = BorderStroke(0.5.dp, palette.ink.copy(alpha = if (palette.isDark) 0.11f else 0.08f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(palette.blueContainer.copy(alpha = 0.80f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                OrbitIcon(icon, palette.onBlueContainer, 18.dp)
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = SolType.BodyStrong.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
+                    color = palette.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
+                    color = palette.ink3,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun OrbitOnboardingStepCard(
     palette: OrbitPalette,
     index: Int,
@@ -376,26 +481,27 @@ private fun OrbitOnboardingStepCard(
     actionLabel: String,
     onAction: () -> Unit,
 ) {
+    val hairlineColor = palette.ink.copy(alpha = if (palette.isDark) 0.11f else 0.08f)
     Surface(
         onClick = { if (!granted) onAction() },
         shape = RoundedCornerShape(20.dp),
         color = if (palette.isDark) palette.surface else Color.White,
         border = BorderStroke(
-            width = 1.dp,
-            color = if (granted) palette.green.copy(alpha = 0.45f) else palette.border,
+            width = 0.5.dp,
+            color = if (granted) palette.green.copy(alpha = 0.34f) else hairlineColor,
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
-                    .background(if (granted) palette.greenSoft else palette.blueContainer),
+                    .background(if (granted) palette.greenSoft else palette.blueContainer.copy(alpha = 0.85f)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (granted) {
@@ -409,14 +515,14 @@ private fun OrbitOnboardingStepCard(
                 }
             }
 
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
                         text = title,
-                        style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
+                        style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                         color = palette.ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -426,20 +532,23 @@ private fun OrbitOnboardingStepCard(
                         val isMandatory = requiredBadge == "必选"
                         Text(
                             text = requiredBadge,
-                            style = SolType.Micro.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                            style = SolType.Micro.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Medium),
                             color = if (isMandatory) palette.red else palette.ink3,
                             maxLines = 1,
                             softWrap = false,
                             modifier = Modifier
                                 .clip(SolShapes.Pill)
-                                .background(if (isMandatory) palette.redSoft else palette.surfaceHigh)
-                                .padding(horizontal = 7.dp, vertical = 1.5.dp),
+                                .background(
+                                    if (isMandatory) palette.redSoft
+                                    else palette.ink.copy(alpha = if (palette.isDark) 0.08f else 0.05f),
+                                )
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
                         )
                     }
                 }
                 Text(
                     text = if (granted) grantedLabel else subtitle,
-                    style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                    style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
                     color = if (granted) palette.green else palette.ink2,
                 )
             }
@@ -448,11 +557,11 @@ private fun OrbitOnboardingStepCard(
                 Surface(
                     onClick = onAction,
                     shape = SolShapes.Pill,
-                    color = palette.blueContainer,
+                    color = palette.blueContainer.copy(alpha = 0.85f),
                 ) {
                     Text(
                         text = actionLabel,
-                        style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
+                        style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                         color = palette.onBlueContainer,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )

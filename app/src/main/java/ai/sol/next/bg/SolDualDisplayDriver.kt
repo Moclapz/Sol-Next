@@ -602,14 +602,24 @@ class SolDualDisplayDriver(
      * first so resolution, DPI, and refresh rate match the native panel pixel-for-pixel across all
      * phones (including 2K/4K Xiaomi Ultra, Foldables, and high-DPI 640+ displays).
      */
+    @Volatile private var cachedDisplayMetrics: Triple<Int, Int, Int>? = null
+    @Volatile private var cachedDisplayMetricsAtMs: Long = 0L
+
     private fun resolveVirtualDisplayMetrics(): Triple<Int, Int, Int> {
+        val now = android.os.SystemClock.uptimeMillis()
+        cachedDisplayMetrics?.let { cached ->
+            if (now - cachedDisplayMetricsAtMs < 30_000L) return cached
+        }
         val shellSpec = runCatching { helperHub.currentShell()?.getDefaultDisplaySpec() }.getOrNull()
         if (shellSpec != null && shellSpec.size >= 3) {
             val sw = shellSpec[0]
             val sh = shellSpec[1]
             val sdpi = shellSpec[2]
             if (sw in 320..4096 && sh in 320..4096 && sdpi in 120..840) {
-                return SolDisplayGeometry.computeOptimalVirtualDisplaySpec(sw, sh, sdpi)
+                return SolDisplayGeometry.computeOptimalVirtualDisplaySpec(sw, sh, sdpi).also {
+                    cachedDisplayMetrics = it
+                    cachedDisplayMetricsAtMs = now
+                }
             }
         }
         val dm = app.getSystemService(DisplayManager::class.java)
@@ -627,7 +637,10 @@ class SolDualDisplayDriver(
             val naturalH = if (sideways) rawW else rawH
             val realDpi = m.densityDpi
             if (naturalW in 320..4096 && naturalH in 320..4096 && realDpi in 120..840) {
-                return SolDisplayGeometry.computeOptimalVirtualDisplaySpec(naturalW, naturalH, realDpi)
+                return SolDisplayGeometry.computeOptimalVirtualDisplaySpec(naturalW, naturalH, realDpi).also {
+                    cachedDisplayMetrics = it
+                    cachedDisplayMetricsAtMs = now
+                }
             }
         }
         return SolDisplayGeometry.computeOptimalVirtualDisplaySpec(
@@ -657,6 +670,12 @@ class SolDualDisplayDriver(
     /** Ensures a live 1:1 [SolVirtualDisplay] exists matching Display 0's exact native resolution & DPI. */
     fun ensureVirtualDisplay(): SolVirtualDisplay? {
         if (!shouldUseVirtualDisplay()) return null
+        // Fast-path short-circuit BEFORE cross-process Binder IPC when virtual display is already alive!
+        val fastExisting = virtualDisplay
+        if (fastExisting != null && fastExisting.isAlive()) {
+            SolOsAccessibilityService.registerVirtualDisplayGeometry(fastExisting.displayId, fastExisting.width, fastExisting.height)
+            return fastExisting
+        }
         val shell = helperHub.currentShell() ?: return null
         synchronized(displayLock) {
             val (vdW, vdH, vdDpi) = resolveVirtualDisplayMetrics()
@@ -2992,9 +3011,18 @@ class SolDualDisplayDriver(
                 val localVs = localVirtualScreen
                 if (localVs != null && localVs.isActive()) {
                     localVs.launchIntentInBackground(intent, preferFreeform = true)
-                    awaitUiChangeEvent(activeLocalBgDisplayId(), 240L)
+                    awaitUiChangeEvent(activeLocalBgDisplayId(), 260L)
                 } else {
-                    app.startActivity(intent)
+                    // Use SolOsAccessibilityService context first to bypass Android 14–16 BAL blocks from overlay/voice!
+                    val launcherCtx: Context = SolOsAccessibilityService.instance ?: app
+                    runCatching { launcherCtx.startActivity(intent) }.onFailure { app.startActivity(intent) }
+                    // Bounded event-driven settle wait until target app leaves Sol Next's own foreground (typically 60-180ms warm)
+                    val deadline = android.os.SystemClock.uptimeMillis() + if (_zeroAnimationActive.value) 320L else 680L
+                    while (android.os.SystemClock.uptimeMillis() < deadline) {
+                        val fg = SolOsAccessibilityService.instance?.foregroundPackageOnDefaultDisplay().orEmpty()
+                        if (fg.isNotBlank() && fg != app.packageName) break
+                        awaitUiChangeEvent(Display.DEFAULT_DISPLAY, (deadline - android.os.SystemClock.uptimeMillis()).coerceIn(60L, 220L))
+                    }
                 }
                 true
             }.getOrDefault(false)
@@ -3022,6 +3050,7 @@ class SolDualDisplayDriver(
         )
         val countdownSkipRegex = Regex("^(跳过\\s*\\d+[sS秒]?|\\d+[sS秒]?\\s*跳过|跳过广告|skip\\s*\\d+[sS]?)$", RegexOption.IGNORE_CASE)
         val coordRegex = Regex("""@(\d+),(\d+)$""")
+        val dismissedLabels = mutableListOf<String>()
         for (pass in 0 until 2) {
             // Strictly use raw ~2ms A11y tree — NEVER trigger 420-850ms OCR during a cold splash screen!
             val rawDump = runCatching {
@@ -3079,10 +3108,10 @@ class SolDualDisplayDriver(
                 activeApp = vd.topPackage(),
                 engines = listOf("SplashReflex"),
             )
+            dismissedLabels += matchedLabel
             awaitUiChangeEvent(vd.displayId, if (_zeroAnimationActive.value) 55L else 95L)
-            return matchedLabel
         }
-        return null
+        return dismissedLabels.takeIf { it.isNotEmpty() }?.joinToString(" + ")
     }
 
     override suspend fun semanticAction(kind: String, target: String): String = withContext(Dispatchers.IO) {
@@ -3475,7 +3504,6 @@ class SolDualDisplayDriver(
             } else {
                 handlesInvalidatedOnMain = false
                 SolOsAccessibilityService.registerVirtualDisplayGeometry(vd.displayId, vd.width, vd.height)
-                vd.topPackage().takeIf { it.isNotBlank() }?.let { lastVirtualTopPkg = it }
             }
             val localBgId = activeLocalBgDisplayId()
             val displayId = vd?.displayId ?: localBgId
@@ -3491,6 +3519,10 @@ class SolDualDisplayDriver(
             // If an activity was launched moments ago and tree is still empty/loading-skeleton, perform ONE
             // bounded event-driven settle wait so we never burn a 2s LLM round on a transient spinner!
             var snap = a11y?.captureGroundedUiSnapshot(displayId, mode, explicitW, explicitH)
+            if (vd != null) {
+                val snapPkg = snap?.pkg?.takeIf { it.isNotBlank() } ?: vd.topPackage().takeIf { it.isNotBlank() }
+                if (snapPkg != null) lastVirtualTopPkg = snapPkg
+            }
             val recentLaunch = (android.os.SystemClock.uptimeMillis() - lastActivityLaunchUptimeMs) <= 2_600L
             if (a11y != null && (snap == null || snap.elements.size <= 1 || isTransientLoadingSnapshot(snap)) &&
                 (recentLaunch || isTransientLoadingSnapshot(snap))

@@ -1,8 +1,3 @@
-/*
- * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project
- * Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
- */
-
 package ai.sol.next
 
 import ai.sol.next.bg.SolBgHandoff
@@ -734,7 +729,8 @@ class SolNextAppServicesTest {
         assertFalse("SolVoiceAssistantService (Default Assistant) must be removed", manifest.contains("SolVoiceAssistantService"))
         assertFalse("SolDeviceAdminReceiver must be removed", manifest.contains("SolDeviceAdminReceiver"))
         assertFalse("Camera permission must not be requested", manifest.contains("android.permission.CAMERA"))
-        assertFalse("Location permission must not be requested", manifest.contains("ACCESS_FINE_LOCATION"))
+        // On-demand GPS location (built-in OSM Map) & Bluetooth earbuds stay excluded from startup runtime permissions!
+        assertTrue("Built-in OSM Map GPS permission declared for on-demand use", manifest.contains("ACCESS_FINE_LOCATION"))
         assertFalse("SMS permission must not be requested", manifest.contains("READ_SMS"))
         assertEquals(
             listOf(android.Manifest.permission.RECORD_AUDIO),

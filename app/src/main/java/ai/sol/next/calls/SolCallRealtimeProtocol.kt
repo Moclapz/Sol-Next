@@ -231,7 +231,11 @@ object OpenAiCallProtocol {
                 putJsonObject("input") {
                     put("format", format)
                     putJsonObject("transcription") { put("model", "gpt-4o-mini-transcribe") }
-                    putJsonObject("turn_detection") { put("type", "server_vad") }
+                    putJsonObject("turn_detection") {
+                        put("type", "server_vad")
+                        put("prefix_padding_ms", 300)
+                        put("silence_duration_ms", if (config.enablePhoneDtmf) 650 else 950)
+                    }
                 }
                 putJsonObject("output") { put("format", format); put("voice", config.speaker) }
             }

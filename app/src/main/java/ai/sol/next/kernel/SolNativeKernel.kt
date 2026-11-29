@@ -7,8 +7,23 @@ package ai.sol.next.kernel
 
 import android.graphics.Bitmap
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tan
 
 /**
  * Clean JNI bridge to Rust 2024 `libsol_kernel.so` v3.00 (16KB Android 16 page-aligned):
@@ -33,6 +48,8 @@ object SolNativeKernel {
         System.loadLibrary("sol_kernel")
         true
     }.getOrDefault(false)
+
+    fun isNativeLoaded(): Boolean = loaded
 
     val kernelVersion: Int
         get() = if (loaded) runCatching { nativeVersion() }.getOrDefault(0) else 0
@@ -1319,4 +1336,1502 @@ object SolNativeKernel {
         indexA: Int,
         indexB: Int,
     ): FloatArray?
+
+    // ========================================================================
+    // Zero-Dependency 64-bit Hi-Res Audio DSP Bridge + Exact Pure-Kotlin Fallback
+    // ========================================================================
+
+    val AUDIO_EQ_FREQS_HZ: FloatArray = floatArrayOf(
+        31.25f, 62.5f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f,
+    )
+
+    val AUDIO_EQ_PRESET_FLAT: FloatArray = floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+    val AUDIO_EQ_PRESET_HIRES_REFERENCE: FloatArray = floatArrayOf(2.5f, 2.0f, 0.8f, 0f, -0.3f, 0f, 1.2f, 2.0f, 1.0f, 0.5f)
+    val AUDIO_EQ_PRESET_VOCAL_STUDIO: FloatArray = floatArrayOf(-1.5f, -1.0f, -0.5f, 0.5f, 1.5f, 2.8f, 3.2f, 2.0f, 0.8f, 0.2f)
+    val AUDIO_EQ_PRESET_BASS_DEEP: FloatArray = floatArrayOf(5.5f, 4.5f, 3.0f, 1.0f, -0.5f, -0.5f, 0f, 0.8f, 1.2f, 1.0f)
+    val AUDIO_EQ_PRESET_ACOUSTIC_LIVE: FloatArray = floatArrayOf(1.0f, 1.5f, 1.2f, 0.5f, 0f, 0.8f, 1.8f, 2.5f, 2.2f, 1.5f)
+    val AUDIO_EQ_PRESET_NIGHT_LATE: FloatArray = floatArrayOf(4.0f, 3.2f, 1.5f, 0f, -1.0f, -0.8f, 0.5f, 1.5f, 2.5f, 3.0f)
+
+    data class AudioDspTelemetry(
+        val peakL: Float,
+        val peakR: Float,
+        val lufsMomentary: Float,
+        val limiterGrDb: Float,
+        val dynamicRangeDb: Float,
+        val spectrumBins32: FloatArray,
+    ) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is AudioDspTelemetry) return false
+            return peakL == other.peakL &&
+                peakR == other.peakR &&
+                lufsMomentary == other.lufsMomentary &&
+                limiterGrDb == other.limiterGrDb &&
+                dynamicRangeDb == other.dynamicRangeDb &&
+                spectrumBins32.contentEquals(other.spectrumBins32)
+        }
+
+        override fun hashCode(): Int {
+            var result = peakL.hashCode()
+            result = 31 * result + peakR.hashCode()
+            result = 31 * result + lufsMomentary.hashCode()
+            result = 31 * result + limiterGrDb.hashCode()
+            result = 31 * result + dynamicRangeDb.hashCode()
+            result = 31 * result + spectrumBins32.contentHashCode()
+            return result
+        }
+    }
+
+    private const val JVM_AUDIO_DSP_HANDLE_BIT: Long = 1L shl 60
+    private const val JVM_AUDIO_DSP_MAX_HANDLES: Int = 32
+    private val jvmAudioDspNextId = AtomicLong(1L)
+    private val jvmAudioDspTable = ConcurrentHashMap<Long, JvmHiResAudioDsp>()
+
+    private fun isJvmAudioDspHandle(handle: Long): Boolean =
+        handle > 0L && (handle and JVM_AUDIO_DSP_HANDLE_BIT) != 0L
+
+    private fun emptyAudioDspTelemetry(): AudioDspTelemetry = AudioDspTelemetry(
+        peakL = 0f,
+        peakR = 0f,
+        lufsMomentary = -70f,
+        limiterGrDb = 0f,
+        dynamicRangeDb = 0f,
+        spectrumBins32 = FloatArray(32),
+    )
+
+    /**
+     * Creates a stateful 64-bit Hi-Res Audio DSP pipeline at [sampleRate] Hz (44.1 / 48 / 96 / 192 kHz).
+     * Uses Rust `libsol_kernel.so` on Android and an identical 64-bit Double JVM fallback in host tests.
+     */
+    fun createAudioDsp(sampleRate: Int = 48_000): Long {
+        val sr = sampleRate.coerceIn(8_000, 384_000)
+        if (isNativeLoaded()) {
+            val h = runCatching { nativeCreateAudioDsp(sr) }.getOrDefault(0L)
+            if (h > 0L) return h
+        }
+        if (jvmAudioDspTable.size >= JVM_AUDIO_DSP_MAX_HANDLES) {
+            val oldest = jvmAudioDspTable.keys.minOrNull()
+            if (oldest != null) jvmAudioDspTable.remove(oldest)
+        }
+        val handle = JVM_AUDIO_DSP_HANDLE_BIT or jvmAudioDspNextId.getAndIncrement()
+        jvmAudioDspTable[handle] = JvmHiResAudioDsp(sr)
+        return handle
+    }
+
+    /** Safely destroys a Hi-Res Audio DSP pipeline handle (idempotent on stale/zero handles). */
+    fun destroyAudioDsp(handle: Long) {
+        if (handle <= 0L) return
+        if (isJvmAudioDspHandle(handle)) {
+            jvmAudioDspTable.remove(handle)
+            return
+        }
+        if (isNativeLoaded()) {
+            runCatching { nativeDestroyAudioDsp(handle) }
+        }
+    }
+
+    /**
+     * Configures the 10-band 64-bit Parametric EQ, BS2B headphone crossfeed, M/S stereo width,
+     * stereo balance, ITU-R BS.1770-4 LUFS normalization, 4x true-peak brickwall limiter, and TPDF dither.
+     */
+    fun configureAudioDsp(
+        handle: Long,
+        eqGainsDb: FloatArray,
+        crossfeed: Float = 0f,
+        stereoWidth: Float = 1f,
+        balance: Float = 0f,
+        lufsNormEnabled: Boolean = false,
+        targetLufs: Float = -14f,
+        limiterEnabled: Boolean = true,
+        ditherBits: Int = 24,
+    ) {
+        if (handle <= 0L) return
+        val gains10 = FloatArray(10) { i ->
+            val v = eqGainsDb.getOrElse(i) { 0f }
+            if (v.isFinite()) v.coerceIn(-12f, 12f) else 0f
+        }
+        val cf = if (crossfeed.isFinite()) crossfeed.coerceIn(0f, 1f) else 0f
+        val sw = if (stereoWidth.isFinite()) stereoWidth.coerceIn(0f, 2f) else 1f
+        val bal = if (balance.isFinite()) balance.coerceIn(-1f, 1f) else 0f
+        val tLufs = if (targetLufs.isFinite()) targetLufs.coerceIn(-30f, -5f) else -14f
+        val bits = if (ditherBits <= 0) 0 else ditherBits.coerceIn(8, 24)
+
+        if (isJvmAudioDspHandle(handle)) {
+            jvmAudioDspTable[handle]?.configure(
+                gains10, cf, sw, bal, lufsNormEnabled, tLufs, limiterEnabled, bits,
+            )
+            return
+        }
+        if (isNativeLoaded()) {
+            runCatching {
+                nativeConfigureAudioDsp(
+                    handle,
+                    gains10,
+                    cf,
+                    sw,
+                    bal,
+                    if (lufsNormEnabled) 1 else 0,
+                    tLufs,
+                    if (limiterEnabled) 1 else 0,
+                    bits,
+                )
+            }
+        }
+    }
+
+    /**
+     * Processes an interleaved stereo `FloatArray` (`[L0, R0, L1, R1, ...]`) in-place with zero extra
+     * PCM allocation on the JVM side and returns real-time peaks, LUFS, GR, DR, and 32-band FFT spectrum.
+     */
+    fun processAudioBlockInPlace(
+        handle: Long,
+        pcmInterleavedStereo: FloatArray,
+        frames: Int,
+    ): AudioDspTelemetry {
+        if (handle <= 0L || frames <= 0 || frames * 2 > pcmInterleavedStereo.size) {
+            return emptyAudioDspTelemetry()
+        }
+        if (isJvmAudioDspHandle(handle)) {
+            val dsp = jvmAudioDspTable[handle] ?: return emptyAudioDspTelemetry()
+            return dsp.processInPlace(pcmInterleavedStereo, frames)
+        }
+        if (isNativeLoaded()) {
+            val raw = runCatching {
+                nativeProcessAudioBlock(handle, pcmInterleavedStereo, frames)
+            }.getOrNull()
+            if (raw != null && raw.size >= 37) {
+                return AudioDspTelemetry(
+                    peakL = raw[0].takeIf(Float::isFinite) ?: 0f,
+                    peakR = raw[1].takeIf(Float::isFinite) ?: 0f,
+                    lufsMomentary = raw[2].takeIf(Float::isFinite) ?: -70f,
+                    limiterGrDb = raw[3].takeIf(Float::isFinite) ?: 0f,
+                    dynamicRangeDb = raw[4].takeIf(Float::isFinite) ?: 0f,
+                    spectrumBins32 = FloatArray(32) { i ->
+                        raw[5 + i].let { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f }
+                    },
+                )
+            }
+        }
+        return emptyAudioDspTelemetry()
+    }
+
+    /**
+     * Computes 32 logarithmically spaced spectrum bins (`20 Hz..20 kHz`, normalized `0f..1f`)
+     * via 1024-point Hann-windowed Radix-2 Cooley-Tukey FFT.
+     */
+    fun computeAudioSpectrum32(pcmMono: FloatArray, sampleRate: Int = 48_000): FloatArray {
+        if (pcmMono.isEmpty()) return FloatArray(32)
+        if (sampleRate == 48_000 && isNativeLoaded()) {
+            val raw = runCatching { nativeComputeAudioFft(pcmMono) }.getOrNull()
+            if (raw != null && raw.size >= 32) {
+                return FloatArray(32) { i ->
+                    raw[i].let { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f }
+                }
+            }
+        }
+        return JvmAudioFft1024.computeSpectrum32(pcmMono, sampleRate.coerceIn(8_000, 384_000))
+    }
+
+    private external fun nativeCreateAudioDsp(sampleRate: Int): Long
+    private external fun nativeDestroyAudioDsp(handle: Long)
+    private external fun nativeConfigureAudioDsp(
+        handle: Long,
+        eqGainsDb: FloatArray,
+        crossfeed: Float,
+        stereoWidth: Float,
+        balance: Float,
+        lufsNormEnabled: Int,
+        targetLufs: Float,
+        limiterEnabled: Int,
+        ditherBits: Int,
+    )
+    private external fun nativeProcessAudioBlock(
+        handle: Long,
+        pcmInterleaved: FloatArray,
+        frames: Int,
+    ): FloatArray?
+    private external fun nativeComputeAudioFft(pcmMono: FloatArray): FloatArray?
+
+    private object JvmAudioFft1024 {
+        const val FFT_SIZE = 1024
+        const val SPECTRUM_BINS = 32
+        val hann = DoubleArray(FFT_SIZE) { n -> 0.5 * (1.0 - cos(2.0 * PI * n / (FFT_SIZE - 1))) }
+        val bitRev = IntArray(FFT_SIZE) { i ->
+            var v = i
+            var r = 0
+            repeat(10) {
+                r = (r shl 1) or (v and 1)
+                v = v ushr 1
+            }
+            r
+        }
+        val twCos = DoubleArray(FFT_SIZE / 2) { k -> cos(-2.0 * PI * k / FFT_SIZE) }
+        val twSin = DoubleArray(FFT_SIZE / 2) { k -> sin(-2.0 * PI * k / FFT_SIZE) }
+
+        fun computeFromRing(
+            ring: DoubleArray,
+            ringHead: Int,
+            sampleRate: Double,
+            re: DoubleArray,
+            im: DoubleArray,
+        ): FloatArray {
+            for (n in 0 until FFT_SIZE) {
+                val srcIdx = (ringHead + n) and (FFT_SIZE - 1)
+                val dst = bitRev[n]
+                val x = ring[srcIdx]
+                re[dst] = if (x.isFinite()) x * hann[n] else 0.0
+                im[dst] = 0.0
+            }
+            var len = 2
+            while (len <= FFT_SIZE) {
+                val half = len ushr 1
+                val step = FFT_SIZE / len
+                var base = 0
+                while (base < FFT_SIZE) {
+                    for (j in 0 until half) {
+                        val tw = j * step
+                        val wr = twCos[tw]
+                        val wi = twSin[tw]
+                        val uIdx = base + j
+                        val vIdx = uIdx + half
+                        val tr = wr * re[vIdx] - wi * im[vIdx]
+                        val ti = wr * im[vIdx] + wi * re[vIdx]
+                        val ur = re[uIdx]
+                        val ui = im[uIdx]
+                        re[uIdx] = ur + tr
+                        im[uIdx] = ui + ti
+                        re[vIdx] = ur - tr
+                        im[vIdx] = ui - ti
+                    }
+                    base += len
+                }
+                len = len shl 1
+            }
+            val norm = 4.0 / FFT_SIZE
+            val nyquistBin = FFT_SIZE / 2
+            val mags = DoubleArray(nyquistBin + 1) { k ->
+                sqrt(re[k] * re[k] + im[k] * im[k]) * norm
+            }
+            val sr = max(sampleRate, 8_000.0)
+            val df = sr / FFT_SIZE
+            val fMin = 20.0
+            val fMax = min(20_000.0, 0.5 * sr)
+            val ratio = max(fMax / fMin, 1.01)
+            val bins = FloatArray(SPECTRUM_BINS)
+            for (b in 0 until SPECTRUM_BINS) {
+                val fLo = fMin * ratio.pow(b.toDouble() / SPECTRUM_BINS)
+                val fHi = fMin * ratio.pow((b + 1).toDouble() / SPECTRUM_BINS)
+                val kStart = max(1, ceil(fLo / df).toInt())
+                val kEndExcl = min(nyquistBin + 1, ceil(fHi / df).toInt())
+                val mag = if (kStart < kEndExcl && kStart <= nyquistBin) {
+                    var peak = 0.0
+                    for (k in kStart until min(kEndExcl, nyquistBin + 1)) {
+                        if (mags[k] > peak) peak = mags[k]
+                    }
+                    peak
+                } else {
+                    val fCenter = sqrt(fLo * fHi)
+                    val kf = (fCenter / df).coerceIn(1.0, (nyquistBin - 1).toDouble())
+                    val k0 = floor(kf).toInt()
+                    val frac = kf - k0
+                    mags[k0] * (1.0 - frac) + mags[k0 + 1] * frac
+                }
+                val db = 20.0 * log10(max(mag, 1e-9))
+                bins[b] = ((db + 72.0) / 72.0).coerceIn(0.0, 1.0).toFloat()
+            }
+            return bins
+        }
+
+        fun computeSpectrum32(pcmMono: FloatArray, sampleRate: Int): FloatArray {
+            val ring = DoubleArray(FFT_SIZE)
+            val take = min(pcmMono.size, FFT_SIZE)
+            val srcStart = pcmMono.size - take
+            val dstStart = FFT_SIZE - take
+            for (i in 0 until take) {
+                val s = pcmMono[srcStart + i].toDouble()
+                ring[dstStart + i] = if (s.isFinite()) s else 0.0
+            }
+            return computeFromRing(ring, 0, sampleRate.toDouble(), DoubleArray(FFT_SIZE), DoubleArray(FFT_SIZE))
+        }
+    }
+
+    /** Exact 64-bit Double JVM fallback mirroring Rust `hires_audio_dsp::HiResDspPipeline`. */
+    private class JvmHiResAudioDsp(sampleRate: Int) {
+        private val lock = Any()
+        private val sr = sampleRate.coerceIn(8_000, 384_000).toDouble()
+        private val eqFreqs = doubleArrayOf(
+            31.25, 62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
+        )
+
+        private class Biquad64 {
+            var b0 = 1.0
+            var b1 = 0.0
+            var b2 = 0.0
+            var a1 = 0.0
+            var a2 = 0.0
+            var z1 = 0.0
+            var z2 = 0.0
+            var bypass = true
+
+            fun setIdentity() {
+                b0 = 1.0; b1 = 0.0; b2 = 0.0; a1 = 0.0; a2 = 0.0
+                z1 = 0.0; z2 = 0.0; bypass = true
+            }
+
+            fun setRaw(nb0: Double, nb1: Double, nb2: Double, na0: Double, na1: Double, na2: Double) {
+                if (!na0.isFinite() || abs(na0) < 1e-12) {
+                    setIdentity(); return
+                }
+                val inv = 1.0 / na0
+                b0 = nb0 * inv; b1 = nb1 * inv; b2 = nb2 * inv
+                a1 = na1 * inv; a2 = na2 * inv
+                bypass = false
+            }
+
+            fun setPeaking(fs: Double, fc: Double, q: Double, gainDb: Double) {
+                if (!gainDb.isFinite() || abs(gainDb) < 1e-6) {
+                    setIdentity(); return
+                }
+                val f = fc.coerceIn(10.0, 0.48 * fs)
+                val a = 10.0.pow(gainDb.coerceIn(-12.0, 12.0) / 40.0)
+                val w0 = 2.0 * PI * f / fs
+                val cw = cos(w0)
+                val alpha = sin(w0) / (2.0 * q.coerceIn(0.25, 16.0))
+                setRaw(1.0 + alpha * a, -2.0 * cw, 1.0 - alpha * a, 1.0 + alpha / a, -2.0 * cw, 1.0 - alpha / a)
+            }
+
+            fun setLowShelf(fs: Double, fc: Double, q: Double, gainDb: Double) {
+                if (!gainDb.isFinite() || abs(gainDb) < 1e-6) {
+                    setIdentity(); return
+                }
+                val f = fc.coerceIn(10.0, 0.48 * fs)
+                val qShelf = (q * 0.5).coerceIn(0.35, 4.0)
+                val a = 10.0.pow(gainDb.coerceIn(-12.0, 12.0) / 40.0)
+                val w0 = 2.0 * PI * f / fs
+                val cw = cos(w0)
+                val alpha = sin(w0) / (2.0 * qShelf)
+                val twoSqrtAAlpha = 2.0 * sqrt(a) * alpha
+                setRaw(
+                    a * ((a + 1.0) - (a - 1.0) * cw + twoSqrtAAlpha),
+                    2.0 * a * ((a - 1.0) - (a + 1.0) * cw),
+                    a * ((a + 1.0) - (a - 1.0) * cw - twoSqrtAAlpha),
+                    (a + 1.0) + (a - 1.0) * cw + twoSqrtAAlpha,
+                    -2.0 * ((a - 1.0) + (a + 1.0) * cw),
+                    (a + 1.0) + (a - 1.0) * cw - twoSqrtAAlpha,
+                )
+            }
+
+            fun setHighShelf(fs: Double, fc: Double, q: Double, gainDb: Double) {
+                if (!gainDb.isFinite() || abs(gainDb) < 1e-6) {
+                    setIdentity(); return
+                }
+                val f = fc.coerceIn(10.0, 0.48 * fs)
+                val qShelf = (q * 0.5).coerceIn(0.35, 4.0)
+                val a = 10.0.pow(gainDb.coerceIn(-12.0, 12.0) / 40.0)
+                val w0 = 2.0 * PI * f / fs
+                val cw = cos(w0)
+                val alpha = sin(w0) / (2.0 * qShelf)
+                val twoSqrtAAlpha = 2.0 * sqrt(a) * alpha
+                setRaw(
+                    a * ((a + 1.0) + (a - 1.0) * cw + twoSqrtAAlpha),
+                    -2.0 * a * ((a - 1.0) + (a + 1.0) * cw),
+                    a * ((a + 1.0) + (a - 1.0) * cw - twoSqrtAAlpha),
+                    (a + 1.0) - (a - 1.0) * cw + twoSqrtAAlpha,
+                    2.0 * ((a - 1.0) - (a + 1.0) * cw),
+                    (a + 1.0) - (a - 1.0) * cw - twoSqrtAAlpha,
+                )
+            }
+
+            fun process(x: Double): Double {
+                if (bypass) return x
+                val y = b0 * x + z1
+                z1 = b1 * x - a1 * y + z2
+                z2 = b2 * x - a2 * y
+                return y
+            }
+        }
+
+        private val eqL = Array(10) { Biquad64() }
+        private val eqR = Array(10) { Biquad64() }
+
+        // BS2B crossfeed
+        private val bs2bPole = exp(-2.0 * PI * min(700.0, 0.42 * sr) / sr)
+        private val bs2bOneMinusPole = 1.0 - bs2bPole
+        private var bs2bCrossGain = 0.0
+        private var bs2bLpL = 0.0
+        private var bs2bLpR = 0.0
+
+        private var stereoWidth = 1.0
+        private var balance = 0.0
+        private var lufsNormEnabled = false
+        private var targetLufs = -14.0
+        private var limiterEnabled = true
+        private var ditherLsb = 2.0.pow(-23.0)
+
+        // ITU-R BS.1770-4 K-weighted LUFS meter
+        private val kPreL = designKPre(sr)
+        private val kPreR = designKPre(sr)
+        private val kRlbL = designKRlb(sr)
+        private val kRlbR = designKRlb(sr)
+        private val lufsSubblockFrames = max(32, (sr * 0.010).roundToInt())
+        private val lufsRingEnergy = DoubleArray(40)
+        private val lufsRingCount = IntArray(40)
+        private var lufsRingIdx = 0
+        private var lufsCurEnergy = 0.0
+        private var lufsCurCount = 0
+        private var lufsMomentaryIn = -70.0
+        private var lufsNormGain = 1.0
+        private val lufsAttack = exp(-1.0 / (sr * 0.25))
+        private val lufsRelease = exp(-1.0 / (sr * 0.80))
+
+        // 4x Cubic Hermite True-Peak Look-Ahead Brickwall Limiter (-0.3 dBFS)
+        private val ceilingDb = -0.3
+        private val ceilingLin = 10.0.pow(ceilingDb / 20.0)
+        private val kneeWidth = 3.0
+        private val lookahead = (sr * 0.001).roundToInt().coerceIn(16, 256)
+        private val limAttack = exp(-1.0 / (sr * 0.0002))
+        private val limRelease = exp(-1.0 / (sr * 0.060))
+        private val histL = DoubleArray(4)
+        private val histR = DoubleArray(4)
+        private val delayL = DoubleArray(lookahead)
+        private val delayR = DoubleArray(lookahead)
+        private val delayTp = DoubleArray(lookahead)
+        private var delayIdx = 0
+        private val dequeCap = Integer.highestOneBit((lookahead + 4) - 1) shl 1
+        private val dequeSeq = LongArray(dequeCap)
+        private val dequeVal = DoubleArray(dequeCap)
+        private var dequeHead = 0
+        private var dequeLen = 0
+        private var limSeq = 0L
+        private var limEnvGain = 1.0
+
+        // TPDF xorshift64* PRNG
+        private var rngL: Long = -6884283823942343633L // 0xA0761D6478BD642F
+        private var rngR: Long = -1800455305741063973L // 0xE7037ED1A0B428DB
+
+        // 1024-pt FFT ring buffer & scratch
+        private val fftRing = DoubleArray(JvmAudioFft1024.FFT_SIZE)
+        private var fftHead = 0
+        private val fftRe = DoubleArray(JvmAudioFft1024.FFT_SIZE)
+        private val fftIm = DoubleArray(JvmAudioFft1024.FFT_SIZE)
+
+        private fun designKPre(fs: Double): Biquad64 {
+            val bq = Biquad64()
+            val db = 3.999843853973347
+            val f0 = min(1681.974450955533, 0.45 * fs)
+            val q = 0.7071752369554196
+            val k = tan(PI * f0 / fs)
+            val vh = 10.0.pow(db / 20.0)
+            val vb = vh.pow(0.4996667741545416)
+            val a0 = 1.0 + k / q + k * k
+            bq.setRaw(
+                vh + vb * k / q + k * k,
+                2.0 * (k * k - vh),
+                vh - vb * k / q + k * k,
+                a0,
+                2.0 * (k * k - 1.0),
+                1.0 - k / q + k * k,
+            )
+            return bq
+        }
+
+        private fun designKRlb(fs: Double): Biquad64 {
+            val bq = Biquad64()
+            val f0 = min(38.13547087602444, 0.45 * fs)
+            val q = 0.5003270373238773
+            val k = tan(PI * f0 / fs)
+            val a0 = 1.0 + k / q + k * k
+            bq.setRaw(1.0, -2.0, 1.0, a0, 2.0 * (k * k - 1.0), 1.0 - k / q + k * k)
+            return bq
+        }
+
+        private fun cubicHermite(y0: Double, y1: Double, y2: Double, y3: Double, t: Double): Double {
+            val c0 = y1
+            val c1 = 0.5 * (y2 - y0)
+            val c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3
+            val c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2)
+            return ((c3 * t + c2) * t + c1) * t + c0
+        }
+
+        private fun softKneeGain(peak: Double): Double {
+            if (peak <= 1e-12 || !peak.isFinite()) return 1.0
+            val peakDb = 20.0 * log10(peak)
+            val half = 0.5 * kneeWidth
+            val start = ceilingDb - half
+            val end = ceilingDb + half
+            return when {
+                peakDb <= start -> 1.0
+                peakDb < end -> {
+                    val over = peakDb - start
+                    10.0.pow((-(over * over) / (2.0 * kneeWidth)) / 20.0)
+                }
+                else -> ceilingLin / peak
+            }
+        }
+
+        private fun pushDequeMax(seq: Long, value: Double, window: Long): Double {
+            val mask = dequeCap - 1
+            while (dequeLen > 0 && (seq - dequeSeq[dequeHead]) >= window) {
+                dequeHead = (dequeHead + 1) and mask
+                dequeLen--
+            }
+            while (dequeLen > 0) {
+                val tail = (dequeHead + dequeLen - 1) and mask
+                if (dequeVal[tail] <= value) dequeLen-- else break
+            }
+            val ins = (dequeHead + dequeLen) and mask
+            dequeSeq[ins] = seq
+            dequeVal[ins] = value
+            dequeLen++
+            return dequeVal[dequeHead]
+        }
+
+        private fun nextTpdf(isLeft: Boolean): Double {
+            fun nextUniform(): Double {
+                var x = if (isLeft) rngL else rngR
+                x = x xor (x ushr 12)
+                x = x xor (x shl 25)
+                x = x xor (x ushr 27)
+                if (isLeft) rngL = x else rngR = x
+                val u = (x * 0x2545F4914F6CDD1DL) ushr 11
+                return u.toDouble() * (1.0 / (1L shl 53).toDouble()) - 0.5
+            }
+            return nextUniform() + nextUniform()
+        }
+
+        private fun recomputeLufs() {
+            var totalE = lufsCurEnergy
+            var totalN = lufsCurCount
+            for (i in 0 until 40) {
+                totalE += lufsRingEnergy[i]
+                totalN += lufsRingCount[i]
+            }
+            if (totalN == 0) {
+                lufsMomentaryIn = -70.0
+                return
+            }
+            val meanSq = totalE / totalN
+            lufsMomentaryIn = if (meanSq <= 1e-12 || !meanSq.isFinite()) {
+                -70.0
+            } else {
+                (-0.691 + 10.0 * log10(meanSq)).coerceIn(-70.0, 6.0)
+            }
+        }
+
+        fun configure(
+            eqGainsDb: FloatArray,
+            crossfeed: Float,
+            width: Float,
+            bal: Float,
+            lufsNorm: Boolean,
+            tLufs: Float,
+            limiterOn: Boolean,
+            ditherBits: Int,
+        ) = synchronized(lock) {
+            val q = sqrt(2.0)
+            for (i in 0 until 10) {
+                val g = eqGainsDb[i].toDouble()
+                when (i) {
+                    0 -> {
+                        eqL[i].setLowShelf(sr, eqFreqs[i], q, g)
+                        eqR[i].setLowShelf(sr, eqFreqs[i], q, g)
+                    }
+                    9 -> {
+                        eqL[i].setHighShelf(sr, eqFreqs[i], q, g)
+                        eqR[i].setHighShelf(sr, eqFreqs[i], q, g)
+                    }
+                    else -> {
+                        eqL[i].setPeaking(sr, eqFreqs[i], q, g)
+                        eqR[i].setPeaking(sr, eqFreqs[i], q, g)
+                    }
+                }
+            }
+            val cf = crossfeed.toDouble().coerceIn(0.0, 1.0)
+            bs2bCrossGain = if (cf <= 1e-6) {
+                0.0
+            } else {
+                val ratio = cf * 10.0.pow(-4.5 / 20.0)
+                ratio / (1.0 + ratio)
+            }
+            stereoWidth = width.toDouble().coerceIn(0.0, 2.0)
+            balance = bal.toDouble().coerceIn(-1.0, 1.0)
+            lufsNormEnabled = lufsNorm
+            targetLufs = tLufs.toDouble().coerceIn(-30.0, -5.0)
+            limiterEnabled = limiterOn
+            ditherLsb = if (ditherBits <= 0) 0.0 else 2.0.pow(-(ditherBits.coerceIn(8, 24) - 1).toDouble())
+        }
+
+        fun processInPlace(pcm: FloatArray, frames: Int): AudioDspTelemetry = synchronized(lock) {
+            val widthActive = abs(stereoWidth - 1.0) > 1e-6
+            val balL = if (balance > 0.0) (1.0 - balance).coerceIn(0.0, 1.0) else 1.0
+            val balR = if (balance < 0.0) (1.0 + balance).coerceIn(0.0, 1.0) else 1.0
+            val balActive = abs(balance) > 1e-6
+            val ditherOn = ditherLsb > 0.0
+
+            var peakL = 0.0
+            var peakR = 0.0
+            var sumSq = 0.0
+            var minLimGain = 1.0
+
+            for (f in 0 until frames) {
+                val idx = f * 2
+                val rawL = pcm[idx].toDouble()
+                val rawR = pcm[idx + 1].toDouble()
+                var l = if (rawL.isFinite()) rawL else 0.0
+                var r = if (rawR.isFinite()) rawR else 0.0
+
+                for (b in 0 until 10) {
+                    l = eqL[b].process(l)
+                    r = eqR[b].process(r)
+                }
+
+                if (bs2bCrossGain > 0.0) {
+                    bs2bLpL = bs2bOneMinusPole * l + bs2bPole * bs2bLpL
+                    bs2bLpR = bs2bOneMinusPole * r + bs2bPole * bs2bLpR
+                    val g = bs2bCrossGain
+                    val nl = l - g * bs2bLpL + g * bs2bLpR
+                    val nr = r - g * bs2bLpR + g * bs2bLpL
+                    l = nl; r = nr
+                }
+
+                if (widthActive) {
+                    val mid = 0.5 * (l + r)
+                    val side = 0.5 * (l - r) * stereoWidth
+                    l = mid + side
+                    r = mid - side
+                }
+
+                if (balActive) {
+                    l *= balL
+                    r *= balR
+                }
+
+                // ITU-R BS.1770-4 K-weighted momentary loudness
+                val kl = kRlbL.process(kPreL.process(l))
+                val kr = kRlbR.process(kPreR.process(r))
+                lufsCurEnergy += 0.5 * (kl * kl + kr * kr)
+                lufsCurCount++
+                if (lufsCurCount >= lufsSubblockFrames) {
+                    lufsRingEnergy[lufsRingIdx] = lufsCurEnergy
+                    lufsRingCount[lufsRingIdx] = lufsCurCount
+                    lufsRingIdx = (lufsRingIdx + 1) % 40
+                    lufsCurEnergy = 0.0
+                    lufsCurCount = 0
+                    recomputeLufs()
+                }
+                if (lufsNormEnabled || abs(lufsNormGain - 1.0) > 1e-6) {
+                    val desired = when {
+                        !lufsNormEnabled -> 1.0
+                        lufsMomentaryIn <= -55.0 -> lufsNormGain
+                        else -> 10.0.pow((targetLufs - lufsMomentaryIn).coerceIn(-18.0, 12.0) / 20.0)
+                    }
+                    val coeff = if (desired < lufsNormGain) lufsAttack else lufsRelease
+                    lufsNormGain = coeff * lufsNormGain + (1.0 - coeff) * desired
+                    l *= lufsNormGain
+                    r *= lufsNormGain
+                }
+
+                // 4x Oversampled Cubic Hermite True-Peak Look-Ahead Brickwall Limiter
+                if (limiterEnabled) {
+                    histL[0] = histL[1]; histL[1] = histL[2]; histL[2] = histL[3]; histL[3] = l
+                    histR[0] = histR[1]; histR[1] = histR[2]; histR[2] = histR[3]; histR[3] = r
+                    val tpL = maxOf(
+                        abs(histL[1]),
+                        abs(histL[2]),
+                        abs(cubicHermite(histL[0], histL[1], histL[2], histL[3], 0.25)),
+                        abs(cubicHermite(histL[0], histL[1], histL[2], histL[3], 0.50)),
+                        abs(cubicHermite(histL[0], histL[1], histL[2], histL[3], 0.75)),
+                    )
+                    val tpR = maxOf(
+                        abs(histR[1]),
+                        abs(histR[2]),
+                        abs(cubicHermite(histR[0], histR[1], histR[2], histR[3], 0.25)),
+                        abs(cubicHermite(histR[0], histR[1], histR[2], histR[3], 0.50)),
+                        abs(cubicHermite(histR[0], histR[1], histR[2], histR[3], 0.75)),
+                    )
+                    val tp = max(tpL, tpR)
+                    val dl = delayL[delayIdx]
+                    val dr = delayR[delayIdx]
+                    val dtp = delayTp[delayIdx]
+                    delayL[delayIdx] = histL[1]
+                    delayR[delayIdx] = histR[1]
+                    delayTp[delayIdx] = tp
+                    delayIdx = if (delayIdx + 1 >= lookahead) 0 else delayIdx + 1
+                    limSeq++
+                    val winMax = pushDequeMax(limSeq, tp, lookahead.toLong())
+                    val desiredG = softKneeGain(winMax)
+                    val coeff = if (desiredG < limEnvGain) limAttack else limRelease
+                    limEnvGain = coeff * limEnvGain + (1.0 - coeff) * desiredG
+                    val exitPeak = maxOf(dtp, abs(dl), abs(dr))
+                    if (exitPeak * limEnvGain > ceilingLin && exitPeak > 1e-12) {
+                        limEnvGain = ceilingLin / exitPeak
+                    }
+                    val g = limEnvGain.coerceIn(0.0, 1.0)
+                    if (g < minLimGain) minLimGain = g
+                    l = (dl * g).coerceIn(-ceilingLin, ceilingLin)
+                    r = (dr * g).coerceIn(-ceilingLin, ceilingLin)
+                }
+
+                if (ditherOn) {
+                    l += nextTpdf(true) * ditherLsb
+                    r += nextTpdf(false) * ditherLsb
+                    if (limiterEnabled) {
+                        l = l.coerceIn(-ceilingLin, ceilingLin)
+                        r = r.coerceIn(-ceilingLin, ceilingLin)
+                    }
+                }
+
+                val outL = if (l.isFinite()) l.toFloat() else 0f
+                val outR = if (r.isFinite()) r.toFloat() else 0f
+                pcm[idx] = outL
+                pcm[idx + 1] = outR
+
+                val ol = outL.toDouble()
+                val or_ = outR.toDouble()
+                peakL = max(peakL, abs(ol))
+                peakR = max(peakR, abs(or_))
+                sumSq += 0.5 * (ol * ol + or_ * or_)
+                fftRing[fftHead] = 0.5 * (ol + or_)
+                fftHead = (fftHead + 1) and (JvmAudioFft1024.FFT_SIZE - 1)
+            }
+
+            recomputeLufs()
+            val outLufs = if (!lufsNormEnabled || lufsMomentaryIn <= -69.5) {
+                lufsMomentaryIn
+            } else {
+                (lufsMomentaryIn + 20.0 * log10(max(lufsNormGain, 1e-6))).coerceIn(-70.0, 6.0)
+            }
+            val grDb = if (minLimGain >= 0.999999) 0f else (20.0 * log10(max(minLimGain, 1e-6))).toFloat()
+            val rms = sqrt(sumSq / frames)
+            val maxPeak = max(peakL, peakR)
+            val drDb = if (rms > 1e-9 && maxPeak > 1e-9) {
+                (20.0 * log10(maxPeak / rms)).coerceIn(0.0, 48.0).toFloat()
+            } else {
+                0f
+            }
+            val bins = JvmAudioFft1024.computeFromRing(fftRing, fftHead, sr, fftRe, fftIm)
+            AudioDspTelemetry(
+                peakL = peakL.toFloat(),
+                peakR = peakR.toFloat(),
+                lufsMomentary = outLufs.toFloat(),
+                limiterGrDb = grDb,
+                dynamicRangeDb = drDb,
+                spectrumBins32 = bins,
+            )
+        }
+    }
+
+    // ========================================================================
+    // Zero-Dependency SenseVoice-Small Acoustic Frontend + Real-Time Acoustic VAD
+    // ========================================================================
+
+    const val SENSEVOICE_SAMPLE_RATE = 16_000
+    const val SENSEVOICE_FRAME_LENGTH = 400
+    const val SENSEVOICE_FRAME_SHIFT = 160
+    const val SENSEVOICE_MEL_BINS = 80
+    const val SENSEVOICE_LFR_M = 7
+    const val SENSEVOICE_LFR_N = 6
+    const val SENSEVOICE_LFR_DIM = 560
+
+    data class VadFrameMetrics(
+        val isSpeech: Boolean,
+        val rmsNorm: Float,
+        val speechProb: Float,
+        val bargeIn: Boolean,
+        val snrDb: Float,
+    )
+
+    private const val JVM_VAD_HANDLE_BIT: Long = 1L shl 59
+    private const val JVM_VAD_MAX_HANDLES: Int = 32
+    private val jvmVadNextId = AtomicLong(1L)
+    private val jvmVadTable = ConcurrentHashMap<Long, JvmAcousticVad>()
+
+    private fun isJvmVadHandle(handle: Long): Boolean =
+        handle > 0L && (handle and JVM_VAD_HANDLE_BIT) != 0L
+
+    private fun emptyVadMetrics(): VadFrameMetrics = VadFrameMetrics(
+        isSpeech = false,
+        rmsNorm = 0f,
+        speechProb = 0f,
+        bargeIn = false,
+        snrDb = -20f,
+    )
+
+    /**
+     * Extracts exact SenseVoice-Small Kaldi/FunASR 80-bin Log-Mel + LFR(m=7, n=6) + optional CMVN
+     * features as a flat `[T_lfr * 560]` FP32 array ready to wrap into ONNX Runtime `[1, T_lfr, 560]`.
+     * Uses Rust `libsol_kernel.so` on Android and an identical pure-Kotlin JVM fallback in host tests.
+     */
+    fun extractSenseVoiceLfr560(
+        pcmF32: FloatArray,
+        negMean560: FloatArray? = null,
+        invStd560: FloatArray? = null,
+    ): FloatArray {
+        if (pcmF32.size < SENSEVOICE_FRAME_LENGTH) return FloatArray(0)
+        val hasValidCmvn = negMean560 != null && invStd560 != null &&
+            negMean560.size == SENSEVOICE_LFR_DIM && invStd560.size == SENSEVOICE_LFR_DIM
+        val nm = if (hasValidCmvn) negMean560 else null
+        val invS = if (hasValidCmvn) invStd560 else null
+
+        if (isNativeLoaded()) {
+            val nativeOut = runCatching {
+                nativeExtractSenseVoiceLfr(pcmF32, nm, invS)
+            }.getOrNull()
+            if (nativeOut != null) return nativeOut
+        }
+        return JvmSenseVoiceFrontend.extractLfr560(pcmF32, nm, invS)
+    }
+
+    /** Creates a stateful real-time Adaptive Acoustic VAD + Spectral-Subtraction + Barge-In detector. */
+    fun createAcousticVad(sampleRate: Int = SENSEVOICE_SAMPLE_RATE): Long {
+        val sr = sampleRate.coerceIn(8_000, 48_000)
+        if (isNativeLoaded()) {
+            val h = runCatching { nativeCreateAcousticVad(sr) }.getOrDefault(0L)
+            if (h > 0L) return h
+        }
+        if (jvmVadTable.size >= JVM_VAD_MAX_HANDLES) {
+            val oldest = jvmVadTable.keys.minOrNull()
+            if (oldest != null) jvmVadTable.remove(oldest)
+        }
+        val handle = JVM_VAD_HANDLE_BIT or jvmVadNextId.getAndIncrement()
+        jvmVadTable[handle] = JvmAcousticVad(sr)
+        return handle
+    }
+
+    /** Safely destroys an Acoustic VAD handle (idempotent on stale/zero/negative handles). */
+    fun destroyAcousticVad(handle: Long) {
+        if (handle <= 0L) return
+        if (isJvmVadHandle(handle)) {
+            jvmVadTable.remove(handle)
+            return
+        }
+        if (isNativeLoaded()) {
+            runCatching { nativeDestroyAcousticVad(handle) }
+        }
+    }
+
+    /**
+     * Analyzes a mono `f32` PCM frame (typically 20 ms = 320 samples @ 16 kHz) for speech activity,
+     * adaptive SNR, spectral-subtraction noise rejection, and playback barge-in interruption.
+     */
+    fun analyzeVadFrame(
+        handle: Long,
+        pcmF32: FloatArray,
+        isPlaybackActive: Boolean = false,
+    ): VadFrameMetrics {
+        if (handle <= 0L || pcmF32.isEmpty()) return emptyVadMetrics()
+        if (isJvmVadHandle(handle)) {
+            val vad = jvmVadTable[handle] ?: return emptyVadMetrics()
+            return vad.analyzeFrame(pcmF32, isPlaybackActive)
+        }
+        if (isNativeLoaded()) {
+            val raw = runCatching {
+                nativeAnalyzeVadFrame(handle, pcmF32, if (isPlaybackActive) 1 else 0)
+            }.getOrNull()
+            if (raw != null && raw.size >= 5) {
+                return VadFrameMetrics(
+                    isSpeech = raw[0] >= 0.5f,
+                    rmsNorm = raw[1].let { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f },
+                    speechProb = raw[2].let { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f },
+                    bargeIn = raw[3] >= 0.5f,
+                    snrDb = raw[4].let { if (it.isFinite()) it.coerceIn(-20f, 60f) else -20f },
+                )
+            }
+        }
+        return emptyVadMetrics()
+    }
+
+    /** Fast CTC greedy blank-collapse helper (`blankId = 0`): collapses repeats and strips blanks. */
+    fun ctcGreedyCollapse(tokenIds: IntArray, blankId: Int = 0): IntArray {
+        if (tokenIds.isEmpty()) return IntArray(0)
+        val out = IntArray(tokenIds.size)
+        var count = 0
+        var hasPrev = false
+        var prev = 0
+        for (id in tokenIds) {
+            if (!hasPrev || id != prev) {
+                if (id != blankId) {
+                    out[count++] = id
+                }
+                prev = id
+                hasPrev = true
+            }
+        }
+        return out.copyOf(count)
+    }
+
+    /** Streaming argmax + CTC greedy blank-collapse directly over flat `[numFrames * vocabSize]` logits. */
+    fun ctcGreedyDecodeLogits(
+        logits: FloatArray,
+        numFrames: Int,
+        vocabSize: Int,
+        blankId: Int = 0,
+    ): IntArray {
+        if (numFrames <= 0 || vocabSize <= 0) return IntArray(0)
+        val needed = numFrames.toLong() * vocabSize.toLong()
+        if (needed > logits.size.toLong()) return IntArray(0)
+        val out = IntArray(numFrames)
+        var count = 0
+        var hasPrev = false
+        var prev = 0
+        for (t in 0 until numFrames) {
+            val base = t * vocabSize
+            var bestId = 0
+            var bestVal = Float.NEGATIVE_INFINITY
+            for (v in 0 until vocabSize) {
+                val x = logits[base + v]
+                if (x.isFinite() && x > bestVal) {
+                    bestVal = x
+                    bestId = v
+                }
+            }
+            if (!hasPrev || bestId != prev) {
+                if (bestId != blankId) {
+                    out[count++] = bestId
+                }
+                prev = bestId
+                hasPrev = true
+            }
+        }
+        return out.copyOf(count)
+    }
+
+    private external fun nativeExtractSenseVoiceLfr(
+        pcmF32: FloatArray,
+        negMean560: FloatArray?,
+        invStd560: FloatArray?,
+    ): FloatArray?
+    private external fun nativeCreateAcousticVad(sampleRate: Int): Long
+    private external fun nativeDestroyAcousticVad(handle: Long)
+    private external fun nativeAnalyzeVadFrame(
+        handle: Long,
+        pcmF32: FloatArray,
+        isPlaybackActive: Int,
+    ): FloatArray?
+
+    /** Exact pure-Kotlin JVM fallback mirroring Rust `sensevoice_frontend` 80-bin Log-Mel + LFR(7,6) + CMVN. */
+    private object JvmSenseVoiceFrontend {
+        private const val FFT_SIZE = 512
+        private const val NUM_FFT_BINS = FFT_SIZE / 2 + 1 // 257
+        private const val PREEMPH = 0.97f
+        private const val KALDI_SCALE = 32768.0f
+        private const val LOG_FLOOR = 1.1920929e-7f
+        private const val LOW_FREQ = 20.0
+        private const val HIGH_FREQ = 8000.0
+        private const val LFR_LEFT_PAD = (SENSEVOICE_LFR_M - 1) / 2 // 3
+
+        private class MelFilter(val startBin: Int, val weights: FloatArray)
+
+        private val hamming = FloatArray(SENSEVOICE_FRAME_LENGTH) { n ->
+            (0.54 - 0.46 * cos(2.0 * PI * n / (SENSEVOICE_FRAME_LENGTH - 1))).toFloat()
+        }
+        private val r4DigitRev = IntArray(256) { i ->
+            var v = i
+            var r = 0
+            repeat(4) {
+                r = (r shl 2) or (v and 3)
+                v = v ushr 2
+            }
+            r
+        }
+        private val tw256Re = FloatArray(256) { k -> cos(-2.0 * PI * k / 256.0).toFloat() }
+        private val tw256Im = FloatArray(256) { k -> sin(-2.0 * PI * k / 256.0).toFloat() }
+        private val unpackCos = FloatArray(129) { k -> cos(-2.0 * PI * k / FFT_SIZE).toFloat() }
+        private val unpackSin = FloatArray(129) { k -> sin(-2.0 * PI * k / FFT_SIZE).toFloat() }
+
+        private val melFilters: Array<MelFilter> = run {
+            fun hzToMel(f: Double): Double = 1127.0 * ln(1.0 + f / 700.0)
+            val melLow = hzToMel(LOW_FREQ)
+            val melHigh = hzToMel(HIGH_FREQ)
+            val melDelta = (melHigh - melLow) / (SENSEVOICE_MEL_BINS + 1)
+            val binWidth = SENSEVOICE_SAMPLE_RATE.toDouble() / FFT_SIZE
+            Array(SENSEVOICE_MEL_BINS) { bin ->
+                val left = melLow + bin * melDelta
+                val center = melLow + (bin + 1) * melDelta
+                val right = melLow + (bin + 2) * melDelta
+                var start = NUM_FFT_BINS
+                val wList = ArrayList<Float>(16)
+                for (k in 0 until NUM_FFT_BINS) {
+                    val mel = hzToMel(k * binWidth)
+                    val up = (mel - left) / (center - left)
+                    val down = (right - mel) / (right - center)
+                    val w = min(up, down)
+                    if (w > 0.0) {
+                        if (start == NUM_FFT_BINS) start = k
+                        wList += w.toFloat()
+                    } else if (start != NUM_FFT_BINS) {
+                        break
+                    }
+                }
+                MelFilter(if (start == NUM_FFT_BINS) 0 else start, wList.toFloatArray())
+            }
+        }
+
+        private fun rfft512Power(
+            frame400: FloatArray,
+            re: FloatArray,
+            im: FloatArray,
+            power: FloatArray,
+        ) {
+            for (n in 0 until 200) {
+                val dst = r4DigitRev[n]
+                re[dst] = frame400[n * 2]
+                im[dst] = frame400[n * 2 + 1]
+            }
+            for (n in 200 until 256) {
+                val dst = r4DigitRev[n]
+                re[dst] = 0f
+                im[dst] = 0f
+            }
+            // Stage 0 (q = 1)
+            var base = 0
+            while (base < 256) {
+                val a0r = re[base]; val a0i = im[base]
+                val a1r = re[base + 1]; val a1i = im[base + 1]
+                val a2r = re[base + 2]; val a2i = im[base + 2]
+                val a3r = re[base + 3]; val a3i = im[base + 3]
+                val t0r = a0r + a2r; val t0i = a0i + a2i
+                val t1r = a0r - a2r; val t1i = a0i - a2i
+                val t2r = a1r + a3r; val t2i = a1i + a3i
+                val t3r = a1r - a3r; val t3i = a1i - a3i
+                re[base] = t0r + t2r; im[base] = t0i + t2i
+                re[base + 1] = t1r + t3i; im[base + 1] = t1i - t3r
+                re[base + 2] = t0r - t2r; im[base + 2] = t0i - t2i
+                re[base + 3] = t1r - t3i; im[base + 3] = t1i + t3r
+                base += 4
+            }
+            // Stages 1, 2, 3 (q = 4, 16, 64)
+            var q = 4
+            var twStep = 16
+            while (q < 256) {
+                val len = q shl 2
+                var blk = 0
+                while (blk < 256) {
+                    var tw1 = 0
+                    for (j in 0 until q) {
+                        val i0 = blk + j
+                        val i1 = i0 + q
+                        val i2 = i1 + q
+                        val i3 = i2 + q
+                        val a0r = re[i0]; val a0i = im[i0]
+                        val a1r: Float; val a1i: Float
+                        val a2r: Float; val a2i: Float
+                        val a3r: Float; val a3i: Float
+                        if (j == 0) {
+                            a1r = re[i1]; a1i = im[i1]
+                            a2r = re[i2]; a2i = im[i2]
+                            a3r = re[i3]; a3i = im[i3]
+                        } else {
+                            val tw2 = (tw1 shl 1) and 255
+                            val tw3 = (tw1 + tw2) and 255
+                            val w1r = tw256Re[tw1]; val w1i = tw256Im[tw1]
+                            val w2r = tw256Re[tw2]; val w2i = tw256Im[tw2]
+                            val w3r = tw256Re[tw3]; val w3i = tw256Im[tw3]
+                            val x1r = re[i1]; val x1i = im[i1]
+                            val x2r = re[i2]; val x2i = im[i2]
+                            val x3r = re[i3]; val x3i = im[i3]
+                            a1r = w1r * x1r - w1i * x1i; a1i = w1r * x1i + w1i * x1r
+                            a2r = w2r * x2r - w2i * x2i; a2i = w2r * x2i + w2i * x2r
+                            a3r = w3r * x3r - w3i * x3i; a3i = w3r * x3i + w3i * x3r
+                        }
+                        val t0r = a0r + a2r; val t0i = a0i + a2i
+                        val t1r = a0r - a2r; val t1i = a0i - a2i
+                        val t2r = a1r + a3r; val t2i = a1i + a3i
+                        val t3r = a1r - a3r; val t3i = a1i - a3i
+                        re[i0] = t0r + t2r; im[i0] = t0i + t2i
+                        re[i1] = t1r + t3i; im[i1] = t1i - t3r
+                        re[i2] = t0r - t2r; im[i2] = t0i - t2i
+                        re[i3] = t1r - t3i; im[i3] = t1i + t3r
+                        tw1 += twStep
+                    }
+                    blk += len
+                }
+                q = q shl 2
+                twStep = twStep ushr 2
+            }
+
+            val dc = re[0] + im[0]
+            val nyq = re[0] - im[0]
+            power[0] = dc * dc
+            power[256] = nyq * nyq
+            for (k in 1 until 128) {
+                val kp = 256 - k
+                val zkr = re[k]; val zki = im[k]
+                val zkpr = re[kp]; val zkpi = im[kp]
+                val er = 0.5f * (zkr + zkpr)
+                val ei = 0.5f * (zki - zkpi)
+                val oddR = 0.5f * (zki + zkpi)
+                val oddI = 0.5f * (zkpr - zkr)
+                val ck = unpackCos[k]; val sk = unpackSin[k]
+                val tr = ck * oddR - sk * oddI
+                val ti = ck * oddI + sk * oddR
+                val xrLo = er + tr; val xiLo = ei + ti
+                power[k] = xrLo * xrLo + xiLo * xiLo
+                val xrHi = er - tr; val xiHi = ei - ti
+                power[kp] = xrHi * xrHi + xiHi * xiHi
+            }
+            val cr = re[128]; val ci = im[128]
+            power[128] = cr * cr + ci * ci
+        }
+
+        fun extractLfr560(
+            pcmF32: FloatArray,
+            negMean560: FloatArray?,
+            invStd560: FloatArray?,
+        ): FloatArray {
+            if (pcmF32.size < SENSEVOICE_FRAME_LENGTH) return FloatArray(0)
+            val tFbank = 1 + (pcmF32.size - SENSEVOICE_FRAME_LENGTH) / SENSEVOICE_FRAME_SHIFT
+            val fbank = FloatArray(tFbank * SENSEVOICE_MEL_BINS)
+            val frame = FloatArray(SENSEVOICE_FRAME_LENGTH)
+            val re = FloatArray(256)
+            val im = FloatArray(256)
+            val power = FloatArray(NUM_FFT_BINS)
+
+            for (t in 0 until tFbank) {
+                val start = t * SENSEVOICE_FRAME_SHIFT
+                var sum = 0f
+                for (i in 0 until SENSEVOICE_FRAME_LENGTH) {
+                    val s = pcmF32[start + i]
+                    val v = if (s.isFinite()) s * KALDI_SCALE else 0f
+                    frame[i] = v
+                    sum += v
+                }
+                val mean = sum / SENSEVOICE_FRAME_LENGTH
+                for (i in 0 until SENSEVOICE_FRAME_LENGTH) {
+                    frame[i] -= mean
+                }
+                for (i in SENSEVOICE_FRAME_LENGTH - 1 downTo 1) {
+                    frame[i] = (frame[i] - PREEMPH * frame[i - 1]) * hamming[i]
+                }
+                frame[0] = (frame[0] * (1f - PREEMPH)) * hamming[0]
+
+                rfft512Power(frame, re, im, power)
+
+                val rowOffset = t * SENSEVOICE_MEL_BINS
+                for (m in 0 until SENSEVOICE_MEL_BINS) {
+                    val filt = melFilters[m]
+                    val w = filt.weights
+                    val sBin = filt.startBin
+                    var energy = 0f
+                    for (j in w.indices) {
+                        energy += power[sBin + j] * w[j]
+                    }
+                    fbank[rowOffset + m] = ln(max(energy, LOG_FLOOR).toDouble()).toFloat()
+                }
+            }
+
+            val tLfr = (tFbank + SENSEVOICE_LFR_N - 1) / SENSEVOICE_LFR_N
+            val out = FloatArray(tLfr * SENSEVOICE_LFR_DIM)
+            val lastFrame = tFbank - 1
+            for (i in 0 until tLfr) {
+                val basePos = i * SENSEVOICE_LFR_N
+                val dstBase = i * SENSEVOICE_LFR_DIM
+                for (k in 0 until SENSEVOICE_LFR_M) {
+                    val pos = basePos + k
+                    val srcIdx = if (pos < LFR_LEFT_PAD) 0 else min(pos - LFR_LEFT_PAD, lastFrame)
+                    fbank.copyInto(
+                        destination = out,
+                        destinationOffset = dstBase + k * SENSEVOICE_MEL_BINS,
+                        startIndex = srcIdx * SENSEVOICE_MEL_BINS,
+                        endIndex = (srcIdx + 1) * SENSEVOICE_MEL_BINS,
+                    )
+                }
+            }
+
+            if (negMean560 != null && invStd560 != null &&
+                negMean560.size == SENSEVOICE_LFR_DIM && invStd560.size == SENSEVOICE_LFR_DIM
+            ) {
+                for (i in 0 until tLfr) {
+                    val base = i * SENSEVOICE_LFR_DIM
+                    for (j in 0 until SENSEVOICE_LFR_DIM) {
+                        out[base + j] = (out[base + j] + negMean560[j]) * invStd560[j]
+                    }
+                }
+            }
+            return out
+        }
+    }
+
+    /** Precomputed 256-pt Real-FFT tables for pure-Kotlin JVM VAD fallback. */
+    private object JvmVadFft256 {
+        const val FFT_SIZE = 256
+        const val PSD_BINS = 129
+        val hann = FloatArray(FFT_SIZE) { n ->
+            (0.5 * (1.0 - cos(2.0 * PI * n / (FFT_SIZE - 1)))).toFloat()
+        }
+        val bitRev128 = IntArray(128) { i ->
+            var v = i
+            var r = 0
+            repeat(7) {
+                r = (r shl 1) or (v and 1)
+                v = v ushr 1
+            }
+            r
+        }
+        val tw128Re = FloatArray(64) { k -> cos(-2.0 * PI * k / 128.0).toFloat() }
+        val tw128Im = FloatArray(64) { k -> sin(-2.0 * PI * k / 128.0).toFloat() }
+        val unpackCos = FloatArray(65) { k -> cos(-2.0 * PI * k / FFT_SIZE).toFloat() }
+        val unpackSin = FloatArray(65) { k -> sin(-2.0 * PI * k / FFT_SIZE).toFloat() }
+    }
+
+    /** Exact pure-Kotlin JVM fallback mirroring Rust `sensevoice_frontend::SolRustVadState`. */
+    private class JvmAcousticVad(sampleRate: Int) {
+        private val initialNoiseRms = 0.003f
+        private val minNoiseRms = 1.0e-4f
+        private val hangoverFrames = 6
+        private val spectralSubAlpha = 1.5f
+        private val spectralSubBeta = 0.05f
+
+        private val lock = Any()
+        private val sr = sampleRate.coerceIn(8_000, 48_000)
+        private val speechBinLo =
+            floor(300.0 / (sr.toDouble() / JvmVadFft256.FFT_SIZE)).toInt().coerceIn(1, JvmVadFft256.PSD_BINS - 2)
+        private val speechBinHi =
+            ceil(3400.0 / (sr.toDouble() / JvmVadFft256.FFT_SIZE)).toInt().coerceIn(speechBinLo + 1, JvmVadFft256.PSD_BINS - 1)
+
+        private var noiseRms = initialNoiseRms
+        private val noisePsd = FloatArray(JvmVadFft256.PSD_BINS) { 1.0e-6f }
+        private var noisePsdSeeded = false
+        private var frameCount = 0L
+        private var smoothSpeechProb = 0f
+        private var isSpeech = false
+        private var speechStreak = 0
+        private var hangoverRemaining = 0
+        private var bargeInStreak = 0
+
+        private val fftWindowed = FloatArray(JvmVadFft256.FFT_SIZE)
+        private val fftRe = FloatArray(128)
+        private val fftIm = FloatArray(128)
+        private val psdScratch = FloatArray(JvmVadFft256.PSD_BINS)
+
+        private fun rfft256Power() {
+            val rev = JvmVadFft256.bitRev128
+            for (n in 0 until 128) {
+                val dst = rev[n]
+                fftRe[dst] = fftWindowed[n * 2]
+                fftIm[dst] = fftWindowed[n * 2 + 1]
+            }
+            val twRe = JvmVadFft256.tw128Re
+            val twIm = JvmVadFft256.tw128Im
+            var len = 2
+            while (len <= 128) {
+                val half = len ushr 1
+                val step = 128 / len
+                var base = 0
+                while (base < 128) {
+                    for (j in 0 until half) {
+                        val tw = j * step
+                        val wr = twRe[tw]; val wi = twIm[tw]
+                        val u = base + j; val v = u + half
+                        val vr = fftRe[v]; val vi = fftIm[v]
+                        val tr = wr * vr - wi * vi
+                        val ti = wr * vi + wi * vr
+                        val ur = fftRe[u]; val ui = fftIm[u]
+                        fftRe[u] = ur + tr; fftIm[u] = ui + ti
+                        fftRe[v] = ur - tr; fftIm[v] = ui - ti
+                    }
+                    base += len
+                }
+                len = len shl 1
+            }
+            val dc = fftRe[0] + fftIm[0]
+            val nyq = fftRe[0] - fftIm[0]
+            psdScratch[0] = dc * dc
+            psdScratch[128] = nyq * nyq
+            val uCos = JvmVadFft256.unpackCos
+            val uSin = JvmVadFft256.unpackSin
+            for (k in 1 until 64) {
+                val kp = 128 - k
+                val zkr = fftRe[k]; val zki = fftIm[k]
+                val zkpr = fftRe[kp]; val zkpi = fftIm[kp]
+                val er = 0.5f * (zkr + zkpr)
+                val ei = 0.5f * (zki - zkpi)
+                val oddR = 0.5f * (zki + zkpi)
+                val oddI = 0.5f * (zkpr - zkr)
+                val ck = uCos[k]; val sk = uSin[k]
+                val tr = ck * oddR - sk * oddI
+                val ti = ck * oddI + sk * oddR
+                val xLoR = er + tr; val xLoI = ei + ti
+                psdScratch[k] = xLoR * xLoR + xLoI * xLoI
+                val xHiR = er - tr; val xHiI = ei - ti
+                psdScratch[kp] = xHiR * xHiR + xHiI * xHiI
+            }
+            val cr = fftRe[64]; val ci = fftIm[64]
+            psdScratch[64] = cr * cr + ci * ci
+        }
+
+        fun analyzeFrame(pcmF32: FloatArray, isPlaybackActive: Boolean): VadFrameMetrics = synchronized(lock) {
+            val n = pcmF32.size
+            if (n == 0) return@synchronized emptyVadMetrics()
+
+            var sum = 0f
+            for (raw in pcmF32) {
+                if (raw.isFinite()) sum += raw
+            }
+            val dc = sum / n
+
+            var sumSq = 0f
+            var zcCount = 0
+            var prevPos = false
+            for (idx in 0 until n) {
+                val raw = pcmF32[idx]
+                val x = if (raw.isFinite()) raw - dc else 0f
+                sumSq += x * x
+                val pos = x >= 0f
+                if (idx > 0 && pos != prevPos) zcCount++
+                prevPos = pos
+            }
+            val rms = sqrt((sumSq / n).toDouble()).toFloat()
+            val rmsNorm = rms.coerceIn(0f, 1f)
+            val zcr = if (n > 1) zcCount.toFloat() / (n - 1) else 0f
+            val zcrHz = zcr * sr * 0.5f
+
+            val hann = JvmVadFft256.hann
+            val fftSize = JvmVadFft256.FFT_SIZE
+            if (n >= fftSize) {
+                val offset = (n - fftSize) / 2
+                for (i in 0 until fftSize) {
+                    val raw = pcmF32[offset + i]
+                    fftWindowed[i] = (if (raw.isFinite()) raw - dc else 0f) * hann[i]
+                }
+            } else {
+                for (i in 0 until n) {
+                    val raw = pcmF32[i]
+                    fftWindowed[i] = (if (raw.isFinite()) raw - dc else 0f) * hann[i]
+                }
+                for (i in n until fftSize) {
+                    fftWindowed[i] = 0f
+                }
+            }
+
+            rfft256Power()
+
+            var totalPsd = 0f
+            var speechPsd = 0f
+            var cleanSpeechPsd = 0f
+            var noiseSpeechPsd = 0f
+            var logPsdSum = 0.0
+            val psdBins = JvmVadFft256.PSD_BINS
+            val binsCount = (psdBins - 1).toDouble()
+
+            for (k in 1 until psdBins) {
+                val p = max(psdScratch[k], 0f)
+                totalPsd += p
+                logPsdSum += ln(p.toDouble() + 1.0e-12)
+                if (k in speechBinLo..speechBinHi) {
+                    speechPsd += p
+                    val np = noisePsd[k]
+                    noiseSpeechPsd += np
+                    val cleanP = max(p - spectralSubAlpha * np, spectralSubBeta * p)
+                    cleanSpeechPsd += cleanP
+                }
+            }
+
+            val speechBandRatio = speechPsd / (totalPsd + 1.0e-12f)
+            val arithMean = totalPsd / binsCount
+            val geomMean = exp(logPsdSum / binsCount)
+            val spectralFlatness = if (arithMean > 1.0e-12) {
+                (geomMean / arithMean).coerceIn(0.0, 1.0).toFloat()
+            } else {
+                1f
+            }
+            val cleanRatio = (cleanSpeechPsd / (speechPsd + 1.0e-12f)).coerceIn(0f, 1f)
+
+            val rmsSnrDb = (20.0 * log10((rms + 1.0e-7) / (noiseRms + 1.0e-7))).toFloat()
+            val snrDb = if (noisePsdSeeded) {
+                val bandSnrDb = (10.0 * log10((cleanSpeechPsd + 1.0e-12) / (noiseSpeechPsd + 1.0e-12))).toFloat()
+                (0.55f * rmsSnrDb + 0.45f * bandSnrDb).coerceIn(-20f, 60f)
+            } else {
+                rmsSnrDb.coerceIn(-20f, 60f)
+            }
+
+            val absLevelScore = ((rms - 0.0015f) / 0.0085f).coerceIn(0f, 1f)
+            val snrScore = (1.0 / (1.0 + exp(-((snrDb - 6.0) * 0.35)))).toFloat()
+            val bandScore = ((speechBandRatio - 0.44f) / 0.36f).coerceIn(0f, 1f)
+            val tonalityScore = ((1f - spectralFlatness - 0.44f) / 0.40f).coerceIn(0f, 1f)
+            val zcrScore = when {
+                zcrHz < 100f -> (zcrHz / 100f).coerceIn(0f, 1f)
+                zcrHz <= 3000f -> 1f
+                else -> (1f - (zcrHz - 3000f) / 1400f).coerceIn(0f, 1f)
+            }
+
+            val bandGate = 0.25f + 0.75f * bandScore
+            val spectralVoice = (0.42f * bandScore + 0.38f * tonalityScore + 0.20f * zcrScore) * bandGate
+            val energyVoice = absLevelScore * if (noisePsdSeeded) {
+                0.65f * snrScore + 0.35f * cleanRatio
+            } else {
+                snrScore
+            }
+            val rawProb = (spectralVoice * energyVoice).coerceIn(0f, 1f)
+
+            smoothSpeechProb = if (rawProb > smoothSpeechProb) {
+                0.30f * smoothSpeechProb + 0.70f * rawProb
+            } else {
+                0.65f * smoothSpeechProb + 0.35f * rawProb
+            }
+
+            val isLikelyNoise = !isSpeech && rawProb < 0.38f
+            if (isLikelyNoise) {
+                val alpha = when {
+                    frameCount < 10L -> 0.28f
+                    rms < noiseRms -> 0.18f
+                    else -> 0.06f
+                }
+                noiseRms = max((1f - alpha) * noiseRms + alpha * rms, minNoiseRms)
+                if (!noisePsdSeeded) {
+                    for (k in 0 until psdBins) {
+                        noisePsd[k] = max(psdScratch[k], 1.0e-10f)
+                    }
+                    noisePsdSeeded = true
+                } else {
+                    for (k in 0 until psdBins) {
+                        val p = max(psdScratch[k], 1.0e-10f)
+                        noisePsd[k] = (1f - alpha) * noisePsd[k] + alpha * p
+                    }
+                }
+            } else if (rms < noiseRms) {
+                noiseRms = max(0.95f * noiseRms + 0.05f * rms, minNoiseRms)
+            }
+
+            val strongOnset = rawProb >= 0.58f && snrDb >= 6f
+            val moderateVoice = smoothSpeechProb >= 0.48f && rawProb >= 0.42f
+            if (strongOnset || moderateVoice) {
+                speechStreak++
+            } else {
+                speechStreak = 0
+            }
+
+            if (strongOnset || speechStreak >= 2) {
+                isSpeech = true
+                hangoverRemaining = hangoverFrames
+            } else if (isSpeech) {
+                if (smoothSpeechProb >= 0.36f) {
+                    hangoverRemaining = max(hangoverRemaining, 2)
+                } else if (hangoverRemaining > 0) {
+                    hangoverRemaining--
+                } else {
+                    isSpeech = false
+                }
+            }
+
+            val bargeIn = if (isPlaybackActive) {
+                val strongInterrupt = isSpeech && smoothSpeechProb >= 0.62f && snrDb >= 8f && rms >= 0.015f
+                if (strongInterrupt) bargeInStreak++ else bargeInStreak = 0
+                strongInterrupt && (bargeInStreak >= 2 || (smoothSpeechProb >= 0.72f && snrDb >= 11f && rms >= 0.025f))
+            } else {
+                bargeInStreak = 0
+                false
+            }
+
+            frameCount++
+
+            VadFrameMetrics(
+                isSpeech = isSpeech,
+                rmsNorm = rmsNorm,
+                speechProb = smoothSpeechProb.coerceIn(0f, 1f),
+                bargeIn = bargeIn,
+                snrDb = snrDb,
+            )
+        }
+    }
 }

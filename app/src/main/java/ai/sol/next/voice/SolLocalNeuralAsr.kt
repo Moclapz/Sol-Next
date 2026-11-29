@@ -7,40 +7,27 @@ package ai.sol.next.voice
 
 import android.content.Context
 import android.os.Build
-import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import com.k2fsa.sherpa.onnx.EndpointConfig
-import com.k2fsa.sherpa.onnx.EndpointRule
-import com.k2fsa.sherpa.onnx.FeatureConfig
-import com.k2fsa.sherpa.onnx.OnlineModelConfig
-import com.k2fsa.sherpa.onnx.OnlineRecognizer
-import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OnlineStream
-import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
-import com.k2fsa.sherpa.onnx.OnlineZipformer2CtcModelConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.Collections
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.locks.ReentrantReadWriteLock
-import kotlin.concurrent.read
-import kotlin.concurrent.write
 import kotlin.math.floor
 
 /**
- * 100% on-device 2026 SOTA 160ms real-time streaming bilingual (ZH + EN + Punctuation) ASR powered by
- * Apache-2.0 `sherpa-onnx` (**X-ASR 160ms Streaming Zipformer2 Transducer INT8**, 1M+ hrs trained).
- *
- * - Shares ONE process-wide native `OnlineRecognizer` handle across Live Voice & AI Phone Calls so the
- *   160MB model is mmap-loaded ONCE (zero duplicate RAM / zero OOM) and warmed up once for 0ms cold start.
- * - Gracefully supports legacy single-file `model.int8.onnx` Zipformer-CTC assets if present.
- * - Cleans SentencePiece `▁` spacing so Chinese has zero stray gaps while preserving natural English word spaces.
- * - Releases native `OnlineStream` handles deterministically via [StreamSession.finish] / [StreamSession.close].
+ * Supercharged Hybrid Speech Recognition Bridge combining:
+ * 1. **Priority 1 — On-Device SenseVoice-Small Pro (`SolSenseVoiceOnDeviceEngine`)**:
+ *    Self-developed Rust 2024 Kaldi 80-bin Log-Mel + LFR(m=7,n=6) + CMVN frontend, INT8 ONNX Runtime
+ *    inference, live pseudo-streaming partials (~650 ms trailing 8 s window), post-CTC hotword biasing
+ *    ([SolAsrHotwordCorrector]), and real-time multimodal emotion → 3D StarPet empathy sync.
+ * 2. **Priority 2 — 6 SOTA BYOK Cloud ASR Providers (`SolCloudAsrEngine`)**:
+ *    Groq Whisper v3 Turbo, OpenAI GPT-4o Transcribe, Aliyun FunASR, Deepgram Nova-3, Doubao Streaming,
+ *    and Custom OpenAI-Compat / SiliconFlow SenseVoice, upgraded with [SolAsrHotwordCorrector].
+ * 3. **Priority 3 — Zero-Config Android Native `SpeechRecognizer` (`SYSTEM_NATIVE`)**:
+ *    Seamless out-of-the-box fallback when neither the on-device model nor a cloud key is active.
  */
 class SolLocalNeuralAsr(context: Context) {
 
@@ -50,292 +37,331 @@ class SolLocalNeuralAsr(context: Context) {
     )
 
     private val appContext = context.applicationContext
+    private val cloudEngine = SolCloudAsrEngine()
+    private val onDeviceEngineLazy = lazy { SolSenseVoiceOnDeviceEngine(appContext) }
+    private val onDeviceEngine: SolSenseVoiceOnDeviceEngine get() = onDeviceEngineLazy.value
 
-    val isReady: Boolean get() = sharedRecognizer != null
-    val activeProvider: String get() = sharedActiveProvider
+    /** Most recent multimodal SenseVoice-Small Pro result (language, emotion, audio event, RTF). */
+    @Volatile var lastSenseVoiceResult: SenseVoiceResult? = null
+        private set
 
-    /** Lazily loads the ONNX streaming model on `Dispatchers.Default` (never Main thread). */
+    val isReady: Boolean get() = true
+    val isOnDeviceProReady: Boolean get() = SolSenseVoiceModelManager.isReady(appContext)
+    val isOnDeviceProLoaded: Boolean get() = onDeviceEngineLazy.isInitialized() && onDeviceEngine.isLoaded
+
+    val activeProvider: String
+        get() {
+            if (SolSenseVoiceModelManager.isReady(appContext)) return PROVIDER_SENSEVOICE_ONDEVICE_PRO
+            val cfg = SolCloudAsrEngine.resolveActiveAsrConfig(appContext)
+            return if (cfg.configured) cfg.provider.id else SolAsrProvider.SYSTEM_NATIVE.id
+        }
+
     suspend fun warmUp(): Boolean = withContext(Dispatchers.Default) {
-        ensureRecognizer() != null
+        if (SolSenseVoiceModelManager.isReady(appContext)) {
+            val loaded = runCatching { onDeviceEngine.warmUp() }.getOrDefault(false)
+            if (loaded) return@withContext true
+        }
+        isAvailable(appContext)
     }
 
     /**
-     * Opens a new streaming recognition session. Must be called off the Main thread if the
-     * recognizer has not yet been warmed up.
+     * Opens a new acoustic-VAD buffered ASR session supporting live pseudo-streaming partials
+     * via [SolSenseVoiceOnDeviceEngine] when installed, plus full-context ITN final decoding
+     * and seamless fallback to [SolCloudAsrEngine].
      */
-    fun openSession(): StreamSession? {
-        if (ensureRecognizer() == null) return null
-        return rwLock.read {
-            val live = sharedRecognizer ?: return@read null
-            val stream = runCatching { live.createStream() }
-                .onFailure { Log.w(TAG, "createStream failed: ${it.message}") }
-                .getOrNull() ?: return@read null
-            StreamSession(live, stream).also { activeSessions.add(it) }
-        }
-    }
+    fun openSession(autoTranscribeOnEndpoint: Boolean = true): StreamSession? =
+        StreamSession(autoTranscribeOnEndpoint = autoTranscribeOnEndpoint)
 
-    /** Transcribes a PCM16 WAV file on disk through the streaming recognizer (for live device QA). */
+    /** Transcribes a PCM16 WAV file on disk via On-Device SenseVoice Pro or [SolCloudAsrEngine]. */
     fun transcribeWavFileForTest(wavPath: String): String {
         val file = File(wavPath)
         require(file.isFile) { "WAV file not found: $wavPath" }
         val pcm16 = parseWavPcm16Mono16k(file.readBytes())
         require(pcm16.isNotEmpty()) { "WAV file contained no readable PCM16 audio: $wavPath" }
-        val session = openSession() ?: error("Local neural ASR recognizer unavailable")
-        return session.use { s ->
-            val chunkSize = 512 // 32 ms @ 16 kHz
-            val buf = ShortArray(chunkSize)
-            var off = 0
-            while (off < pcm16.size) {
-                val n = minOf(chunkSize, pcm16.size - off)
-                System.arraycopy(pcm16, off, buf, 0, n)
-                s.feedPcm16(buf, n)
-                off += n
+        return transcribePcm16(pcm16)
+    }
+
+    /**
+     * Directly transcribes 16 kHz mono PCM16 samples:
+     * - Priority 1: On-Device SenseVoice-Small Pro (`withItn = true`) + Hotwords + Real-Time Emotion → 3D Pet Empathy Sync.
+     * - Priority 2: Configured BYOK Cloud ASR provider + [SolAsrHotwordCorrector] boosting.
+     */
+    fun transcribePcm16(pcm16: ShortArray): String {
+        if (pcm16.isEmpty()) return ""
+        val asrConfig = SolCloudAsrEngine.resolveActiveAsrConfig(appContext)
+
+        // Priority 1: Strongest On-Device Supercharged SenseVoice-Small Pro
+        if (SolSenseVoiceModelManager.isReady(appContext)) {
+            val langCode = resolvePreferredLanguageCode(asrConfig)
+            val langId = SolSenseVoiceOnDeviceEngine.languageIdForCode(langCode)
+            val sv = runCatching {
+                onDeviceEngine.transcribe(
+                    pcm16 = pcm16,
+                    languageId = langId,
+                    withItn = true,
+                )
+            }.onFailure { err ->
+                Log.w(TAG, "On-device SenseVoice Pro transcription failed: ${err.message}")
+            }.getOrNull()
+            if (sv != null) {
+                lastSenseVoiceResult = sv
+                if (sv.text.isNotBlank()) {
+                    syncEmotionToStarPet(sv)
+                    return cleanDecodedText(sv.text)
+                }
             }
-            s.finish(trailingSilenceMs = OFFLINE_TAIL_SILENCE_MS)
+        }
+
+        // Priority 2: 6 Cloud BYOK SOTA ASR providers (with post-ASR hotword boosting across every tier)
+        val app = appContext as? ai.sol.next.SolNextApp
+        val llmBase = app?.settings?.customApiBaseUrl?.value.orEmpty()
+        val llmKey = app?.settings?.customApiKey?.value.orEmpty()
+        val llmModel = app?.settings?.customModelId?.value.orEmpty()
+        val outcome = cloudEngine.transcribeAuto(
+            pcm16 = pcm16,
+            sampleRate = SAMPLE_RATE,
+            config = asrConfig,
+            fallbackLlmBaseUrl = llmBase,
+            fallbackLlmApiKey = llmKey,
+            fallbackLlmModel = llmModel,
+        )
+        return when (val r = outcome.result) {
+            is SolAsrResult.Text -> {
+                val boosted = runCatching {
+                    SolAsrHotwordCorrector.correct(text = r.text, context = appContext)
+                }.getOrDefault(r.text)
+                cleanDecodedText(boosted)
+            }
+            is SolAsrResult.Failure -> {
+                if (!outcome.shouldFallbackToSystem) {
+                    Log.w(TAG, "Cloud ASR (${outcome.provider.id}) failed: ${r.kind}/${r.detail}")
+                }
+                ""
+            }
         }
     }
 
     fun shutdown() {
-        rwLock.write {
-            val sessions = activeSessions.toList()
-            sessions.forEach { runCatching { it.closeInternal() } }
-            activeSessions.clear()
-            sharedRecognizer?.let { runCatching { it.release() } }
-            sharedRecognizer = null
-            sharedInitFailedUntilMs = 0L
+        if (onDeviceEngineLazy.isInitialized()) {
+            runCatching { onDeviceEngine.shutdown() }
         }
     }
 
-    private fun ensureRecognizer(): OnlineRecognizer? {
-        sharedRecognizer?.let { return it }
-        val now = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L)
-        if (now > 0L && now < sharedInitFailedUntilMs) return null
-        if (isMainThread()) {
-            Log.w(TAG, "Refusing to initialize OnlineRecognizer on Main thread")
-            return null
+    private fun resolvePreferredLanguageCode(asrConfig: VoiceAsrConfig = SolCloudAsrEngine.resolveActiveAsrConfig(appContext)): String {
+        if (asrConfig.configured && asrConfig.language.isNotBlank()) {
+            return asrConfig.language
         }
-        val files = listAsrAssets(appContext) ?: return null
-        val useTransducer = hasTransducerAssets(files)
-        val useLegacyCtc = !useTransducer && hasLegacyCtcAssets(files)
-        if (!useTransducer && !useLegacyCtc) return null
+        val app = appContext as? ai.sol.next.SolNextApp
+        val prefLang = runCatching { app?.realtimeVoicePrefs?.state?.value?.asrLanguage }.getOrNull()
+        return prefLang?.takeIf { it.isNotBlank() } ?: asrConfig.language
+    }
 
-        return rwLock.write {
-            sharedRecognizer?.let { return@write it }
-            val lockNow = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L)
-            if (lockNow > 0L && lockNow < sharedInitFailedUntilMs) return@write null
-            val cpuThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
-            var created: OnlineRecognizer? = null
-            var chosenProvider = "cpu"
-            var lastError: Throwable? = null
-            // INT8 dynamic-quantized Zipformer2 runs 2x-4x faster on MLAS CPU (ARM64 sdot/i8mm) than XNNPACK,
-            // avoiding XNNPACK's INT8 subgraph fragmentation & tensor copy overhead!
-            for (provider in SolNeuralExecutionProvider.int8ProviderCascade()) {
-                val modelConfig = if (useTransducer) {
-                    OnlineModelConfig(
-                        transducer = OnlineTransducerModelConfig(
-                            encoder = "$ASR_ASSET_DIR/$TRANSDUCER_ENCODER_FILE",
-                            decoder = "$ASR_ASSET_DIR/$TRANSDUCER_DECODER_FILE",
-                            joiner = "$ASR_ASSET_DIR/$TRANSDUCER_JOINER_FILE",
-                        ),
-                        tokens = "$ASR_ASSET_DIR/$TOKENS_FILE",
-                        numThreads = cpuThreads,
-                        debug = false,
-                        provider = provider,
-                        modelType = "zipformer2",
-                    )
-                } else {
-                    OnlineModelConfig(
-                        zipformer2Ctc = OnlineZipformer2CtcModelConfig(model = "$ASR_ASSET_DIR/$MODEL_FILE"),
-                        tokens = "$ASR_ASSET_DIR/$TOKENS_FILE",
-                        numThreads = cpuThreads,
-                        debug = false,
-                        provider = provider,
-                    )
-                }
-                val config = OnlineRecognizerConfig(
-                    featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
-                    modelConfig = modelConfig,
-                    endpointConfig = EndpointConfig(
-                        rule1 = EndpointRule(false, 1.4f, 0f),
-                        rule2 = EndpointRule(true, 0.26f, 0f),
-                        rule3 = EndpointRule(false, 0f, 18f),
-                    ),
-                    enableEndpoint = true,
-                    decodingMethod = "greedy_search",
-                )
-                val attempt = runCatching {
-                    OnlineRecognizer(assetManager = appContext.assets, config = config)
-                }.onFailure { err ->
-                    lastError = err
-                    Log.w(TAG, "OnlineRecognizer init failed on provider=$provider (${err.message}); trying fallback")
-                }.getOrNull()
-                if (attempt != null) {
-                    created = attempt
-                    chosenProvider = provider
-                    break
-                }
-            }
-            if (created != null) {
-                sharedRecognizer = created
-                sharedActiveProvider = chosenProvider
-                sharedInitFailedUntilMs = 0L
-                val arch = if (useTransducer) "X-ASR 160ms Zipformer2 Transducer (ZH+EN+Punct)" else "Zipformer-CTC (legacy)"
-                Log.i(
-                    TAG,
-                    "Initialized on-device streaming $arch (provider=$chosenProvider, threads=$cpuThreads, qnnHtp=${SolNeuralExecutionProvider.isQnnHtpAvailable()})",
-                )
-            } else {
-                sharedInitFailedUntilMs = lockNow + INIT_RETRY_COOLDOWN_MS
-                Log.e(TAG, "Failed to initialize OnlineRecognizer: ${lastError?.message}", lastError)
-            }
-            created
+    private fun syncEmotionToStarPet(sv: SenseVoiceResult) {
+        val emotionTag = when {
+            sv.emotion.isNotBlank() && !sv.emotion.equals("NEUTRAL", ignoreCase = true) -> sv.emotion
+            sv.audioEvent.equals("Laughter", ignoreCase = true) || sv.audioEvent.equals("Crying", ignoreCase = true) -> sv.audioEvent
+            else -> return
+        }
+        runCatching {
+            (appContext as? ai.sol.next.SolNextApp)?.starPet?.petEmotionFromAsr(emotionTag)
         }
     }
 
     inner class StreamSession internal constructor(
-        private val rec: OnlineRecognizer,
-        private val stream: OnlineStream,
+        private val autoTranscribeOnEndpoint: Boolean = true,
     ) : AutoCloseable {
         private val sessionLock = Any()
         private val closed = AtomicBoolean(false)
-        private var scratch = FloatArray(512)
+        private val vad = SolAcousticVad(
+            sampleRate = SAMPLE_RATE,
+            frameMs = SolAcousticVad.DEFAULT_FRAME_MS,
+            silenceHangoverMs = SolAcousticVad.DEFAULT_SILENCE_HANGOVER_MS,
+        )
+        private var buffer = ShortArray(SAMPLE_RATE * 4)
+        private var bufferedCount = 0
+        private var sawSpeech = false
+        private var speechStartSample = -1
+        private var transcribedForCurrentSegment = false
+        private var lastPartialMs = 0L
         @Volatile private var lastText = ""
 
         fun feedPcm16(pcm: ShortArray, count: Int = pcm.size): StreamStep {
             val n = count.coerceIn(0, pcm.size)
             if (n == 0 || closed.get()) return StreamStep(lastText, isEndpoint = false)
-            return rwLock.read {
-                synchronized(sessionLock) {
-                    if (closed.get() || sharedRecognizer !== rec) return@synchronized StreamStep(lastText, isEndpoint = false)
-                    val floats = if (scratch.size == n) scratch else FloatArray(n).also { scratch = it }
-                    for (i in 0 until n) {
-                        floats[i] = pcm[i] / 32768f
-                    }
-                    runCatching {
-                        stream.acceptWaveform(floats, SAMPLE_RATE)
-                        while (rec.isReady(stream)) {
-                            rec.decode(stream)
+            var audioToTranscribe: ShortArray? = null
+            var partialSnapshot: ShortArray? = null
+            var endpointHit = false
+            synchronized(sessionLock) {
+                if (closed.get()) return StreamStep(lastText, isEndpoint = false)
+                val prevBuffered = bufferedCount
+                appendLocked(pcm, n)
+                var off = 0
+                val frameStep = SolAcousticVad.DEFAULT_FRAME_SAMPLES
+                while (off < n) {
+                    val take = minOf(frameStep, n - off)
+                    val slice = if (off == 0 && take == n && pcm.size == n) pcm else pcm.copyOfRange(off, off + take)
+                    val res = vad.processFrame(slice, take)
+                    if (res.isSpeech) {
+                        if (!sawSpeech) {
+                            sawSpeech = true
+                            speechStartSample = (prevBuffered + off).coerceAtLeast(0)
                         }
-                        val text = cleanDecodedText(rec.getResult(stream).text)
-                        lastText = text
-                        val endpoint = rec.isEndpoint(stream)
-                        StreamStep(text = text, isEndpoint = endpoint)
-                    }.onFailure { err ->
-                        Log.w(TAG, "StreamSession.feedPcm16 error: ${err.message}")
-                    }.getOrElse {
-                        StreamStep(text = lastText, isEndpoint = false)
+                    }
+                    if (res.endpointCommitted) endpointHit = true
+                    off += take
+                }
+                if (endpointHit && sawSpeech && autoTranscribeOnEndpoint && !transcribedForCurrentSegment && bufferedCount >= MIN_TRANSCRIBE_SAMPLES) {
+                    transcribedForCurrentSegment = true
+                    audioToTranscribe = buffer.copyOf(bufferedCount)
+                } else if (
+                    sawSpeech &&
+                    !endpointHit &&
+                    !transcribedForCurrentSegment &&
+                    bufferedCount >= PARTIAL_MIN_SAMPLES &&
+                    SolSenseVoiceModelManager.isReady(appContext)
+                ) {
+                    val nowMs = SystemClock.elapsedRealtime()
+                    if (nowMs - lastPartialMs >= PARTIAL_INTERVAL_MS) {
+                        lastPartialMs = nowMs
+                        val maxWindowStart = (bufferedCount - PARTIAL_MAX_WINDOW_SAMPLES).coerceAtLeast(0)
+                        val speechBase = if (speechStartSample > PARTIAL_PRE_ROLL_SAMPLES &&
+                            (bufferedCount - (speechStartSample - PARTIAL_PRE_ROLL_SAMPLES)) >= PARTIAL_MIN_SAMPLES
+                        ) {
+                            speechStartSample - PARTIAL_PRE_ROLL_SAMPLES
+                        } else {
+                            0
+                        }
+                        val windowStart = maxOf(maxWindowStart, speechBase)
+                        partialSnapshot = buffer.copyOfRange(windowStart, bufferedCount)
                     }
                 }
             }
+            if (audioToTranscribe != null) {
+                // Full-context ITN pass + real-time Emotion -> 3D Pet Empathy Sync
+                val text = runCatching { transcribePcm16(audioToTranscribe!!) }.getOrDefault("")
+                synchronized(sessionLock) {
+                    if (!closed.get() && text.isNotEmpty()) {
+                        lastText = text
+                    }
+                }
+            } else if (partialSnapshot != null) {
+                // Supercharge #4: Live pseudo-streaming partial hypothesis outside sessionLock (~650 ms cadence)
+                val langId = SolSenseVoiceOnDeviceEngine.languageIdForCode(resolvePreferredLanguageCode())
+                val partialRes = runCatching {
+                    onDeviceEngine.transcribePartial(
+                        pcm16 = partialSnapshot!!,
+                        languageId = langId,
+                        withItn = false,
+                        minIntervalMs = 0L,
+                        maxWindowSec = PARTIAL_MAX_WINDOW_SEC,
+                        force = true,
+                    )
+                }.getOrNull()
+                val partialText = partialRes?.text?.let(::cleanDecodedText).orEmpty()
+                if (partialText.isNotBlank()) {
+                    synchronized(sessionLock) {
+                        if (!closed.get() && !transcribedForCurrentSegment) {
+                            lastText = partialText
+                        }
+                    }
+                }
+            }
+            return StreamStep(text = lastText, isEndpoint = endpointHit)
         }
 
-        /**
-         * Feeds compact trailing zero padding ([trailingSilenceMs], defaulting to 320 ms for live turns
-         * where VAD already streamed ~340 ms of real silence), drains decode, and releases native stream.
-         */
-        fun finish(trailingSilenceMs: Int = LIVE_TAIL_SILENCE_MS): String {
-            return rwLock.read {
-                synchronized(sessionLock) {
-                    if (closed.get() || sharedRecognizer !== rec) return@synchronized lastText
-                    val tailSamples = ((SAMPLE_RATE.toLong() * trailingSilenceMs.coerceIn(80, 1_000)) / 1_000L).toInt()
-                    val tailSilence = FloatArray(tailSamples)
-                    runCatching {
-                        stream.acceptWaveform(tailSilence, SAMPLE_RATE)
-                        stream.inputFinished()
-                        while (rec.isReady(stream)) {
-                            rec.decode(stream)
-                        }
-                        lastText = cleanDecodedText(rec.getResult(stream).text)
-                    }.onFailure {
-                        Log.w(TAG, "StreamSession.finish error: ${it.message}")
-                    }
-                    closeInternal()
-                    lastText
+        /** Flushes any buffered speech through full-context ITN decoding + emotion sync and closes cleanly. */
+        fun finish(@Suppress("UNUSED_PARAMETER") trailingSilenceMs: Int = LIVE_TAIL_SILENCE_MS): String {
+            val audioSnapshot: ShortArray?
+            synchronized(sessionLock) {
+                if (closed.get()) return lastText
+                audioSnapshot = if (!transcribedForCurrentSegment && bufferedCount >= MIN_TRANSCRIBE_SAMPLES) {
+                    transcribedForCurrentSegment = true
+                    buffer.copyOf(bufferedCount)
+                } else {
+                    null
                 }
             }
+            if (audioSnapshot != null) {
+                val decoded = runCatching { transcribePcm16(audioSnapshot) }.getOrDefault("")
+                if (decoded.isNotEmpty()) lastText = decoded
+            }
+            close()
+            return lastText
         }
 
         fun reset() {
-            rwLock.read {
-                synchronized(sessionLock) {
-                    if (closed.get() || sharedRecognizer !== rec) return@synchronized
-                    runCatching { rec.reset(stream) }
-                    lastText = ""
-                }
-            }
-        }
-
-        internal fun closeInternal() {
             synchronized(sessionLock) {
-                if (closed.compareAndSet(false, true)) {
-                    activeSessions.remove(this)
-                    runCatching { stream.release() }
-                }
+                if (closed.get()) return
+                bufferedCount = 0
+                sawSpeech = false
+                speechStartSample = -1
+                transcribedForCurrentSegment = false
+                lastPartialMs = 0L
+                lastText = ""
+                vad.reset()
+            }
+            if (onDeviceEngineLazy.isInitialized()) {
+                onDeviceEngine.resetPartialThrottle()
             }
         }
 
         override fun close() {
-            rwLock.read { closeInternal() }
+            if (!closed.compareAndSet(false, true)) return
+            synchronized(sessionLock) {
+                bufferedCount = 0
+                sawSpeech = false
+                speechStartSample = -1
+                transcribedForCurrentSegment = false
+                lastPartialMs = 0L
+                vad.reset()
+            }
+        }
+
+        private fun appendLocked(pcm: ShortArray, count: Int) {
+            val maxAllowed = MAX_BUFFER_SAMPLES - bufferedCount
+            if (maxAllowed <= 0) return
+            val take = minOf(count, maxAllowed)
+            val needed = bufferedCount + take
+            if (needed > buffer.size) {
+                val newCap = maxOf(buffer.size * 2, needed).coerceAtMost(MAX_BUFFER_SAMPLES)
+                buffer = buffer.copyOf(newCap)
+            }
+            System.arraycopy(pcm, 0, buffer, bufferedCount, take)
+            bufferedCount += take
         }
     }
 
     companion object {
         private const val TAG = "SolLocalNeuralAsr"
+        const val PROVIDER_SENSEVOICE_ONDEVICE_PRO = "sensevoice_ondevice_pro"
         const val SAMPLE_RATE = 16_000
-        // Live turns already stream ~280ms of real silence during TEN-VAD endpointing, so only 180ms
-        // tail padding is needed to flush X-ASR's lookahead (cutting another ~140-320ms per turn!).
-        // Offline WAV files with abrupt endings flush with 640ms.
-        internal const val LIVE_TAIL_SILENCE_MS = 180
+        internal const val LIVE_TAIL_SILENCE_MS = 420
         internal const val OFFLINE_TAIL_SILENCE_MS = 640
-        private const val INIT_RETRY_COOLDOWN_MS = 30_000L
-        internal const val ASR_ASSET_DIR = "sol_neural_voice/asr"
-        internal const val TRANSDUCER_ENCODER_FILE = "encoder.int8.onnx"
-        internal const val TRANSDUCER_DECODER_FILE = "decoder.onnx"
-        internal const val TRANSDUCER_JOINER_FILE = "joiner.int8.onnx"
-        internal const val MODEL_FILE = "model.int8.onnx" // legacy CTC fallback
-        internal const val TOKENS_FILE = "tokens.txt"
-
-        private val rwLock = ReentrantReadWriteLock()
-        private val activeSessions = Collections.newSetFromMap(ConcurrentHashMap<StreamSession, Boolean>())
-        @Volatile private var sharedRecognizer: OnlineRecognizer? = null
-        @Volatile private var sharedActiveProvider: String = "cpu"
-        @Volatile private var sharedInitFailedUntilMs = 0L
+        private const val MIN_TRANSCRIBE_SAMPLES = SAMPLE_RATE / 5 // 200 ms minimum
+        private const val PARTIAL_MIN_SAMPLES = SAMPLE_RATE / 2 // 500 ms minimum before first partial
+        private const val PARTIAL_PRE_ROLL_SAMPLES = SAMPLE_RATE * 3 / 10 // 300 ms pre-roll
+        private const val PARTIAL_MAX_WINDOW_SEC = 8.0f
+        private const val PARTIAL_MAX_WINDOW_SAMPLES = SAMPLE_RATE * 8 // 8 s trailing pseudo-streaming window
+        private const val PARTIAL_INTERVAL_MS = 650L
+        private const val MAX_BUFFER_SAMPLES = SAMPLE_RATE * 45 // 45 s safety cap
 
         private val CJK_SPACE_CJK = Regex("""([\u4E00-\u9FFF\u3400-\u4DBF])\s+(?=[\u4E00-\u9FFF\u3400-\u4DBF])""")
         private val SPACE_BEFORE_PUNCT = Regex("""\s+([，。！？；：、,.!?;:])""")
         private val SPACE_AFTER_FULLWIDTH_PUNCT = Regex("""([，。！？；：、])\s+""")
 
-        private val runtimeClassLoadable: Boolean by lazy {
-            runCatching {
-                Class.forName("com.k2fsa.sherpa.onnx.OnlineRecognizer", false, SolLocalNeuralAsr::class.java.classLoader)
-                true
-            }.getOrDefault(false)
-        }
+        /** True when On-Device SenseVoice-Small Pro, a BYOK Cloud ASR provider, OR Android built-in `SpeechRecognizer` is available. */
+        fun isAvailable(context: Context): Boolean =
+            SolSenseVoiceModelManager.isReady(context) || SolCloudAsrEngine.isAvailable(context)
 
-        private fun listAsrAssets(context: Context): Set<String>? {
-            if (!runtimeClassLoadable) return null
-            return runCatching { context.applicationContext.assets.list(ASR_ASSET_DIR)?.toSet() }.getOrNull()
-        }
+        /** True when the verified On-Device SenseVoice-Small Pro INT8 model is installed on disk. */
+        fun isOnDeviceProReady(context: Context): Boolean = SolSenseVoiceModelManager.isReady(context)
 
-        internal fun hasTransducerAssets(files: Set<String>): Boolean =
-            TRANSDUCER_ENCODER_FILE in files &&
-                TRANSDUCER_DECODER_FILE in files &&
-                TRANSDUCER_JOINER_FILE in files &&
-                TOKENS_FILE in files
-
-        internal fun hasLegacyCtcAssets(files: Set<String>): Boolean =
-            MODEL_FILE in files && TOKENS_FILE in files
-
-        /** True when sherpa-onnx classes are present and staged X-ASR Transducer or legacy CTC assets exist. */
-        fun isAvailable(context: Context): Boolean {
-            val files = listAsrAssets(context) ?: return false
-            return hasTransducerAssets(files) || hasLegacyCtcAssets(files)
-        }
+        /** True when direct PCM cloud transcription (without mic-bound SpeechRecognizer) is configured. */
+        fun hasDirectCloudAsr(context: Context): Boolean = SolCloudAsrEngine.hasCloudAsrConfigured(context)
 
         /**
-         * Normalizes SentencePiece `▁` token boundaries from X-ASR bilingual ZH+EN+Punct output:
-         * removes stray spaces between CJK characters and before punctuation while preserving natural
-         * spacing around English words (e.g. `"打开 WeChat 帮我查一下。"`).
+         * Normalizes bilingual ZH+EN+Punctuation transcript spacing: removes stray spaces between CJK
+         * characters and before punctuation while preserving natural spacing around English words.
          */
         internal fun cleanDecodedText(raw: String): String {
             if (raw.isBlank()) return ""
@@ -349,25 +375,36 @@ class SolLocalNeuralAsr(context: Context) {
             return s.trim()
         }
 
-        /** One-shot helper for QA instrumentation tests (reuses process-wide engine without destroying live pool). */
-        fun transcribeWavFileForTest(context: Context, wavPath: String): String {
-            val engine = SolLocalNeuralAsr(context)
-            return engine.transcribeWavFileForTest(wavPath)
-        }
-
-        private fun isMainThread(): Boolean = runCatching {
-            val main = Looper.getMainLooper()
-            main != null && Looper.myLooper() == main
-        }.getOrDefault(false)
+        fun transcribeWavFileForTest(context: Context, wavPath: String): String =
+            SolLocalNeuralAsr(context).transcribeWavFileForTest(wavPath)
 
         /**
          * Pure-JVM PCM16 RIFF/WAVE reader that handles arbitrary extra chunks (`LIST`/`JUNK`/`fact`),
          * downmixes multi-channel audio to mono, and linearly resamples to 16 kHz if needed.
          */
         internal fun parseWavPcm16Mono16k(wav: ByteArray): ShortArray {
-            if (wav.size < 44) return ShortArray(0)
-            if (String(wav, 0, 4, Charsets.US_ASCII) != "RIFF") return ShortArray(0)
-            if (String(wav, 8, 4, Charsets.US_ASCII) != "WAVE") return ShortArray(0)
+            val (mono, sampleRate) = parseWavPcm16MonoWithRate(wav)
+            if (mono.isEmpty() || sampleRate <= 0) return ShortArray(0)
+            if (sampleRate == SAMPLE_RATE) return mono
+            val outLen = ((mono.size.toLong() * SAMPLE_RATE) / sampleRate).toInt().coerceAtLeast(1)
+            val resampled = ShortArray(outLen)
+            val ratio = sampleRate.toDouble() / SAMPLE_RATE.toDouble()
+            for (i in 0 until outLen) {
+                val srcPos = i * ratio
+                val i0 = floor(srcPos).toInt().coerceIn(0, mono.size - 1)
+                val i1 = (i0 + 1).coerceAtMost(mono.size - 1)
+                val frac = srcPos - i0
+                val sample = mono[i0] * (1.0 - frac) + mono[i1] * frac
+                resampled[i] = sample.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            }
+            return resampled
+        }
+
+        /** Parses any canonical PCM16 RIFF/WAVE payload to mono shorts while returning its native sample rate. */
+        internal fun parseWavPcm16MonoWithRate(wav: ByteArray): Pair<ShortArray, Int> {
+            if (wav.size < 44) return ShortArray(0) to 0
+            if (String(wav, 0, 4, Charsets.US_ASCII) != "RIFF") return ShortArray(0) to 0
+            if (String(wav, 8, 4, Charsets.US_ASCII) != "WAVE") return ShortArray(0) to 0
 
             val bb = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN)
             var audioFormat = 1
@@ -402,10 +439,10 @@ class SolLocalNeuralAsr(context: Context) {
                 pos = nextPos.toInt()
             }
 
-            if (dataOffset < 0 || audioFormat != 1 || bitsPerSample != 16) return ShortArray(0)
+            if (dataOffset < 0 || audioFormat != 1 || bitsPerSample != 16) return ShortArray(0) to 0
             val bytesPerFrame = channels * 2
             val frameCount = dataSize / bytesPerFrame
-            if (frameCount <= 0) return ShortArray(0)
+            if (frameCount <= 0) return ShortArray(0) to 0
 
             val mono = ShortArray(frameCount)
             var idx = dataOffset
@@ -417,69 +454,19 @@ class SolLocalNeuralAsr(context: Context) {
                 }
                 mono[f] = (sum / channels).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
             }
-
-            if (sampleRate == SAMPLE_RATE) return mono
-            val outLen = ((frameCount.toLong() * SAMPLE_RATE) / sampleRate).toInt().coerceAtLeast(1)
-            val resampled = ShortArray(outLen)
-            val ratio = sampleRate.toDouble() / SAMPLE_RATE.toDouble()
-            for (i in 0 until outLen) {
-                val srcPos = i * ratio
-                val i0 = floor(srcPos).toInt().coerceIn(0, mono.size - 1)
-                val i1 = (i0 + 1).coerceAtMost(mono.size - 1)
-                val frac = srcPos - i0
-                val sample = mono[i0] * (1.0 - frac) + mono[i1] * frac
-                resampled[i] = sample.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-            }
-            return resampled
+            return mono to sampleRate
         }
     }
 }
 
 /**
- * Execution provider cascade & Qualcomm QNN Hexagon HTP NPU telemetry for all 4 `sherpa-onnx` neural voice stages.
- *
- * `sherpa-onnx-2.0.3.aar` natively compiles `XnnpackExecutionProvider` (ARM64 NEON/KleidiAI acceleration),
- * `QNNExecutionProvider`, and `NnapiExecutionProvider`. Every stage tries `xnnpack` first and falls back
- * seamlessly in milliseconds to `cpu` on devices/emulators where XNNPACK is unsupported.
+ * Lightweight SoC & voice runtime telemetry helper.
  */
 object SolNeuralExecutionProvider {
-    const val PROVIDER_XNNPACK = "xnnpack"
-    const val PROVIDER_CPU = "cpu"
-
-    private val QNN_HTP_LIBRARY_PATHS = listOf(
-        "/vendor/lib64/libQnnHtp.so",
-        "/odm/lib64/libQnnHtp.so",
-        "/system/vendor/lib64/libQnnHtp.so",
-        "/vendor/lib64/libQnnHtpV75Stub.so",
-        "/vendor/lib64/libQnnHtpV73Stub.so",
-    )
-
-    @Volatile private var cachedQnnAvailable: Boolean? = null
-
-    /** Ordered ONNX execution providers for FP32 models (Matcha, Vocos, Silero VAD, GTCRN): XNNPACK first, CPU fallback. */
-    fun providerCascade(): List<String> = listOf(PROVIDER_XNNPACK, PROVIDER_CPU)
-
-    /**
-     * Ordered ONNX execution providers for dynamic-quantized INT8 models (X-ASR encoder.int8.onnx, Kokoro model.int8.onnx):
-     * native ONNX Runtime MLAS CPU (`sdot`/`i8mm`) runs 2x-4x faster than XNNPACK by avoiding INT8 subgraph fragmentation!
-     */
-    fun int8ProviderCascade(): List<String> = listOf(PROVIDER_CPU, PROVIDER_XNNPACK)
-
-    /** Pure-JVM testable probe for Qualcomm Hexagon HTP NPU runtime (`libQnnHtp.so`). */
-    fun isQnnHtpAvailable(existsCheck: (String) -> Boolean): Boolean {
-        if (existsCheck === DEFAULT_EXISTS) {
-            cachedQnnAvailable?.let { return it }
-        }
-        val found = QNN_HTP_LIBRARY_PATHS.any { runCatching { existsCheck(it) }.getOrDefault(false) }
-        if (existsCheck === DEFAULT_EXISTS) cachedQnnAvailable = found
-        return found
-    }
-
-    fun isQnnHtpAvailable(): Boolean = isQnnHtpAvailable(DEFAULT_EXISTS)
-
-    private val DEFAULT_EXISTS: (String) -> Boolean = { path ->
-        runCatching { File(path).isFile }.getOrDefault(false)
-    }
+    const val PROVIDER_ONDEVICE_PRO = SolLocalNeuralAsr.PROVIDER_SENSEVOICE_ONDEVICE_PRO
+    const val PROVIDER_DSP = "dsp"
+    const val PROVIDER_CLOUD = "cloud"
+    const val PROVIDER_SYSTEM = "system"
 
     fun socLabel(): String = runCatching {
         val mfr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MANUFACTURER.orEmpty() else ""

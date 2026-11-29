@@ -334,10 +334,15 @@ object SolTheme {
 fun SolTheme(
     dark: Boolean = isSystemInDarkTheme(),
     reduceMotion: Boolean = false,
+    themePreset: SolThemePreset = SolThemePreset.ORBIT_CLASSIC,
+    uiStyle: SolUiStyle = SolUiStyle.STANDARD,
     content: @Composable () -> Unit,
 ) {
-    val colors = if (dark) SolDarkColors else SolLightColors
-    val materialColors = remember(colors) { solMaterialScheme(colors) }
+    val openSpec = remember(themePreset, dark, uiStyle) {
+        SolOpenSourceThemeEngine.resolvePalette(themePreset, dark, uiStyle)
+    }
+    val colors = remember(openSpec) { SolOpenSourceThemeEngine.toSolColors(openSpec) }
+    val materialColors = remember(colors, openSpec) { solMaterialScheme(colors, openSpec.onAccentContainer) }
     val layoutDirection = if (LocalContext.current.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
         LayoutDirection.Rtl
     } else {
@@ -347,6 +352,8 @@ fun SolTheme(
         LocalLayoutDirection provides layoutDirection,
         LocalSolColors provides colors,
         LocalSolReduceMotion provides reduceMotion,
+        LocalSolThemePreset provides themePreset,
+        LocalSolUiStyle provides uiStyle,
     ) {
         MaterialTheme(colorScheme = materialColors) {
             CompositionLocalProvider(LocalContentColor provides colors.ink, content = content)
@@ -354,9 +361,9 @@ fun SolTheme(
     }
 }
 
-private fun solMaterialScheme(c: SolColors): ColorScheme {
+private fun solMaterialScheme(c: SolColors, onContainerColor: Color? = null): ColorScheme {
     val base = if (c.isDark) darkColorScheme() else lightColorScheme()
-    val onContainer = if (c.isDark) Color(0xFFD2E3FC) else Color(0xFF041E49)
+    val onContainer = onContainerColor ?: if (c.isDark) Color(0xFFD2E3FC) else Color(0xFF041E49)
     return base.copy(
         primary = c.accent,
         onPrimary = c.onAccent,

@@ -1,8 +1,3 @@
-/*
- * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project
- * Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
- */
-
 package ai.sol.next.core.net
 
 import kotlinx.coroutines.runBlocking
@@ -61,9 +56,9 @@ class SolProviderGatewayTest {
     }
 
     @Test
-    fun parseProviderImportParsesDeepLinkBase64ConfigAndJson() {
+    fun parseCcSwitchImportParsesDeepLinkBase64ConfigAndJson() {
         val link = "ccswitch://v1/import?name=MySub2&endpoint=https%3A%2F%2Fsub2.demo.dev%2Fv1&apiKey=test_key_123&model=claude-sonnet-4-6&type=sub2api"
-        val parsed = SolProviderGateway.parseProviderImport(link)
+        val parsed = SolProviderGateway.parseCcSwitchImport(link)
         assertNotNull(parsed)
         assertEquals("MySub2", parsed!!.displayName)
         assertEquals("https://sub2.demo.dev/v1", parsed.baseUrl)
@@ -74,7 +69,7 @@ class SolProviderGatewayTest {
         val jsonCfg = """{"name":"MyNewApi","baseUrl":"https://api.new.test","apiKey":"tok_999","model":"deepseek-chat","protocol":"newapi"}"""
         val b64 = Base64.getUrlEncoder().withoutPadding().encodeToString(jsonCfg.toByteArray(Charsets.UTF_8))
         val packedLink = "solnext://v1/import?config=$b64"
-        val parsedPacked = SolProviderGateway.parseProviderImport(packedLink)
+        val parsedPacked = SolProviderGateway.parseCcSwitchImport(packedLink)
         assertNotNull(parsedPacked)
         assertEquals("MyNewApi", parsedPacked!!.displayName)
         assertEquals("https://api.new.test/v1", parsedPacked.baseUrl)

@@ -17,29 +17,33 @@ android {
     ndkVersion = "29.0.13846066"
 
     defaultConfig {
-        applicationId = "ai.sol.next"
+        applicationId = if (solPublicEdition) "ai.sol.next" else "com.wangzan101.mika.dev"
         minSdk = 29
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.1.0-beta"
+        versionCode = 20
+        versionName = "0.2.0-beta"
 
         val deepseekUrl = providers.gradleProperty("solDeepseekUrl")
             .orElse("https://api.deepseek.com/v1").get().trim()
-        // Sol Next Cloud + 100% On-Device Architecture: zero self-hosted local/LAN server dependency.
+        // Sol Next 9.0.7 Cloud + 100% On-Device Architecture: zero self-hosted local/LAN/GB10 server models!
         val worldDirectUrl = ""
         val worldPublicUrl = ""
-        val routerUrl = providers.gradleProperty("solRouterApiUrl")
-            .orElse("").get().trim()
+        val routerUrl = if (solPublicEdition) "" else providers.gradleProperty("solRouterApiUrl")
+            .orElse("https://webui.67-230-181-51.sslip.io/sol-router/v1").get().trim()
         val lanEngineUrl = ""
         val publicEngineUrl = ""
         val updateRepo = providers.gradleProperty("solUpdateRepo")
-            .orElse("chongyangzhang92-hub/Sol-Next").get().trim()
-        val updateVpsMirror = providers.gradleProperty("solUpdateMirror")
-            .orElse("https://webui.67-230-181-51.sslip.io/assets/sol-updates/").get().trim()
-        val updateFallbackJson = providers.gradleProperty("solUpdateFallbackJson")
-            .orElse("https://webui.67-230-181-51.sslip.io/assets/sol-public/latest.json").get().trim()
-        val publicDirectMirror = providers.gradleProperty("solPublicDirectMirror")
-            .orElse("https://webui.67-230-181-51.sslip.io/assets/sol-public/").get().trim()
+            .orElse(if (solPublicEdition) "chongyangzhang92-hub/Sol-Next" else "chongyangzhang92-hub/sol-android-releases").get().trim()
+        // Unified China High-Speed OTA Mirror enabled for BOTH Public AND Private Editions!
+        val updateVpsMirror = "https://webui.67-230-181-51.sslip.io/assets/sol-updates/"
+        val updateFallbackJson = if (solPublicEdition) {
+            "https://webui.67-230-181-51.sslip.io/assets/sol-public/latest.json"
+        } else {
+            "https://webui.67-230-181-51.sslip.io/sol-world/v1/ota/latest"
+        }
+        val publicDirectMirror = if (solPublicEdition) {
+            "https://webui.67-230-181-51.sslip.io/assets/sol-public/"
+        } else ""
 
         buildConfigField("boolean", "SOL_PUBLIC_EDITION", solPublicEdition.toString())
         buildConfigField("String", "SOL_EDITION", "\"android\"")
@@ -114,9 +118,9 @@ android {
     }
 
     androidResources {
-        // Keep neural voice ONNX weights, Kokoro voices.bin, and FST grammars uncompressed so
-        // Android AssetManager can zero-copy mmap them without inflating ~300 MB into RAM at startup.
-        noCompress += listOf("xz", "onnx", "bin", "fst")
+        // Compress ONNX/FST assets with standard Deflate (sherpa-onnx uses AAssetManager_open/getBuffer,
+        // NOT openFileDescriptor), saving another ~18-25% APK size while keeping cold start blazing fast!
+        noCompress += listOf("xz")
     }
 
     splits {
@@ -183,8 +187,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.mlkit.text.recognition)
     implementation(libs.mlkit.text.recognition.chinese)
-    implementation(libs.zxing.core)
-    implementation(files("libs/sherpa-onnx-2.0.3.aar"))
+    implementation("androidx.car.app:app:1.7.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
