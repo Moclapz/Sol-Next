@@ -1390,7 +1390,7 @@ class SolOsAccessibilityService : AccessibilityService() {
         while (cur != null && hops < maxHops) {
             if (isActionClickCapable(cur, longPress = false) && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                 val labelHint = cached?.let { "[${it.index}]${it.label}" } ?: q
-                return "Clicked directly via the system control tree "$labelHint""
+                return "Clicked directly via the system control tree \"$labelHint\""
             }
             cur = cur.parent
             hops++
@@ -1459,7 +1459,7 @@ class SolOsAccessibilityService : AccessibilityService() {
                 .ifEmpty { target.contentDescription?.toString()?.trim().orEmpty() }
                 .ifEmpty { target.viewIdResourceName?.substringAfterLast('/').orEmpty() }
                 .ifEmpty { "($xNorm,$yNorm)" }
-            return "Precisely clicked via the touch-free control tree "${lbl.take(28)}""
+            return "Precisely clicked via the touch-free control tree \"${lbl.take(28)}\""
         }
         return null
     }
@@ -1520,7 +1520,7 @@ class SolOsAccessibilityService : AccessibilityService() {
         while (cur != null && hops < 6) {
             if (cur.isLongClickable && cur.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)) {
                 val labelHint = cached?.let { "[${it.index}]${it.label}" } ?: q
-                return "Long-pressed "$labelHint" natively in one step via the system control tree"
+                return "Long-pressed \"$labelHint\" natively in one step via the system control tree"
             }
             cur = cur.parent
             hops++
@@ -2429,9 +2429,9 @@ class SolOsAccessibilityService : AccessibilityService() {
             performLongClickTextOnDisplay(displayId, q)?.let { return it }
         }
         val px = findTextCenterPxOnDisplay(displayId, q)
-            ?: return "No long-pressable element containing "$q" found"
+            ?: return "No long-pressable element containing \"$q\" found"
         val ok = performLongPressPx(px.first.toFloat(), px.second.toFloat(), durationMs, displayId)
-        return if (ok) "Long-pressed "$q" precisely @px(${px.first},${px.second}) ${durationMs.coerceIn(450L, 5_000L)}ms" else "Long-press on "$q" cancelled by system"
+        return if (ok) "Long-pressed \"$q\" precisely @px(${px.first},${px.second}) ${durationMs.coerceIn(450L, 5_000L)}ms" else "Long-press on \"$q\" cancelled by system"
     }
 
     /**
@@ -2643,7 +2643,7 @@ class SolOsAccessibilityService : AccessibilityService() {
             if (px != null && w > 0 && h > 0) {
                 val nx = ((px.first.toFloat() / (w - 1).coerceAtLeast(1)) * 999f).roundToInt().coerceIn(0, 999)
                 val ny = ((px.second.toFloat() / (h - 1).coerceAtLeast(1)) * 999f).roundToInt().coerceIn(0, 999)
-                return performTapNorm(nx, ny, displayId) + " (element "$q")"
+                return performTapNorm(nx, ny, displayId) + " (element \"$q\")"
             }
         }
         return null
@@ -2663,9 +2663,9 @@ class SolOsAccessibilityService : AccessibilityService() {
         val target = indexedLive ?: findBestMatchingAcrossRoots(roots, q, preferEditable, w, h)
         if (target == null) {
             if (cached != null) {
-                return performTapNorm(cached.cx, cached.cy, displayId) + " (Rust index [${cached.index}] "${cached.label}")"
+                return performTapNorm(cached.cx, cached.cy, displayId) + " (Rust index [${cached.index}] \"${cached.label}\")"
             }
-            return "No UI element containing "$q" found"
+            return "No UI element containing \"$q\" found"
         }
 
         if (preferEditable && target.isEditable && displayId == Display.DEFAULT_DISPLAY) {
@@ -2676,7 +2676,7 @@ class SolOsAccessibilityService : AccessibilityService() {
         while (cur != null && hops < 5) {
             if (cur.isClickable && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                 val hint = cached?.let { "[${it.index}]${it.label}" } ?: q
-                return "Natively clicked "$hint""
+                return "Natively clicked \"$hint\""
             }
             cur = cur.parent
             hops++
@@ -2686,9 +2686,9 @@ class SolOsAccessibilityService : AccessibilityService() {
         if (!r.isEmpty && w > 0 && h > 0) {
             val nx = ((r.centerX().toFloat() / (w - 1).coerceAtLeast(1)) * 999f).roundToInt().coerceIn(0, 999)
             val ny = ((r.centerY().toFloat() / (h - 1).coerceAtLeast(1)) * 999f).roundToInt().coerceIn(0, 999)
-            return performTapNorm(nx, ny, displayId) + " (element "$q")"
+            return performTapNorm(nx, ny, displayId) + " (element \"$q\")"
         }
-        return "No clickable coordinates found for "$q""
+        return "No clickable coordinates found for \"$q\""
     }
 
     fun performTypeText(
@@ -3187,7 +3187,7 @@ class SolOsAccessibilityService : AccessibilityService() {
         }
 
         internal fun openAppOnMain(app: Context, query: String): String {
-            val (pkg, label) = resolveInstalledPackage(app, query) ?: return "No installed app matching "$query" found"
+            val (pkg, label) = resolveInstalledPackage(app, query) ?: return "No installed app matching \"$query\" found"
             val intent = if (pkg == "com.android.settings") {
                 // Avoid Android 15 Settings trampoline (`Activity has been started, finishing`); land cleanly on Settings Home!
                 Intent(Settings.ACTION_SETTINGS).apply {
@@ -3206,7 +3206,7 @@ class SolOsAccessibilityService : AccessibilityService() {
             val launcherCtx: Context = instance ?: app
             runCatching { launcherCtx.startActivity(intent) }
                 .onFailure { app.startActivity(intent) }
-            return "Opened "$label" ($pkg)"
+            return "Opened \"$label\" ($pkg)"
         }
 
         internal fun listInstalledAppsSummary(app: Context, maxCount: Int = 40): String {

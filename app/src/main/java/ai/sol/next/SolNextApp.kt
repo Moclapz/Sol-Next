@@ -740,6 +740,10 @@ class SolNextApp : Application() {
 
     val session: SolSessionHub by lazy { SolSessionHub(this) }
 
+    val backgroundTasks: ai.sol.next.session.SolBackgroundTasks by lazy {
+        ai.sol.next.session.SolBackgroundTasks(this)
+    }
+
     val liveVoice: ai.sol.next.voice.SolLiveVoiceEngine by lazy { ai.sol.next.voice.SolLiveVoiceEngine(this) }
 
     private val _routerStats = MutableStateFlow(SolMeshClient.RouterTelemetry(false))
@@ -779,10 +783,11 @@ class SolNextApp : Application() {
             }
         }
 
-        // Start foldable hinge tracker, permission guardian, and Harmony headless screen off UI thread
+        // Start foldable hinge tracker, permission guardian, background voice task registry, and Harmony headless screen off UI thread
         appScope.launch(Dispatchers.Default) {
             // Ensure compiled personal knowledge skills are indexed into skillBook off main thread
             runCatching { knowledgeCompiler }
+            runCatching { backgroundTasks }
             // Sub2API gateway stays strictly local/offline until the user explicitly binds a server (no auto backend call).
             runCatching { foldableTracker.start() }
             runCatching { permissionGuardian.start() }

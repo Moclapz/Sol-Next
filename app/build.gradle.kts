@@ -131,8 +131,8 @@ android {
     sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/solKernelJni"))
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 
     buildFeatures {
@@ -168,7 +168,7 @@ if (solDistributionAssetsDir != null) {
 }
 
 kotlin {
-    jvmToolchain(17)
+    jvmToolchain(21)
 }
 
 dependencies {
@@ -190,12 +190,25 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
 }
 
+val cargoBinDir = File(System.getProperty("user.home"), ".cargo/bin")
+val resolvedCargoExe: String? = File(cargoBinDir, "cargo").takeIf { it.isFile && it.canExecute() }?.absolutePath
+    ?: (System.getenv("PATH") ?: "")
+        .split(File.pathSeparator)
+        .asSequence()
+        .filter { it.isNotBlank() }
+        .map { File(it, "cargo") }
+        .firstOrNull { it.isFile && it.canExecute() }
+        ?.absolutePath
+val resolvedNdkDir: File? = runCatching { android.ndkDirectory }.getOrNull()?.takeIf { it.isDirectory }
+val canBuildRustSolKernel: Boolean = resolvedCargoExe != null && resolvedNdkDir != null
+
 val buildRustSolKernel by tasks.registering(Exec::class) {
     val crate = rootProject.file("rust/sol-kernel")
     val builderCrate = rootProject.file("rust/sol-builder")
     val output = layout.buildDirectory.dir("generated/solKernelJni")
     val appId = android.defaultConfig.applicationId ?: "ai.sol.next"
     val editionTag = if (solPublicEdition) "public" else "private"
+    onlyIf { canBuildRustSolKernel }
     inputs.files(fileTree(crate) { include("src/**", "shaders/**", "build.rs", "Cargo.toml", "Cargo.lock") })
     inputs.files(fileTree(builderCrate) { include("src/**", "Cargo.toml", "Cargo.lock") })
     inputs.property("editionTag", editionTag)
@@ -207,17 +220,17 @@ val buildRustSolKernel by tasks.registering(Exec::class) {
     }
     outputs.dir(output)
     workingDir(rootProject.projectDir)
-    val cargoBinDir = File(System.getProperty("user.home"), ".cargo/bin")
-    val cargoExe = File(cargoBinDir, "cargo").takeIf { it.isFile }?.absolutePath ?: "cargo"
+    val cargoExe = resolvedCargoExe ?: "cargo"
     val currentPath = System.getenv("PATH") ?: ""
     if (cargoBinDir.isDirectory && !currentPath.split(File.pathSeparator).contains(cargoBinDir.absolutePath)) {
         environment("PATH", "${cargoBinDir.absolutePath}${File.pathSeparator}$currentPath")
     }
+    val ndkPath = resolvedNdkDir?.absolutePath ?: ""
     val cmd = mutableListOf(
         cargoExe, "run", "--release",
         "--manifest-path", rootProject.file("rust/sol-builder/Cargo.toml").absolutePath,
         "--",
-        "--ndk", android.ndkDirectory.absolutePath,
+        "--ndk", ndkPath,
         "--output", output.get().asFile.absolutePath,
         "--package-name", appId,
         "--cert-sha256", solCertSha256,
@@ -229,7 +242,9 @@ val buildRustSolKernel by tasks.registering(Exec::class) {
     commandLine(cmd)
 }
 tasks.named("preBuild").configure {
-    dependsOn(buildRustSolKernel)
+    if (canBuildRustSolKernel) {
+        dependsOn(buildRustSolKernel)
+    }
     if (solDistributionAssetsDir != null) {
         dependsOn(copySolDistributionAssets)
     }

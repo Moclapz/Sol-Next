@@ -180,7 +180,7 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
                 cwd = rec.defaultWorkspace,
                 online = false,
                 lastError = null,
-                lines = it.lines + DesktopConsoleLine(++lineCounter, "system", "✓ Paired computer "${rec.machineName}" (AES-256-GCM end-to-end encryption) — handshaking…"),
+                lines = it.lines + DesktopConsoleLine(++lineCounter, "system", "✓ Paired computer \"${rec.machineName}\" (AES-256-GCM end-to-end encryption) — handshaking…"),
             )
         }
         startPollingActive()
@@ -301,16 +301,16 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
         allow: Boolean?,
     ): String = withContext(Dispatchers.IO) {
         val machine = _state.value.activeMachine
-            ?: return@withContext "No computer paired yet. Run the 1-line command on the computer to start the Sol desktop hub, then paste the pairing link in the phone's "Remote coding" screen."
+            ?: return@withContext "No computer paired yet. Run the 1-line command on the computer to start the Sol desktop hub, then paste the pairing link in the phone's \"Remote coding\" screen."
         when (op.lowercase()) {
             "status" -> {
                 sendCommand(buildJsonObject { put("op", "status") })
                 delay(450L)
                 val s = _state.value
-                "Computer: ${machine.machineName} (${if (s.online) \"Online · ${s.transportLabel}\" else \"Waiting to connect\"})\n" +
+                "Computer: ${machine.machineName} (${if (s.online) "Online · ${s.transportLabel}" else "Waiting to connect"})\n" +
                     "Working directory: ${s.cwd.ifBlank { machine.defaultWorkspace }}\n" +
-                    "Available CLIs: ${s.installedClis.joinToString(\", \")}\n" +
-                    "Current status: ${if (s.busy) \"Running ${s.selectedCli.label}\" else \"Idle and ready\"}"
+                    "Available CLIs: ${s.installedClis.joinToString(", ")}\n" +
+                    "Current status: ${if (s.busy) "Running ${s.selectedCli.label}" else "Idle and ready"}"
             }
             "run" -> {
                 if (prompt.isBlank()) return@withContext "ERROR: prompt must not be empty"
@@ -325,11 +325,11 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
                         if (workspace.isNotBlank()) put("workspace", workspace)
                     },
                 )
-                if (!ok) return@withContext "Run failed: could not reach computer "${machine.machineName}" — please check that sol-bridge.mjs is online on the computer."
+                if (!ok) return@withContext "Run failed: could not reach computer \"${machine.machineName}\" — please check that sol-bridge.mjs is online on the computer."
                 // Wait briefly for initial streaming output so the user immediately hears/sees live progress
                 delay(1_200L)
                 val tail = _state.value.lines.takeLast(6).joinToString("\n") { it.text }.take(900)
-                "Task sent encrypted to ${kind.label} on computer "${machine.machineName}" (${_state.value.transportLabel}).\n" +
+                "Task sent encrypted to ${kind.label} on computer \"${machine.machineName}\" (${_state.value.transportLabel}).\n" +
                     if (tail.isNotBlank()) "Latest live output:\n$tail" else "Running in the background — you will be notified as soon as it finishes or needs approval."
             }
             "git_diff" -> {
@@ -340,7 +340,7 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
             "approve" -> {
                 val id = approvalId.ifBlank { _state.value.pendingApproval?.id.orEmpty() }
                 respondApproval(id, allow ?: true)
-                if (allow != false) "Sent "allow execution" authorisation to the computer." else "Sent a "refuse" instruction to the computer."
+                if (allow != false) "Sent \"allow execution\" authorisation to the computer." else "Sent a \"refuse\" instruction to the computer."
             }
             "interrupt" -> {
                 sendInterrupt()

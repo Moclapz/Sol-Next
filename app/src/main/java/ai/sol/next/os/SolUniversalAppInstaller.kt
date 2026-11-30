@@ -69,9 +69,9 @@ class SolUniversalAppInstaller(context: Context) {
         when (op.lowercase()) {
             "check_installed" -> {
                 val pkg = resolvePackage(appName, packageName)
-                if (pkg.isBlank()) "No known package name for "$appName" in the built-in catalogue — you can search the store directly with install_store."
-                else if (isPackageInstalled(pkg)) ""${appName.ifBlank { pkg }}" ($pkg) is already installed on the phone — you can open it directly."
-                else ""${appName.ifBlank { pkg }}" ($pkg) is not installed yet."
+                if (pkg.isBlank()) "No known package name for \"$appName\" in the built-in catalogue — you can search the store directly with install_store."
+                else if (isPackageInstalled(pkg)) "\"${appName.ifBlank { pkg }}\" ($pkg) is already installed on the phone — you can open it directly."
+                else "\"${appName.ifBlank { pkg }}\" ($pkg) is not installed yet."
             }
             "install_store" -> openStoreToInstall(appName, packageName)
             "install_apk_url" -> downloadAndLaunchInstaller(apkUrl, appName)
@@ -85,7 +85,7 @@ class SolUniversalAppInstaller(context: Context) {
         val cleanName = appName.trim()
         val pkg = resolvePackage(cleanName, explicitPkg)
         if (pkg.isNotBlank() && isPackageInstalled(pkg)) {
-            return ""${cleanName.ifBlank { pkg }}" is already installed — no need to install again, just open it!"
+            return "\"${cleanName.ifBlank { pkg }}\" is already installed — no need to install again, just open it!"
         }
         val launcherCtx: Context = SolOsAccessibilityService.instance ?: appContext
         val uris = buildList {
@@ -110,7 +110,7 @@ class SolUniversalAppInstaller(context: Context) {
                 }.getOrDefault(false)
             }
             if (started) {
-                return "Opened the app store install page on the phone (${cleanName.ifBlank { pkg }}) — now tap the "Install / Get" button on the page to finish installing!"
+                return "Opened the app store install page on the phone (${cleanName.ifBlank { pkg }}) — now tap the \"Install / Get\" button on the page to finish installing!"
             }
         }
         return "Install failed: no usable app store found on the phone. You can give me an official HTTPS APK download link or a GitHub Release repo name and I'll download and install it for you."
@@ -129,7 +129,7 @@ class SolUniversalAppInstaller(context: Context) {
                 Uri.parse("package:${appContext.packageName}"),
             ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
             runCatching { (SolOsAccessibilityService.instance ?: appContext).startActivity(permIntent) }
-            return@withContext "Please enable "Allow apps from this source" on the system page that popped up, then tell me again and the install will continue automatically."
+            return@withContext "Please enable \"Allow apps from this source\" on the system page that popped up, then tell me again and the install will continue automatically."
         }
         val outDir = File(appContext.cacheDir, "sol-updates").apply { mkdirs() }
         val safeBase = displayName.replace(Regex("[^A-Za-z0-9._-]"), "").take(24).ifBlank { "app" }
@@ -173,7 +173,7 @@ class SolUniversalAppInstaller(context: Context) {
         if (launchErr != null) {
             "APK downloaded (${bytes / (1024 * 1024)} MB · SHA256:$digestHex…), but opening the system installer failed: $launchErr"
         } else {
-            "✓ APK downloaded safely (${(bytes / 1048576.0).let { \"%.1f\".format(it) }} MB · SHA256:$digestHex…) and the official system install confirmation is open — please confirm the install!"
+            "✓ APK downloaded safely (${(bytes / 1048576.0).let { "%.1f".format(it) }} MB · SHA256:$digestHex…) and the official system install confirmation is open — please confirm the install!"
         }
     }
 
@@ -200,7 +200,7 @@ class SolUniversalAppInstaller(context: Context) {
             .firstOrNull { clean.isBlank() || it.name.contains(clean, ignoreCase = true) }
             ?: return "No matching local APK file found: $clean"
         val err = launchSystemPackageInstaller(target)
-        return if (err == null) "✓ System installer opened to install "${target.name}" — please confirm the install!" else "Failed to open the installer: $err"
+        return if (err == null) "✓ System installer opened to install \"${target.name}\" — please confirm the install!" else "Failed to open the installer: $err"
     }
 
     private fun launchSystemPackageInstaller(apkFile: File): String? {

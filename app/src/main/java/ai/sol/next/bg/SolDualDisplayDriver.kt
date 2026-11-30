@@ -141,7 +141,7 @@ class SolDualDisplayDriver(
                 val top = vd.topPackage().ifBlank { pkg }
                 onVirtualStateChanged(true, top)
                 SolDualMindTelemetry.global.setBackgroundDisplayActive(true, top)
-                "Launched "$pkg" directly on the background virtual display"
+                "Launched \"$pkg\" directly on the background virtual display"
             } else null
         },
         launchUriPreferringBg = { action, uri ->
@@ -1065,7 +1065,7 @@ class SolDualDisplayDriver(
             onVirtualStateChanged(true, top)
             SolDualMindTelemetry.global.setBackgroundDisplayActive(true, top)
             return@withContext if (launched) {
-                "Background virtual display #${vd.displayId} activated (${vd.width}×${vd.height}), running "Settings" in the background — main screen undisturbed."
+                "Background virtual display #${vd.displayId} activated (${vd.width}×${vd.height}), running \"Settings\" in the background — main screen undisturbed."
             } else {
                 "Background virtual display #${vd.displayId} created, but launching the test page returned an error."
             }
@@ -1083,11 +1083,11 @@ class SolDualDisplayDriver(
             SolDualMindTelemetry.global.setBackgroundDisplayActive(true, "com.android.settings")
             return@withContext when (ch) {
                 SolLocalVirtualScreen.LaunchChannel.INDEPENDENT_OFFSCREEN ->
-                    "🟢 HarmonyOS no-ADB background independent virtual display #${localVs.activeIndependentDisplayId()} activated, running "Settings" in the background — main screen undisturbed!"
+                    "🟢 HarmonyOS no-ADB background independent virtual display #${localVs.activeIndependentDisplayId()} activated, running \"Settings\" in the background — main screen undisturbed!"
                 SolLocalVirtualScreen.LaunchChannel.HARMONY_MINI_FREEFORM ->
-                    "🟡 HarmonyOS no-ADB freeform window launched "Settings" (for a 100% hidden background screen, tap "No-pairing-code 5555" to upgrade to uid=2000)"
+                    "🟡 HarmonyOS no-ADB freeform window launched \"Settings\" (for a 100% hidden background screen, tap \"No-pairing-code 5555\" to upgrade to uid=2000)"
                 SolLocalVirtualScreen.LaunchChannel.MAIN_DISPLAY_FALLBACK ->
-                    "Launched "Settings" (this ROM limits no-ADB cross-screen — tap "No-pairing-code 5555" to unlock a 100% background independent screen)"
+                    "Launched \"Settings\" (this ROM limits no-ADB cross-screen — tap \"No-pairing-code 5555\" to unlock a 100% background independent screen)"
             }
         }
         "Background phone assistant not connected yet — please enable wireless debugging or the no-ADB local virtual display first."
@@ -1328,12 +1328,12 @@ class SolDualDisplayDriver(
                         (beforeFrame.isNotEmpty() && ai.sol.next.core.graph.SolActionContractVerifier.dHashHammingDistance(beforeFrame, postDragFrame) >= 2) ||
                         (beforeFp.isEmpty() && beforeFrame.isEmpty())
                     if (!dragMoved) {
-                        return@withContext "Reached the bottom of the list — no control containing "$clean" found (scrolled ${attempt + 1} times)"
+                        return@withContext "Reached the bottom of the list — no control containing \"$clean\" found (scrolled ${attempt + 1} times)"
                     }
                 }
             }
         }
-        "No control containing "$clean" found (auto-scrolled locally $tries times)"
+        "No control containing \"$clean\" found (auto-scrolled locally $tries times)"
     }
 
     override suspend fun waitForText(text: String, timeoutMs: Long): String = withContext(Dispatchers.IO) {
@@ -1342,9 +1342,7 @@ class SolDualDisplayDriver(
         val cap = timeoutMs.coerceIn(200L, 4_000L)
         val initial = readUiGraphSummarySuspend()
         if (initial.contains(clean, ignoreCase = true)) {
-            return@withContext "Found "$clean"
-[Screen]
-${initial.take(900)}"
+            return@withContext "Found \"$clean\"\n[Screen]\n${initial.take(900)}"
         }
         val vd = activeOrReconnectVirtualDisplay()
         val targetDisplayId = vd?.displayId ?: activeLocalBgDisplayId()
@@ -1357,22 +1355,18 @@ ${initial.take(900)}"
                 val woke = awaitUiChangeEvent(targetDisplayId, remaining.coerceAtMost(350L))
                 val dump = readUiGraphSummarySuspend()
                 if (dump.contains(clean, ignoreCase = true)) {
-                    return@withContext "⚡ Event-driven instant hit on "$clean"
-[Screen]
-${dump.take(900)}"
+                    return@withContext "⚡ Event-driven instant hit on \"$clean\"\n[Screen]\n${dump.take(900)}"
                 }
                 if (!woke && android.os.SystemClock.uptimeMillis() >= deadline) break
             } else {
                 delay(minOf(60L, remaining))
                 val dump = readUiGraphSummarySuspend()
                 if (dump.contains(clean, ignoreCase = true)) {
-                    return@withContext "Found "$clean"
-[Screen]
-${dump.take(900)}"
+                    return@withContext "Found \"$clean\"\n[Screen]\n${dump.take(900)}"
                 }
             }
         }
-        "Timed out waiting for "$clean" (${cap}ms)"
+        "Timed out waiting for \"$clean\" (${cap}ms)"
     }
 
     override fun capabilitySummary(): String {
@@ -1589,8 +1583,7 @@ ${dump.take(900)}"
             if (!a11yDump.isNullOrBlank()) {
                 return "mode=background_virtual_display\n$a11yDump"
             }
-            return "mode=background_virtual_display display=${vd.displayId} foreground=$top screen=${vd.width}x${vd.height}
-(No text tree parsed — call os_see_screen to see the visual screen)"
+            return "mode=background_virtual_display display=${vd.displayId} foreground=$top screen=${vd.width}x${vd.height}\n(No text tree parsed — call os_see_screen to see the visual screen)"
         }
         val localBgId = activeLocalBgDisplayId()
         if (localBgId > Display.DEFAULT_DISPLAY) {
@@ -1639,8 +1632,7 @@ ${dump.take(900)}"
         if (!a11yDump.isNullOrBlank()) {
             return "mode=background_virtual_display\n$a11yDump"
         }
-        return "mode=background_virtual_display display=${vd.displayId} foreground=$top screen=${vd.width}x${vd.height}
-(No text tree parsed — call os_see_screen to see the visual screen)"
+        return "mode=background_virtual_display display=${vd.displayId} foreground=$top screen=${vd.width}x${vd.height}\n(No text tree parsed — call os_see_screen to see the visual screen)"
     }
 
     private suspend fun readVirtualDisplayOcrBoxesSummary(vd: SolVirtualDisplay, topPkg: String): String? {
@@ -1848,7 +1840,7 @@ ${dump.take(900)}"
                         vd.performNodeAction(clean, SolShellUiTree.ACTION_LONG_CLICK) == 1
                     ) {
                         refreshTopPackageAsync(vd)
-                        return@withContext "Long-pressed "$clean" in one step via the a11y direct kernel"
+                        return@withContext "Long-pressed \"$clean\" in one step via the a11y direct kernel"
                     }
                 }
                 // Tier 1-3: Exact raw pixel hardware long-press with Rust v3.20 keepalive heartbeats
@@ -1857,13 +1849,13 @@ ${dump.take(900)}"
                     val ok = vd.injectLongPressPx(px.first, px.second, dur)
                     refreshTopPackageAsync(vd)
                     return@withContext if (ok) {
-                        "Long-pressed "$clean" in one precise step on the background virtual display @px(${px.first},${px.second}) ${dur}ms"
+                        "Long-pressed \"$clean\" in one precise step on the background virtual display @px(${px.first},${px.second}) ${dur}ms"
                     } else {
-                        "Failed to long-press "$clean" on the background virtual display"
+                        "Failed to long-press \"$clean\" on the background virtual display"
                     }
                 }
                 if (xNorm !in 0..999 || yNorm !in 0..999) {
-                    return@withContext "No long-pressable element containing "$clean" found — call os_see_screen to locate coordinates"
+                    return@withContext "No long-pressable element containing \"$clean\" found — call os_see_screen to locate coordinates"
                 }
             }
             if (xNorm in 0..999 && yNorm in 0..999) {
@@ -1929,7 +1921,7 @@ ${dump.take(900)}"
             }
             if (startPx == null) {
                 return@withContext if (fQuery.isNotEmpty()) {
-                    "No drag-start element "$fQuery" found — call os_see_screen to locate the start coordinates"
+                    "No drag-start element \"$fQuery\" found — call os_see_screen to locate the start coordinates"
                 } else {
                     "Invalid drag params: missing start fromQuery or (x1, y1)"
                 }
@@ -1942,7 +1934,7 @@ ${dump.take(900)}"
             }
             if (endPx == null) {
                 return@withContext if (tQuery.isNotEmpty()) {
-                    "No drag-end element "$tQuery" found — call os_see_screen to locate the end coordinates"
+                    "No drag-end element \"$tQuery\" found — call os_see_screen to locate the end coordinates"
                 } else {
                     "Invalid drag params: missing end toQuery or (x2, y2)"
                 }
@@ -1976,7 +1968,7 @@ ${dump.take(900)}"
                 effectiveHold, effectiveMove, effectiveSettle,
                 displayId = localBgId,
             )
-            return@withContext if (ok) "Dragged "$fQuery" -> "$tQuery" in one precise step" else "Drag cancelled by system"
+            return@withContext if (ok) "Dragged \"$fQuery\" -> \"$tQuery\" in one precise step" else "Drag cancelled by system"
         }
         if (x1 in 0..999 && y1 in 0..999 && x2 in 0..999 && y2 in 0..999) {
             return@withContext a11y.performDragNorm(x1, y1, x2, y2, effectiveHold, effectiveMove, effectiveSettle, displayId = localBgId)
@@ -2177,12 +2169,12 @@ ${dump.take(900)}"
             if (direct.targetFoundEditable && direct.verified) {
                 val tag = direct.label.ifBlank { cleanQ.ifBlank { "Input field" } }
                 if (!submit) {
-                    return@withContext "⚡ Filled without touch "$tag" -> ✓ post-write assertion passed [VD_DIRECT_SET_TEXT] (${text.length} chars)"
+                    return@withContext "⚡ Filled without touch \"$tag\" -> ✓ post-write assertion passed [VD_DIRECT_SET_TEXT] (${text.length} chars)"
                 }
                 val liveA11y = SolOsAccessibilityService.instance ?: a11y
                 val submitted = submitAfterTypeOnDisplay(vd, liveA11y, targetDisp)
                 if (!submitted) return@withContext "Failed: text entered but submit not triggered"
-                return@withContext "⚡ Filled without touch "$tag" (${text.length} chars) -> submit triggered, result pending verification"
+                return@withContext "⚡ Filled without touch \"$tag\" (${text.length} chars) -> submit triggered, result pending verification"
             }
         }
 
@@ -2356,7 +2348,7 @@ ${dump.take(900)}"
                 val ok = tapVdCoordImeSafe(vd, som.xNorm, som.yNorm)
                 refreshTopPackageAsync(vd)
                 return@withContext if (ok) {
-                    "Clicked precisely via visual ID [#V${som.id}] "${som.label}" @(${som.xNorm},${som.yNorm})"
+                    "Clicked precisely via visual ID [#V${som.id}] \"${som.label}\" @(${som.xNorm},${som.yNorm})"
                 } else {
                     "Failed to click visual ID [#V${som.id}] on the background virtual display"
                 }
@@ -2383,7 +2375,7 @@ ${dump.take(900)}"
                     return@withContext "⚡ On-device auto-dismissed popup and hit directly: $it"
                 }
             }
-            return@withContext "Background virtual display: no control containing "$clean" found — call os_scroll_find_click or os_see_screen to locate by visual ID [#V]"
+            return@withContext "Background virtual display: no control containing \"$clean\" found — call os_scroll_find_click or os_see_screen to locate by visual ID [#V]"
         }
         // Tier 2 (Zero-ADB / Display 0 Full-Speed Accuracy Path): SoM #V + Multi-Display A11y + Smart Inflate Wait + Popup Shield!
         val localBgId = activeLocalBgDisplayId()
@@ -2392,7 +2384,7 @@ ${dump.take(900)}"
         if (a11y != null) {
             resolveSomElement(clean)?.let { som ->
                 val tapRes = a11y.performTapNorm(som.xNorm, som.yNorm, localBgId)
-                return@withContext "Clicked precisely via visual ID [#V${som.id}] "${som.label}" @(${som.xNorm},${som.yNorm}) -> $tapRes"
+                return@withContext "Clicked precisely via visual ID [#V${som.id}] \"${som.label}\" @(${som.xNorm},${som.yNorm}) -> $tapRes"
             }
             a11y.performClickTextCandidates(candidates, displayId = localBgId)?.let { return@withContext it }
             // Only wait for Activity inflation if an app/deeplink/semantic launch occurred within the last 1000ms!
@@ -2422,7 +2414,7 @@ ${dump.take(900)}"
                 }
                 if (ocrHit != null) {
                     val tapOut = a11y.performTapNorm(ocrHit.xNorm, ocrHit.yNorm, localBgId)
-                    return@withContext "⚡ No-ADB local virtual display visual OCR click "${ocrHit.text}" @(${ocrHit.xNorm},${ocrHit.yNorm}) -> $tapOut"
+                    return@withContext "⚡ No-ADB local virtual display visual OCR click \"${ocrHit.text}\" @(${ocrHit.xNorm},${ocrHit.yNorm}) -> $tapOut"
                 }
             }
             return@withContext a11y.performClickText(clean, displayId = localBgId)
@@ -2437,10 +2429,10 @@ ${dump.take(900)}"
                 val ok = ai.sol.next.os.SolTouchGuardOverlay.withActivePassThrough {
                     helperHub.runShellCommand("input tap $px $py")?.first == 0
                 }
-                if (ok) return@withContext "Clicked "$clean" via the a11y direct kernel @(${center.first},${center.second})"
+                if (ok) return@withContext "Clicked \"$clean\" via the a11y direct kernel @(${center.first},${center.second})"
             }
         }
-        "No control "$clean" found (currently in no-permission direct mode — use semantic direct access or a Deep-Link, or enable Accessibility in Settings)"
+        "No control \"$clean\" found (currently in no-permission direct mode — use semantic direct access or a Deep-Link, or enable Accessibility in Settings)"
     }
 
     private fun tryFastA11yCandidatesOnVd(
@@ -2462,7 +2454,7 @@ ${dump.take(900)}"
             val a11yPx = a11y.findTextCenterPxOnDisplay(vd.displayId, q)
             if (a11yPx != null && vd.injectTapPx(a11yPx.first, a11yPx.second)) {
                 refreshTopPackageAsync(vd)
-                return "Clicked "$q" at precise pixels on the background virtual display @px(${a11yPx.first},${a11yPx.second})"
+                return "Clicked \"$q\" at precise pixels on the background virtual display @px(${a11yPx.first},${a11yPx.second})"
             }
         }
         return null
@@ -2544,7 +2536,7 @@ ${dump.take(900)}"
                 ) {
                     refreshTopPackageAsync(vd)
                     if (verifyPureClickChange()) {
-                        return "Clicked "$q" natively via the a11y direct kernel"
+                        return "Clicked \"$q\" natively via the a11y direct kernel"
                     }
                 }
             }
@@ -2557,7 +2549,7 @@ ${dump.take(900)}"
                         awaitDisplay0TypingPauseIfLegacyVd(vd.displayId)
                         if (vd.injectTapPx(a11yPx.first, a11yPx.second)) {
                             refreshTopPackageAsync(vd)
-                            return "Clicked "$q" at precise pixels on the background virtual display @px(${a11yPx.first},${a11yPx.second})"
+                            return "Clicked \"$q\" at precise pixels on the background virtual display @px(${a11yPx.first},${a11yPx.second})"
                         }
                     }
                 }
@@ -2586,7 +2578,7 @@ ${dump.take(900)}"
                     if (changed) {
                         anchorCache.recordSuccess(topPkgForAnchor, q, anchor.xNorm, anchor.yNorm, bucket)
                         refreshTopPackageAsync(vd)
-                        return "⚡ Hit "$q" directly via the self-healing anchor cache @(${anchor.xNorm},${anchor.yNorm})"
+                        return "⚡ Hit \"$q\" directly via the self-healing anchor cache @(${anchor.xNorm},${anchor.yNorm})"
                     } else {
                         anchorCache.recordFailure(topPkgForAnchor, q, bucket)
                         anchorCache.recordDeadTap(topPkgForAnchor, anchor.xNorm, anchor.yNorm, bucket)
@@ -2611,7 +2603,7 @@ ${dump.take(900)}"
                     vd.performNodeAction(q, SolShellUiTree.ACTION_CLICK) == 1
                 ) {
                     refreshTopPackageAsync(vd)
-                    return "Clicked "$q" natively via the a11y direct kernel"
+                    return "Clicked \"$q\" natively via the a11y direct kernel"
                 }
             }
         }
@@ -2624,7 +2616,7 @@ ${dump.take(900)}"
                 val center = matchNodesByQuery(cachedNodes, q)
                 if (center != null && tapVdCoordImeSafe(vd, center.first, center.second)) {
                     refreshTopPackageAsync(vd)
-                    return "Clicked "$q" via the a11y direct kernel @(${center.first},${center.second})"
+                    return "Clicked \"$q\" via the a11y direct kernel @(${center.first},${center.second})"
                 }
             }
         }
@@ -2647,7 +2639,7 @@ ${dump.take(900)}"
                 if (tapVdCoordImeSafe(vd, visualHit.xNorm, visualHit.yNorm)) {
                     anchorCache.recordSuccess(topPkgForAnchor, visualHit.matchedQuery, visualHit.xNorm, visualHit.yNorm, bucket)
                     refreshTopPackageAsync(vd)
-                    return "Clicked "${visualHit.label}" precisely via visual fusion on the background virtual display [#V${visualHit.id}]@(${visualHit.xNorm},${visualHit.yNorm})"
+                    return "Clicked \"${visualHit.label}\" precisely via visual fusion on the background virtual display [#V${visualHit.id}]@(${visualHit.xNorm},${visualHit.yNorm})"
                 }
             }
         }
@@ -2660,7 +2652,7 @@ ${dump.take(900)}"
                     val fuzzyCenter = matchNodesByQuery(cachedNodes, compact)
                     if (fuzzyCenter != null && tapVdCoordImeSafe(vd, fuzzyCenter.first, fuzzyCenter.second)) {
                         refreshTopPackageAsync(vd)
-                        return "Clicked "$q" via on-device self-healing fuzzy match @(${fuzzyCenter.first},${fuzzyCenter.second})"
+                        return "Clicked \"$q\" via on-device self-healing fuzzy match @(${fuzzyCenter.first},${fuzzyCenter.second})"
                     }
                 }
             }
@@ -2671,7 +2663,7 @@ ${dump.take(900)}"
                 val xmlCenter = findTextCenterInXml(xml, q, vd.width, vd.height)
                 if (xmlCenter != null && tapVdCoordImeSafe(vd, xmlCenter.first, xmlCenter.second)) {
                     refreshTopPackageAsync(vd)
-                    return "Clicked "$q" on the background virtual display @(${xmlCenter.first},${xmlCenter.second})"
+                    return "Clicked \"$q\" on the background virtual display @(${xmlCenter.first},${xmlCenter.second})"
                 }
             }
         }
@@ -2921,11 +2913,11 @@ ${dump.take(900)}"
                 onVirtualStateChanged(true, pkg)
                 SolDualMindTelemetry.global.setBackgroundDisplayActive(true, pkg)
                 refreshTopPackageAsync(vd)
-                val adNote = if (dismissed != null) " · auto-skipped "$dismissed"" else ""
-                return@withContext "Launched "$label" ($pkg) on the background independent display$adNote"
+                val adNote = if (dismissed != null) " · auto-skipped \"$dismissed\"" else ""
+                return@withContext "Launched \"$label\" ($pkg) on the background independent display$adNote"
             }
             if (resolved == null) {
-                return@withContext "No installed app matching "$clean" found"
+                return@withContext "No installed app matching \"$clean\" found"
             }
             // Virtual Display launch failed for an installed app -> release empty VD & fall back cleanly to Display 0!
             Log.w(TAG, "vd.startApp($pkg) failed on display #${vd.displayId}; releasing VD & falling back cleanly to Display 0")
@@ -2938,7 +2930,7 @@ ${dump.take(900)}"
             }
             val fallbackOk = !fallbackRes.contains("failed", ignoreCase = true) && !fallbackRes.startsWith("Not found")
             return@withContext if (fallbackOk) {
-                "Background independent display cannot launch "$label" directly — switched to the main screen: $fallbackRes"
+                "Background independent display cannot launch \"$label\" directly — switched to the main screen: $fallbackRes"
             } else {
                 fallbackRes
             }
@@ -2965,7 +2957,7 @@ ${dump.take(900)}"
                     SolLocalVirtualScreen.LaunchChannel.HARMONY_MINI_FREEFORM -> "Background mini window"
                     SolLocalVirtualScreen.LaunchChannel.MAIN_DISPLAY_FALLBACK -> "Main screen direct"
                 }
-                return@withContext "$chTag launched "${resolved.second}" (${resolved.first})"
+                return@withContext "$chTag launched \"${resolved.second}\" (${resolved.first})"
             }
         }
         val mainRes = SolOsAccessibilityService.openAppOnMain(app, clean)
@@ -3009,7 +3001,7 @@ ${dump.take(900)}"
                 val dismissed = dismissTransientSplashPopups(vd)
                 SolOsAccessibilityService.registerVirtualDisplayGeometry(vd.displayId, vd.width, vd.height)
                 refreshTopPackageAsync(vd)
-                val adNote = if (dismissed != null) " · ⚡ on-device auto-skipped "$dismissed"" else ""
+                val adNote = if (dismissed != null) " · ⚡ on-device auto-skipped \"$dismissed\"" else ""
                 return@withContext "⚡ Deep-Link direct success: ${resolved.description}$adNote"
             }
         } else {
@@ -3115,7 +3107,7 @@ ${dump.take(900)}"
             if (!clicked) break
             invalidateTreeCache()
             SolDualMindTelemetry.global.recordStep(
-                decision = "⚡ On-device reflection auto-skipped "$matchedLabel"",
+                decision = "⚡ On-device reflection auto-skipped \"$matchedLabel\"",
                 success = true,
                 mode = ai.sol.next.core.brain.DualMindMode.SYSTEM0_SKILL,
                 activeApp = vd.topPackage(),
@@ -3408,7 +3400,7 @@ ${dump.take(900)}"
 
     override suspend fun replyNotification(senderHint: String, message: String): String = withContext(Dispatchers.IO) {
         ai.sol.next.personal.SolNoticeListenerService.replyToNotification(app, senderHint, message)
-            ?: "No directly replyable message from "$senderHint" in the notification shade — please open the app to reply"
+            ?: "No directly replyable message from \"$senderHint\" in the notification shade — please open the app to reply"
     }
 
     override suspend fun readVerificationCode(sourceHint: String): String = withContext(Dispatchers.IO) {
@@ -3441,21 +3433,21 @@ ${dump.take(900)}"
                     "Failed: saving a credential needs a service and a secret"
                 } else {
                     val rec = credentialVault.save(service, account, secret, note)
-                    "✓ Hardware-encrypted and saved "${rec.service}" account=${rec.account.ifBlank { "-" }} (id=${rec.id})"
+                    "✓ Hardware-encrypted and saved \"${rec.service}\" account=${rec.account.ifBlank { "-" }} (id=${rec.id})"
                 }
             }
             "get", "read", "lookup" -> {
                 val rec = credentialVault.lookup(service.ifBlank { account })
-                    ?: return@withContext "Not found in the local encrypted keychain: "${service.ifBlank { account }}""
+                    ?: return@withContext "Not found in the local encrypted keychain: \"${service.ifBlank { account }}\""
                 val handle = "vault://${rec.id}"
                 val secretLen = rec.secret.length
-                "✓ Keychain hit "${rec.service}" | handle=$handle | account=${rec.account.ifBlank { "-" }} | credential encrypted (length=${secretLen} chars, plaintext never returned)${if (rec.note.isNotBlank()) " | note=${rec.note}" else ""}"
+                "✓ Keychain hit \"${rec.service}\" | handle=$handle | account=${rec.account.ifBlank { "-" }} | credential encrypted (length=${secretLen} chars, plaintext never returned)${if (rec.note.isNotBlank()) " | note=${rec.note}" else ""}"
             }
             "delete", "del", "remove" -> {
-                if (credentialVault.delete(service)) "✓ Deleted "$service" from the encrypted keychain"
-                else "No entry "$service" found to delete"
+                if (credentialVault.delete(service)) "✓ Deleted \"$service\" from the encrypted keychain"
+                else "No entry \"$service\" found to delete"
             }
-            else -> "Failed: unknown keychain operation "$op"; supported: list/get/save/delete"
+            else -> "Failed: unknown keychain operation \"$op\"; supported: list/get/save/delete"
         }
     }
 
@@ -3849,7 +3841,7 @@ ${dump.take(900)}"
                 if (dispatched) delay(if (_zeroAnimationActive.value) 55L else 95L)
                 return@withContext ai.sol.next.core.agent.GroundedActionResult(
                     ok = dispatched,
-                    summary = if (dispatched) "✓ Precisely clicked #$id "${shellNode.label}" @($nx,$ny) via the kernel direct path" else "Failed: click on #$id failed",
+                    summary = if (dispatched) "✓ Precisely clicked #$id \"${shellNode.label}\" @($nx,$ny) via the kernel direct path" else "Failed: click on #$id failed",
                     method = "shell_handle_click",
                     tappedCoord = nx to ny,
                 )
@@ -3861,7 +3853,7 @@ ${dump.take(900)}"
                 val ok = !raw.contains("failed", ignoreCase = true) && !raw.contains("cancel", ignoreCase = true) && !raw.startsWith("OS driver not connected")
                 return@withContext ai.sol.next.core.agent.GroundedActionResult(
                     ok = ok,
-                    summary = if (ok) "✓ Visually fine-tuned click on #$id "${som.label}" @(${som.xNorm},${som.yNorm})" else raw,
+                    summary = if (ok) "✓ Visually fine-tuned click on #$id \"${som.label}\" @(${som.xNorm},${som.yNorm})" else raw,
                     method = "som_coord",
                     tappedCoord = som.xNorm to som.yNorm,
                 )
@@ -4130,7 +4122,7 @@ ${dump.take(900)}"
                     if (!submit) {
                         return@withContext ai.sol.next.core.agent.GroundedActionResult(
                             ok = true,
-                            summary = "✓ Focused #$id "$lbl" -> $typeOut",
+                            summary = "✓ Focused #$id \"$lbl\" -> $typeOut",
                             method = "shell_handle_type_verified",
                             verifiedReadback = readback,
                         )
@@ -4149,7 +4141,7 @@ ${dump.take(900)}"
                     }
                     return@withContext ai.sol.next.core.agent.GroundedActionResult(
                         ok = submitted,
-                        summary = if (submitted) "✓ Focused #$id "$lbl" -> $typeOut -> submitted" else "Failed: text entered but submit failed",
+                        summary = if (submitted) "✓ Focused #$id \"$lbl\" -> $typeOut -> submitted" else "Failed: text entered but submit failed",
                         method = "shell_handle_type_submit",
                         verifiedReadback = readback,
                     )
@@ -4244,7 +4236,7 @@ ${dump.take(900)}"
                     if (!pageMoved) {
                         return@withContext ai.sol.next.core.agent.GroundedActionResult(
                             ok = false,
-                            summary = "Reached the list edge — "$clean" not found (scrolled ${page + 1} times)",
+                            summary = "Reached the list edge — \"$clean\" not found (scrolled ${page + 1} times)",
                             method = "grounded_scroll_edge",
                             scrollState = "AT_EDGE",
                         )
@@ -4253,7 +4245,7 @@ ${dump.take(900)}"
             }
             return@withContext ai.sol.next.core.agent.GroundedActionResult(
                 ok = false,
-                summary = "Still not found after scrolling $pages screens: "$clean"",
+                summary = "Still not found after scrolling $pages screens: \"$clean\"",
                 method = "grounded_scroll_miss",
                 scrollState = "MOVED",
             )
@@ -4388,7 +4380,7 @@ ${dump.take(900)}"
             }
         }
         val statusTag = when {
-            hitStop -> "Stopped on stop-word "$stopNeedle""
+            hitStop -> "Stopped on stop-word \"$stopNeedle\""
             hitEdge -> "Stopped at the list edge"
             else -> "Completed $scrolledCount screens of continuous collection"
         }

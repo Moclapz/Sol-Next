@@ -2135,7 +2135,7 @@ private fun EssentialCalendarPanel(app: SolNextApp, palette: OrbitPalette) {
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = "No events today — tap "+ Add event" at the top right to add a local reminder.",
+                text = "No events today — tap \"+ Add event\" at the top right to add a local reminder.",
                 style = SolType.Caption.copy(fontSize = 13.sp),
                 color = palette.ink3,
             )

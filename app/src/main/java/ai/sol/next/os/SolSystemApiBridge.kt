@@ -357,7 +357,7 @@ class SolSystemApiBridge(
                 app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$encoded")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 true
             }.getOrDefault(false)
-            if (ok) return "Map direct: $place" to "Jumped straight to the map location "$place" via the system geo Deep-Link interface"
+            if (ok) return "Map direct: $place" to "Jumped straight to the map location \"$place\" via the system geo Deep-Link interface"
         }
         val urlMatch = Regex("^(?:请|帮我)?(?:打开网址|访问网址|打开网页|访问)\\s*(https?://\\S+|[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}(?:/\\S*)?)[。！!]?$", RegexOption.IGNORE_CASE).find(raw)
         if (urlMatch != null) {
@@ -381,7 +381,7 @@ class SolSystemApiBridge(
                 if (pkg != null && pkg.first != app.packageName && SAFE_PACKAGE_NAME_REGEX.matches(pkg.first)) {
                     val res = shellRunner("am force-stop ${pkg.first}")
                     if (res != null && res.first == 0) {
-                        return "Force-stop ${pkg.second}" to "Closed "${pkg.second}" via the system am force-stop interface (${pkg.first})"
+                        return "Force-stop ${pkg.second}" to "Closed \"${pkg.second}\" via the system am force-stop interface (${pkg.first})"
                     }
                 }
             }
@@ -402,12 +402,12 @@ class SolSystemApiBridge(
             if (rx.matches(raw)) {
                 val (act, label) = pair
                 val bgOk = launchUriPreferringBg?.invoke(act, null) == true
-                if (bgOk) return "Open $label" to "Jumped straight to "$label" on the background virtual display via the system Intent interface"
+                if (bgOk) return "Open $label" to "Jumped straight to \"$label\" on the background virtual display via the system Intent interface"
                 val ok = runCatching {
                     app.startActivity(Intent(act).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     true
                 }.getOrDefault(false)
-                if (ok) return "Open $label" to "Opened "$label" directly via the system Intent interface"
+                if (ok) return "Open $label" to "Opened \"$label\" directly via the system Intent interface"
             }
         }
 
@@ -427,7 +427,7 @@ class SolSystemApiBridge(
                     if (intent != null) {
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         val ok = runCatching { app.startActivity(intent); true }.getOrDefault(false)
-                        if (ok) return "Launch ${resolved.second}" to "Launched "${resolved.second}" directly via the system PackageManager interface (${resolved.first})"
+                        if (ok) return "Launch ${resolved.second}" to "Launched \"${resolved.second}\" directly via the system PackageManager interface (${resolved.first})"
                     }
                 }
             }
@@ -453,7 +453,7 @@ class SolSystemApiBridge(
             if (resolved != null && resolved.activityInfo?.packageName != app.packageName) {
                 app.startActivity(intent)
                 val label = runCatching { resolved.loadLabel(app.packageManager).toString() }.getOrDefault("Built-in system AI assistant")
-                return "Jumped straight to "$label" ($act) via the phone system interface"
+                return "Jumped straight to \"$label\" ($act) via the phone system interface"
             }
         }
         "No built-in system voice assistant component detected"

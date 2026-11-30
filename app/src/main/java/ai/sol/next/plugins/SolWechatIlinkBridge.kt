@@ -164,7 +164,7 @@ class SolWechatIlinkBridge(
                 app.session.turnOutcomes.firstOrNull { it.turnId == turnId }
             }
             val reply = when {
-                outcome == null -> "Task still running — see the full result in Sol Next's "History report archive" on the phone."
+                outcome == null -> "Task still running — see the full result in Sol Next's \"History report archive\" on the phone."
                 !outcome.error.isNullOrBlank() -> "Run hit an exception: ${outcome.error}"
                 outcome.reply.isNotBlank() -> outcome.reply
                 else -> "Task finished."

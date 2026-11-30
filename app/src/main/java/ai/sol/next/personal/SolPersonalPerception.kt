@@ -375,7 +375,7 @@ class SolPersonalPerception(
         if (urgentNotice != null && !SENSITIVE_REGEX.containsMatchIn(urgentNotice)) {
             val k = "notice|${urgentNotice.take(36)}"
             if (autoLearnedKeys.add(k)) {
-                runCatching { twin.addFact("Self-memory: important schedule/reminder "${urgentNotice.take(64)}"", "待办") }
+                runCatching { twin.addFact("Self-memory: important schedule/reminder \"${urgentNotice.take(64)}\"", "待办") }
             }
         }
     }

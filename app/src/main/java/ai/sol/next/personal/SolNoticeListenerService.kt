@@ -223,7 +223,7 @@ class SolNoticeListenerService : NotificationListenerService() {
                 }
                 RemoteInput.addResultsToIntent(arrayOf(match.remoteInput), fill, bundle)
                 match.actionIntent.send(context.applicationContext, 0, fill)
-                "⚡ Zero-UI notification reply succeeded (15ms · no need to open the app): replied to "${match.sender}": "${cleanMsg.take(60)}""
+                "⚡ Zero-UI notification reply succeeded (15ms · no need to open the app): replied to \"${match.sender}\": \"${cleanMsg.take(60)}\""
             }.getOrNull()
         }
 

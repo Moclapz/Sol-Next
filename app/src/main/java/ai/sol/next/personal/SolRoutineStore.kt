@@ -334,7 +334,7 @@ class SolRoutineStore internal constructor(
         fun validateSafePrompt(text: String): String? {
             if (text.isBlank()) return null
             val hit = HIGH_RISK_ROUTINE_REGEX.find(text)?.value ?: return null
-            return "For safety, scheduled auto tasks can't include payment or destructive actions like "$hit""
+            return "For safety, scheduled auto tasks can't include payment or destructive actions like \"$hit\""
         }
 
         fun defaultStarterTemplates(): List<SolRoutine> = listOf(

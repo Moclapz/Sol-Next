@@ -184,7 +184,7 @@ object SolOnDeviceVoiceBrain {
                 app.titansMemory.memories.value.take(3).map { it.content.take(36) }
             }.getOrDefault(emptyList())
             val reply = if (recent.isEmpty()) {
-                "Your local memory has no saved notes yet — just say "remember something for me"."
+                "Your local memory has no saved notes yet — just say \"remember something for me\"."
             } else {
                 "Here are your recent notes: " + recent.joinToString("；") + "。"
             }
@@ -322,10 +322,10 @@ object SolOnDeviceVoiceBrain {
                 "Sounds like you're giving it your all today — take a deep breath and relax. Tell me your to-dos or anything you want to remember and I'll save it to your local memory. No rush."
             }
             inTaskMode -> {
-                "Got your command: "${text.take(24)}". I'm running in pure on-device, no-API voice mode — opening apps, launching the virtual display, going back, changing volume, checking battery, or setting a countdown all work right away; for complex multi-step cross-app visual work, enable a built-in or custom cloud model in Settings."
+                "Got your command: \"${text.take(24)}\". I'm running in pure on-device, no-API voice mode — opening apps, launching the virtual display, going back, changing volume, checking battery, or setting a countdown all work right away; for complex multi-step cross-app visual work, enable a built-in or custom cloud model in Settings."
             }
             else -> {
-                "I heard you: "${text.take(28)}". I'm running offline in built-in on-device realtime voice mode — no cloud API needed. You can ask me to save this, check the time and battery, do quick math, or switch to Task mode to control apps and the virtual display."
+                "I heard you: \"${text.take(28)}\". I'm running offline in built-in on-device realtime voice mode — no cloud API needed. You can ask me to save this, check the time and battery, do quick math, or switch to Task mode to control apps and the virtual display."
             }
         }
     }

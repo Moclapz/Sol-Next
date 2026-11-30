@@ -557,6 +557,7 @@ fun SolDawnOrbitVoiceStage(
     onSpeakText: (String) -> Unit = {},
     onCopyText: (String) -> Unit = {},
 ) {
+    val i18n = ai.sol.next.i18n.LocalSolStrings.current
     val reduceMotion = SolTheme.reduceMotion
     val phase = voiceState.phase
     val isError = phase == SolLiveVoiceEngine.VoicePhase.ERROR || !voiceState.errorMessage.isNullOrBlank()

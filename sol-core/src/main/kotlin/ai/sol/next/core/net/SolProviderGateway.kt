@@ -127,6 +127,21 @@ object SolProviderGateway {
             hint = "DeepSeek 官方高速直连，低延迟高性价比",
         ),
         ProviderPreset(
+            id = "gemini",
+            label = "Google Gemini",
+            badge = "Official API",
+            defaultBaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
+            defaultModel = "gemini-2.5-flash",
+            protocol = PROTO_OPENAI,
+            quickModels = listOf(
+                "gemini-2.5-flash",
+                "gemini-2.5-pro",
+                "gemini-2.5-flash-lite",
+                "gemini-2.0-flash",
+            ),
+            hint = "Official Google Gemini OpenAI-compatible endpoint (generativelanguage.googleapis.com/v1beta/openai)",
+        ),
+        ProviderPreset(
             id = "openai",
             label = "OpenAI",
             badge = "官方直连",
@@ -244,9 +259,16 @@ object SolProviderGateway {
             }
         }
         val uri = runCatching { URI(u) }.getOrNull()
+        val host = uri?.host?.lowercase(Locale.ROOT).orEmpty()
         val path = uri?.path?.trimEnd('/').orEmpty()
         if (path.isEmpty()) {
-            u = "$u/v1"
+            u = if (host == "generativelanguage.googleapis.com") {
+                "$u/v1beta/openai"
+            } else {
+                "$u/v1"
+            }
+        } else if (host == "generativelanguage.googleapis.com" && (path.equals("/v1beta", ignoreCase = true) || path.equals("/v1", ignoreCase = true))) {
+            u = "${u.dropLast(path.length)}/v1beta/openai"
         }
         return u
     }

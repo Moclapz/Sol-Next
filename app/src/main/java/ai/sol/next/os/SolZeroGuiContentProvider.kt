@@ -92,9 +92,9 @@ class SolZeroGuiContentProvider(
             }
         }
         return if (results.isEmpty()) {
-            if (q.isEmpty()) "No phone numbers in contacts" else "No contact matching "$q" found"
+            if (q.isEmpty()) "No phone numbers in contacts" else "No contact matching \"$q\" found"
         } else {
-            "✓ Zero-UI contacts lookup (${results.size} entries):\n${results.joinToString(\"\n\")}"
+            "✓ Zero-UI contacts lookup (${results.size} entries):\n${results.joinToString("\n")}"
         }
     }
 
@@ -140,7 +140,7 @@ class SolZeroGuiContentProvider(
         return if (rows.isEmpty()) {
             "No calendar events in the next ${daysAhead.coerceIn(1, 30)} days"
         } else {
-            "✓ Zero-UI schedule lookup (next ${daysAhead.coerceIn(1, 30)} days · ${rows.size} entries):\n${rows.joinToString(\"\n\")}"
+            "✓ Zero-UI schedule lookup (next ${daysAhead.coerceIn(1, 30)} days · ${rows.size} entries):\n${rows.joinToString("\n")}"
         }
     }
 
@@ -180,9 +180,9 @@ class SolZeroGuiContentProvider(
             }
         }
         return if (rows.isEmpty()) {
-            if (q.isEmpty()) "Inbox has no SMS" else "No SMS containing "$q" found in the inbox"
+            if (q.isEmpty()) "Inbox has no SMS" else "No SMS containing \"$q\" found in the inbox"
         } else {
-            "✓ Zero-UI SMS read (${rows.size} messages):\n${rows.joinToString(\"\n\")}"
+            "✓ Zero-UI SMS read (${rows.size} messages):\n${rows.joinToString("\n")}"
         }
     }
 
@@ -225,7 +225,7 @@ class SolZeroGuiContentProvider(
     suspend fun launchAppShortcut(appPackageOrName: String, shortcutQuery: String): String = withContext(Dispatchers.IO) {
         val targetPkg = resolvePackageName(appPackageOrName)
         if (targetPkg.isBlank()) {
-            return@withContext "No installed app matching "$appPackageOrName" found"
+            return@withContext "No installed app matching \"$appPackageOrName\" found"
         }
         val la = runCatching { app.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps }.getOrNull()
         if (la != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
@@ -242,7 +242,7 @@ class SolZeroGuiContentProvider(
                 val cleanQ = shortcutQuery.trim()
                 if (cleanQ.isEmpty() || cleanQ.equals("list", ignoreCase = true)) {
                     val lines = shortcuts.take(10).map { "• ${it.shortLabel ?: it.id} (id=${it.id})" }
-                    return@withContext "✓ App Shortcuts available for $targetPkg:\n${lines.joinToString(\"\n\")}"
+                    return@withContext "✓ App Shortcuts available for $targetPkg:\n${lines.joinToString("\n")}"
                 }
                 val hit = shortcuts.firstOrNull {
                     it.shortLabel?.toString()?.contains(cleanQ, ignoreCase = true) == true ||
@@ -255,7 +255,7 @@ class SolZeroGuiContentProvider(
                         true
                     }.getOrDefault(false)
                     if (launched) {
-                        return@withContext "✓ Reached "${hit.shortLabel ?: hit.id}" ($targetPkg) via App Shortcut with zero taps"
+                        return@withContext "✓ Reached \"${hit.shortLabel ?: hit.id}\" ($targetPkg) via App Shortcut with zero taps"
                     }
                 }
             }
@@ -266,10 +266,10 @@ class SolZeroGuiContentProvider(
             val safeUri = dl.uri.filterNot { it == '\'' || it == '\n' || it == '\r' || it == '\u0000' }
             val shellRes = shellRunner("am start -a android.intent.action.VIEW -d '$safeUri'")
             if (shellRes?.first == 0) {
-                return@withContext "✓ Reached "${dl.appLabel}" (${dl.uri}) via deep link with zero UI"
+                return@withContext "✓ Reached \"${dl.appLabel}\" (${dl.uri}) via deep link with zero UI"
             }
         }
-        "No App Shortcut for $targetPkg matching "$shortcutQuery" found (tip: with a non-default launcher this needs shell permission, or use a deep link instead)"
+        "No App Shortcut for $targetPkg matching \"$shortcutQuery\" found (tip: with a non-default launcher this needs shell permission, or use a deep link instead)"
     }
 
     /** Lightweight JSON-RPC 2.0 direct MCP / Web-API bridge (zero screen touch, SSRF-hardened). */

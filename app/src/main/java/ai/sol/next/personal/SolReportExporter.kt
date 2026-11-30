@@ -66,7 +66,7 @@ object SolReportExporter {
                     ok = true,
                     displayPath = "Downloads/SolNext/$safeName",
                     uri = uri,
-                    message = "✓ Exported to "Downloads/SolNext/$safeName"",
+                    message = "✓ Exported to \"Downloads/SolNext/$safeName\"",
                 )
             } catch (t: Throwable) {
                 resolver.delete(uri, null, null)

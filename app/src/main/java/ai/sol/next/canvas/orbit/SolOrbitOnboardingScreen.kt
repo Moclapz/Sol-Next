@@ -193,8 +193,6 @@ fun SolOrbitOnboardingScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OrbitOnboardingStepHeader(palette = palette, activeStep = 2)
-
                 // Centered iconic 96dp 3D Research Spirit Fox Logo over soft ambient radial glow
                 Box(
                     modifier = Modifier

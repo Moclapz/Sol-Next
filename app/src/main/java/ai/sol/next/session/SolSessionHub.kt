@@ -52,7 +52,14 @@ import java.util.UUID
  * live video stream + interactive touch/swipe controls, high-risk confirmation gate,
  * and `deepseek-flash` + GB10 `OmniHub 6.1` Simultaneous Fast/Slow Dual-Mind orchestrator.
  */
-class SolSessionHub(private val app: SolNextApp) {
+class SolSessionHub(
+    private val app: SolNextApp,
+    val dedicatedThreadId: String? = null,
+) {
+    fun sessionThread(): ai.sol.next.core.chat.SolConversationStore.ConversationThread =
+        dedicatedThreadId?.let { id -> app.conversations.threads.value.firstOrNull { it.id == id } }
+            ?: app.conversations.activeThread()
+
     data class ConfirmationPrompt(
         val id: String,
         val title: String,
@@ -546,10 +553,7 @@ class SolSessionHub(private val app: SolNextApp) {
         }
         previous?.complete(false)
         SolBgTaskService.notifyConfirmationNeeded(app, cleanTitle, cleanDetail)
-        if (shouldAutoSpeakTaskNow()) {
-            val cat = ai.sol.next.core.agent.SolSensitiveGuard.inferCategory(cleanTitle, cleanDetail)
-            app.voiceSpeaker.speak("This involves ${cat.label} — please confirm on screen whether to allow it.", force = true)
-        }
+        // Exact-once voice announcement for NEEDS_APPROVAL is handled by app.backgroundTasks (with its reported flag).
         return try {
             withTimeoutOrNull(CONFIRMATION_TIMEOUT_MS) { deferred.await() } == true
         } finally {
@@ -784,12 +788,22 @@ class SolSessionHub(private val app: SolNextApp) {
         val clean = correction.trim()
         if (clean.isEmpty()) return
 
-        // If a high-risk safety confirmation banner is currently waiting, allow direct voice/text confirmation or rejection!
-        if (_pendingConfirmation.value != null) {
+        // Route pending approval / answer responses through SolBackgroundTasks first (enforcing the money safety rule:
+        // money/payment confirmations are never approved via voice or text steer).
+        val bgHandled = runCatching { app.backgroundTasks.tryHandleVoiceResponse(clean) }.getOrNull()
+        if (!bgHandled.isNullOrBlank()) {
+            return
+        }
+        val pending = _pendingConfirmation.value
+        if (pending != null) {
             val lower = clean.lowercase()
+            val isPayment = ai.sol.next.core.agent.SolSensitiveGuard.inferCategory(pending.title, pending.detail) ==
+                ai.sol.next.core.agent.SolSensitiveGuard.SensitiveCategory.PAYMENT
             when {
                 lower in setOf("确认", "同意", "允许", "放行", "继续", "好的", "好", "ok", "yes", "confirm") -> {
-                    respondConfirmation(true)
+                    if (!isPayment) {
+                        respondConfirmation(true)
+                    }
                     return
                 }
                 lower in setOf("拒绝", "不同意", "取消", "不要", "拦截", "停止", "no", "reject", "cancel") -> {
@@ -799,7 +813,7 @@ class SolSessionHub(private val app: SolNextApp) {
             }
         }
 
-        val activeThreadId = app.conversations.activeThread().id
+        val activeThreadId = sessionThread().id
         var steeredTurn: LiveTurn? = null
         var steerDirectiveSeq = 0
         var steerDirectiveText = ""
@@ -843,7 +857,7 @@ class SolSessionHub(private val app: SolNextApp) {
     ) {
         val clean = originalIntent.trim()
         if (clean.isEmpty()) return
-        val threadId = app.conversations.activeThread().id
+        val threadId = sessionThread().id
         val doneSteps = priorLogs.filter { it.startsWith("✓ ") }.takeLast(12)
         val archivedReports = app.reportArchive.reportsForThread(threadId)
         val priorReport = if (archivedReports.isNotEmpty()) {
@@ -917,12 +931,12 @@ class SolSessionHub(private val app: SolNextApp) {
             append("【").append(title.take(40)).append("】\n")
             append(reportText.trim().take(1_800))
         }
-        onResult(true, "Sending via WeChat to "$contact"…")
+        onResult(true, "Sending via WeChat to \"$contact\"…")
         submitIntent("打开微信，把下面这份任务报告发送给「$contact」：\n$payload")
     }
 
     /** 1-tap merge & synthesize ALL archived rounds in the given conversation thread into one master report. */
-    fun mergeThreadReports(threadId: String = app.conversations.activeThread().id) {
+    fun mergeThreadReports(threadId: String = sessionThread().id) {
         val reports = app.reportArchive.reportsForThread(threadId)
         if (reports.isEmpty()) return
         val prompt = "请调用 task_report_query(op=\"merge_thread\") 读取当前会话全部 ${reports.size} 轮永久归档的完整历史报告，去重并汇总整理成一份条理清晰、数据完整、结构化且可直接阅读的最终总报告（不要操作任何其他手机 App）。"
@@ -947,14 +961,14 @@ class SolSessionHub(private val app: SolNextApp) {
         val updatedArchive = app.reportArchive.updateReport(reportId, cleanTitle, cleanBody)
             ?: app.reportArchive.upsertReport(
                 id = reportId,
-                threadId = threadId.ifBlank { app.conversations.activeThread().id },
+                threadId = threadId.ifBlank { sessionThread().id },
                 title = cleanTitle,
                 reportText = cleanBody,
                 verified = true,
             )
 
         // 2. Sync matching turn in SolConversationStore
-        val targetThreadId = updatedArchive?.threadId ?: threadId.ifBlank { app.conversations.activeThread().id }
+        val targetThreadId = updatedArchive?.threadId ?: threadId.ifBlank { sessionThread().id }
         val existingTurn = app.conversations.threads.value
             .firstOrNull { it.id == targetThreadId }
             ?.turns
@@ -1101,7 +1115,7 @@ class SolSessionHub(private val app: SolNextApp) {
             }
         }
         app.voiceSpeaker.stop()
-        val thread = app.conversations.activeThread()
+        val thread = sessionThread()
         val historyTurns = if (voiceMode) 4 else 10
         val historyCharCap = if (voiceMode) 320 else 1_000
         val history = thread.turns
@@ -1264,6 +1278,13 @@ class SolSessionHub(private val app: SolNextApp) {
         }
     }
 
+    fun submitUserMessage(
+        text: String,
+        cancelRunning: Boolean = false,
+    ) {
+        submitIntent(text = text, cancelRunning = cancelRunning)
+    }
+
     fun submitIntent(
         text: String,
         laneAlias: String = SolMeshClient.DEFAULT_MODEL,
@@ -1309,7 +1330,7 @@ class SolSessionHub(private val app: SolNextApp) {
         }
 
         val displayIntent = clean.ifEmpty { "Analyze this screenshot, extract key info, and suggest next steps" }
-        val thread = app.conversations.activeThread()
+        val thread = sessionThread()
         val turnId = "t_${SystemClock.elapsedRealtimeNanos()}"
         val steerBus = LiveSteerBus(rootGoal = displayIntent)
 
@@ -1771,7 +1792,7 @@ class SolSessionHub(private val app: SolNextApp) {
                 mutate {
                     it.copy(
                         active = false,
-                        errorMsg = "Execution timed out (${te.message?.take(60) ?: \"timeout\"}) — tap \"Continue\" to resume seamlessly.",
+                        errorMsg = "Execution timed out (${te.message?.take(60) ?: "timeout"}) — tap \"Continue\" to resume seamlessly.",
                         statusHint = "Response timed out (one-tap resume available)",
                     )
                 }
@@ -1868,7 +1889,7 @@ class SolSessionHub(private val app: SolNextApp) {
         onFinished: ((reply: String, error: String?) -> Unit)? = null,
     ) {
         val intentTitle = if (translate) "One-tap screen-read translate · key points" else "One-tap screen-read summary · page key points"
-        val thread = app.conversations.activeThread()
+        val thread = sessionThread()
         val turnId = "tr_${SystemClock.elapsedRealtimeNanos()}"
         onTurnAssigned?.invoke(turnId)
 
@@ -2014,7 +2035,7 @@ class SolSessionHub(private val app: SolNextApp) {
 
                 if (snap == null && treeFallbackText.isBlank()) {
                     val guide = if (ai.sol.next.os.SolOsAccessibilityService.instance == null && !_virtualDisplayActive.value) {
-                        "Please enable assistive control permission in "Settings › Permission management" (or connect the background virtual display), then switch to the app to translate or summarize for one-tap screen reading."
+                        "Please enable assistive control permission in \"Settings › Permission management\" (or connect the background virtual display), then switch to the app to translate or summarize for one-tap screen reading."
                     } else {
                         "You are on Sol Next's own screen — please switch to the target app first (or open it on the background virtual display), then tap the floating capsule or Quick Center for screen-read translation."
                     }
@@ -2059,7 +2080,7 @@ class SolSessionHub(private val app: SolNextApp) {
                 mutate {
                     it.copy(
                         logs = listOf(
-                            "✓ Safely read ${if (targetLabel.isNotBlank()) \"$targetLabel\" else \"target page\"} (extracted ${combinedLines.size} lines of text)",
+                            "✓ Safely read ${if (targetLabel.isNotBlank()) "$targetLabel" else "target page"} (extracted ${combinedLines.size} lines of text)",
                             "▶ Calling ${if (visionOk) "Vision+OCR" else "on-device OCR"} to generate translations and key points…",
                         ),
                         statusHint = if (translate) "Generating bilingual translations and key points…" else "Extracting key points from the current page…",
@@ -2121,8 +2142,8 @@ class SolSessionHub(private val app: SolNextApp) {
                         routeInfo = "${if (visionOk) "Vision+OCR" else "OCR"} · ${app.mesh.activePrimaryRouteLabel()}",
                         statusHint = "Done",
                         logs = listOf(
-                            "✓ Read ${if (targetLabel.isNotBlank()) \"$targetLabel\" else \"target page\"} (${combinedLines.size} lines of text)",
-                            "✓ Generated a "${genUiSpec.badge}" structured card (${genUiSpec.items.size} items)",
+                            "✓ Read ${if (targetLabel.isNotBlank()) "$targetLabel" else "target page"} (${combinedLines.size} lines of text)",
+                            "✓ Generated a \"${genUiSpec.badge}\" structured card (${genUiSpec.items.size} items)",
                         ),
                     )
                 }
@@ -2184,7 +2205,7 @@ class SolSessionHub(private val app: SolNextApp) {
         onFinished: ((reply: String, error: String?) -> Unit)?,
     ): Boolean {
         val parsed = ai.sol.next.personal.SolRoutineStore.parseNaturalScheduleRequest(clean) ?: return false
-        val thread = app.conversations.activeThread()
+        val thread = sessionThread()
         val turnId = "rt_${SystemClock.elapsedRealtimeNanos()}"
         onTurnAssigned?.invoke(turnId)
 
@@ -2206,7 +2227,7 @@ class SolSessionHub(private val app: SolNextApp) {
                 val saved = result.routine
                 ai.sol.next.personal.SolRoutineScheduler.schedule(app, saved)
                 val freq = if (saved.repeatDaily) "Daily" else "Once"
-                reply = "Created a scheduled task "${saved.title}" — it will run automatically $freq at ${saved.formattedTime()}: ${saved.prompt} (on the lock screen it becomes a safe one-tap notification)."
+                reply = "Created a scheduled task \"${saved.title}\" — it will run automatically $freq at ${saved.formattedTime()}: ${saved.prompt} (on the lock screen it becomes a safe one-tap notification)."
                 statusHint = "Scheduled task created"
                 genUi = ai.sol.next.core.ui.SolGenerativeUiSpec(
                     title = saved.title,
@@ -2219,7 +2240,7 @@ class SolSessionHub(private val app: SolNextApp) {
                     items = listOf(
                         ai.sol.next.core.ui.SolGenerativeUiSpec.GenCheckItem(
                             text = saved.prompt,
-                            detail = "Toggle, test, or delete anytime in "Quick Center › Scheduled tasks"",
+                            detail = "Toggle, test, or delete anytime in \"Quick Center › Scheduled tasks\"",
                             checked = true,
                         ),
                     ),
@@ -2280,7 +2301,7 @@ class SolSessionHub(private val app: SolNextApp) {
         onTurnAssigned: ((String) -> Unit)?,
         onFinished: ((reply: String, error: String?) -> Unit)?,
     ): Boolean {
-        val thread = app.conversations.activeThread()
+        val thread = sessionThread()
         val (reply, matched) = app.reportArchive.tryBuildDirectRecallReply(clean, thread.id) ?: return false
         val turnId = "rp_${SystemClock.elapsedRealtimeNanos()}"
         onTurnAssigned?.invoke(turnId)
@@ -2447,9 +2468,7 @@ class SolSessionHub(private val app: SolNextApp) {
                     "tree_search" -> {
                         val res = app.testTimeSearch.solveWithTreeSearch(cleanTopic, onProgress = ::appendProgress)
                         val scoreBar = res.branches.joinToString(" · ") { "${it.label}(${it.verifierScore} pts)" }
-                        "**Test-time reasoning branch scores**: $scoreBar (winner: **${res.winnerLabel}**)
-
-${res.refinedAnswer}"
+                        "**Test-time reasoning branch scores**: $scoreBar (winner: **${res.winnerLabel}**)\n\n${res.refinedAnswer}"
                     }
                     else -> app.agentSwarm.runCouncil(cleanTopic, onProgress = ::appendProgress).finalSynthesis
                 }

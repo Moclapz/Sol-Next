@@ -93,12 +93,23 @@ class SolBgTaskService : Service() {
     }
 
     internal fun updateLiveNotification(title: String, status: String) {
+        lastTitle = title
+        lastStatus = status
         acquireLocks()
         stepCounter = (stepCounter + 1).coerceAtMost(99)
         runCatching {
             val nm = getSystemService(NotificationManager::class.java) ?: return
             if (!nm.areNotificationsEnabled()) return
             nm.notify(NOTIF_ID, buildNotification(title, status, stepCounter))
+        }
+    }
+
+    internal fun refreshTaskRegistrySummary() {
+        if (!foregroundStarted) return
+        runCatching {
+            val nm = getSystemService(NotificationManager::class.java) ?: return
+            if (!nm.areNotificationsEnabled()) return
+            nm.notify(NOTIF_ID, buildNotification(lastTitle, lastStatus, stepCounter.coerceAtLeast(1)))
         }
     }
 
@@ -187,10 +198,21 @@ class SolBgTaskService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val progressPct = (15 + step * 12).coerceIn(15, 92)
+        val rowSummary = taskRegistryRow.trim()
+        val contentLine = if (rowSummary.isNotBlank()) {
+            "$rowSummary · Step $step · $status"
+        } else {
+            "Step $step · $status"
+        }
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_sol_next)
             .setContentTitle(title)
-            .setContentText("Step $step · $status")
+            .setContentText(contentLine)
+            .apply {
+                if (rowSummary.isNotBlank()) {
+                    setSubText(rowSummary)
+                }
+            }
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pi)
@@ -237,6 +259,27 @@ class SolBgTaskService : Service() {
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_STATUS = "status"
         private const val EXTRA_TOKEN = "token"
+
+        @Volatile
+        private var taskRegistryRow: String = ""
+
+        @Volatile
+        private var lastTitle: String = "Sol Next task running"
+
+        @Volatile
+        private var lastStatus: String = "Running stably in the background"
+
+        /**
+         * Updates the persistent task registry row (`Tasks: X running · Y needs you`) in the
+         * ongoing notification whenever [ai.sol.next.session.SolBackgroundTasks] changes state.
+         */
+        fun updateTaskRegistryRow(context: Context, rowText: String) {
+            val clean = rowText.trim()
+            if (taskRegistryRow == clean) return
+            taskRegistryRow = clean
+            val live = synchronized(tokenLock) { activeInstance }
+            live?.refreshTaskRegistrySummary()
+        }
 
         /**
          * Posts an expandable BigTextStyle heads-up notification carrying the full Task Report

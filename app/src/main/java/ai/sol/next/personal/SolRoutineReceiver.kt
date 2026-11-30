@@ -88,7 +88,7 @@ class SolRoutineReceiver : BroadcastReceiver() {
                 postRoutineNotification(
                     app = app,
                     routine = routine,
-                    body = "Scheduled task "${routine.title}" is due — please configure a model API key first, then tap to run it.",
+                    body = "Scheduled task \"${routine.title}\" is due — please configure a model API key first, then tap to run it.",
                     openSettings = true,
                 )
                 app.routineStore.recordTransientFailure(routine.id, "Model API key not configured yet")
@@ -102,34 +102,19 @@ class SolRoutineReceiver : BroadcastReceiver() {
             val needsForegroundScreen = SCREEN_UI_REQUIRED_REGEX.containsMatchIn(routine.prompt)
             if (isLocked && !vdReady) {
                 if (routine.isGoalMode && !needsForegroundScreen) {
-                    app.parallelTasks.launchConcurrentTask(
-                        rawPrompt = effectivePrompt,
-                        titleOverride = routine.title,
-                    ) { ok, resultText ->
-                        if (ok) {
-                            val brief = resultText.lineSequence().firstOrNull { it.isNotBlank() }?.take(120) ?: "Background self-run finished"
-                            app.routineStore.markRan(routine.id, brief, disableIfOneShot = true)
-                            // Crystallize recurring multi-year learning into zero-bloat compiled skill!
-                            if (resultText.length >= 40) {
-                                runCatching {
-                                    app.knowledgeCompiler.addAndCompileKnowledge(
-                                        title = "Long-term goal progress · ${routine.title.take(18)}",
-                                        rawContent = resultText.take(1_200),
-                                        explicitTriggersCsv = routine.title.take(16),
-                                    )
-                                }
-                            }
-                            postRoutineNotification(
-                                app = app,
-                                routine = routine,
-                                body = "Round ${routine.completedRuns + 1} finished: $brief",
-                                openSettings = false,
-                                autoLaunchPrompt = false,
-                            )
-                        } else {
-                            app.routineStore.recordTransientFailure(routine.id, resultText.take(80))
-                        }
-                    }
+                    app.backgroundTasks.launchTask(
+                        goal = effectivePrompt,
+                        title = routine.title,
+                    )
+                    val brief = "Triggered background goal round"
+                    app.routineStore.markRan(routine.id, brief, disableIfOneShot = true)
+                    postRoutineNotification(
+                        app = app,
+                        routine = routine,
+                        body = "Round ${routine.completedRuns + 1} started: ${routine.title}",
+                        openSettings = false,
+                        autoLaunchPrompt = false,
+                    )
                     return
                 }
                 postRoutineNotification(
@@ -167,7 +152,7 @@ class SolRoutineReceiver : BroadcastReceiver() {
                     )
                 }
             }.onFailure { err ->
-                app.routineStore.recordTransientFailure(routine.id, "Trigger hiccup: ${err.message?.take(48) ?: \"will retry next round\"}")
+                app.routineStore.recordTransientFailure(routine.id, "Trigger hiccup: ${err.message?.take(48) ?: "will retry next round"}")
             }
         }
 

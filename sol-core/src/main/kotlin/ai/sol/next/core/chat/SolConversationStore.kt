@@ -90,6 +90,20 @@ class SolConversationStore(private val storeFile: File) {
         createThreadLocked()
     }
 
+    /** Creates an isolated conversation thread for a background task without switching the foreground activeThreadId. */
+    fun createBackgroundThread(title: String = "Background task"): ConversationThread = synchronized(lock) {
+        val cleanTitle = title.replace('\n', ' ').trim().take(24).ifEmpty { "Background task" }
+        val fresh = ConversationThread(
+            id = "bg_" + UUID.randomUUID().toString().replace("-", "").take(10),
+            title = cleanTitle,
+            updatedAtMs = System.currentTimeMillis(),
+            turns = emptyList(),
+        )
+        _threads.value = (listOf(fresh) + _threads.value).take(MAX_THREADS)
+        saveLocked()
+        fresh
+    }
+
     fun selectThread(id: String) = synchronized(lock) {
         if (_threads.value.any { it.id == id }) {
             _activeThreadId.value = id

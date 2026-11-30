@@ -452,6 +452,7 @@ class SolCanvasActivity : ComponentActivity() {
                 }
                 intent.data = null
                 consumed = true
+            }
         }
         runCatching {
             if (intent.getBooleanExtra(EXTRA_NEW_CHAT, false)) {

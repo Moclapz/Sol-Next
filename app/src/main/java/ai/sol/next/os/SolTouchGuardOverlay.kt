@@ -226,7 +226,7 @@ class SolTouchGuardOverlay(private val service: SolOsAccessibilityService) {
             }
             setOnTouchListener { _, event ->
                 if (event.action == MotionEvent.ACTION_DOWN) {
-                    shieldHintView?.text = "Long-press "Unlock" for 0.5s or tap "Stop" to take over"
+                    shieldHintView?.text = "Long-press \"Unlock\" for 0.5s or tap \"Stop\" to take over"
                     mainHandler.removeCallbacks(resetHintRunnable)
                     mainHandler.postDelayed(resetHintRunnable, 1_800L)
                 }

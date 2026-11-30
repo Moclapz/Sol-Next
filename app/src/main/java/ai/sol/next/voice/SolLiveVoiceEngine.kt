@@ -1461,6 +1461,22 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
 
     private fun dispatchUtterance(spoken: String, token: Int) {
         if (token != runToken.get()) return
+        // Handle pending background task approvals ("yes / no") and voice answers first!
+        val approvalOrAnswerReply = runCatching {
+            app.backgroundTasks.tryHandleVoiceResponse(spoken)
+        }.getOrNull()
+        if (!approvalOrAnswerReply.isNullOrBlank()) {
+            _state.update {
+                it.copy(
+                    liveAiText = approvalOrAnswerReply,
+                    statusPrompt = approvalOrAnswerReply.take(36),
+                    engineTag = "Background voice task approval / answer",
+                )
+            }
+            speakThenContinue(approvalOrAnswerReply, token)
+            return
+        }
+
         val liveTurn = app.session.liveTurn.value
         val taskRunning = liveTurn?.active == true && liveTurn.conversational != true
 
@@ -2206,9 +2222,9 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
 
         private const val REALTIME_VOICE_SYSTEM_PROMPT =
             "You are Sol Next, the user's full-duplex realtime voice AI action companion. Style: crisp, minimal, natural." +
-                "If the user only says half a prompt (for example "open TikTok", "open the store for me", "um…"), listen patiently until they say the follow-up action." +
+                "If the user only says half a prompt (for example \"open TikTok\", \"open the store for me\", \"um…\"), listen patiently until they say the follow-up action." +
                 "When the user asks you to operate the phone, open an app, find products or sellers in an app, search, tap or swipe, check battery or storage, send a message, set an alarm, make a call, translate the screen, or play a game, or gives a follow-up order on the task screen, " +
-                "Reply with a minimal 4-8 word confirmation (for example "On it, looking now", "Got it, opening", "Understood, handling it"), never wordy, never lecturing, never repeating the order; the Sol Next action engine runs the operation and reports a short result; " +
+                "Reply with a minimal 4-8 word confirmation (for example \"On it, looking now\", \"Got it, opening\", \"Understood, handling it\"), never wordy, never lecturing, never repeating the order; the Sol Next action engine runs the operation and reports a short result; " +
                 "Only for pure chat or knowledge questions, answer in 1-2 short natural sentences."
 
         internal const val VOICE_CHAT_SYSTEM_PROMPT =

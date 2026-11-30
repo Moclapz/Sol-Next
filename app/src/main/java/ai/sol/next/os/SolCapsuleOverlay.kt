@@ -93,6 +93,10 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
     private var cardHideFloatBtn: TextView? = null
     private var cardCloseBtn: TextView? = null
     private var cardOpenAppBtn: TextView? = null
+    private var cardTaskRegistryRow: LinearLayout? = null
+    private var cardTaskRegistryLabel: TextView? = null
+    private var cardTaskApproveBtn: TextView? = null
+    private var cardTaskRejectBtn: TextView? = null
     private var cardVirtualRow: LinearLayout? = null
     private var cardVirtualImg: ImageView? = null
     private var cardVirtualInfo: TextView? = null
@@ -229,8 +233,9 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
                 app.session.virtualDisplayActive,
                 app.session.virtualDisplayTopApp,
                 SolDualMindTelemetry.global.snapshot,
-            ) { vActive, vTopApp, dualMind ->
-                BgUiState(vActive, vTopApp, dualMind)
+                app.backgroundTasks.summary,
+            ) { vActive, vTopApp, dualMind, taskSummary ->
+                BgUiState(vActive, vTopApp, dualMind, taskSummary)
             }
             combine(baseFlow, bgFlow) { base, bg ->
                 UiBundle(
@@ -241,6 +246,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
                     vDisplayActive = bg.vDisplayActive,
                     vTopApp = bg.vTopApp,
                     dualMind = bg.dualMind,
+                    taskSummary = bg.taskSummary,
                 )
             }.collect { state ->
                 render(state)
@@ -373,6 +379,16 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
             setTextColor(t.red)
             background = roundedBg(t.redSoft, t.redSoft, 12)
         }
+        cardTaskRegistryRow?.background = roundedBg(t.surfaceSoft, t.surfaceBorder, 14)
+        cardTaskRegistryLabel?.setTextColor(t.ink)
+        cardTaskApproveBtn?.apply {
+            setTextColor(t.greenText)
+            background = roundedBg(t.greenBg, t.greenBg, 10)
+        }
+        cardTaskRejectBtn?.apply {
+            setTextColor(t.red)
+            background = roundedBg(t.redSoft, t.redSoft, 10)
+        }
         cardVirtualRow?.background = roundedBg(t.blueSoft, t.blueChipStroke, 14)
         cardVirtualImg?.background = roundedBg(t.surfaceSoft, t.surfaceBorder, 6)
         cardVirtualInfo?.setTextColor(t.ink)
@@ -493,6 +509,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         val vDisplayActive: Boolean,
         val vTopApp: String,
         val dualMind: SolBrainSnapshot,
+        val taskSummary: ai.sol.next.session.SolBackgroundTasks.TaskCountsSummary,
     )
 
     private data class UiBundle(
@@ -503,6 +520,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         val vDisplayActive: Boolean,
         val vTopApp: String,
         val dualMind: SolBrainSnapshot,
+        val taskSummary: ai.sol.next.session.SolBackgroundTasks.TaskCountsSummary,
     )
 
     private fun currentUiBundle() = UiBundle(
@@ -513,6 +531,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         vDisplayActive = app.session.virtualDisplayActive.value,
         vTopApp = app.session.virtualDisplayTopApp.value,
         dualMind = SolDualMindTelemetry.global.snapshot.value,
+        taskSummary = app.backgroundTasks.summary.value,
     )
 
     // SOLOMON FORK (2026-11-29): applyPetState removed with the deleted pet module.
@@ -521,7 +540,7 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         if (hiddenForCapture) return
         applyOverlayTheme(force = false)
         val active = state.live?.active == true
-        val hasActiveTask = active || state.vDisplayActive
+        val hasActiveTask = active || state.vDisplayActive || state.taskSummary.hasActiveOrPending
         if (state.inFg || active) {
             dismissFloatingReport()
             if (active) pendingReport = null
@@ -576,12 +595,14 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
             miniThumb.setImageDrawable(null)
         }
 
-        val activeStyle = active || state.vDisplayActive
+        val activeStyle = active || state.vDisplayActive || state.taskSummary.hasActiveOrPending
         if (activeStyle) {
             label.visibility = View.VISIBLE
+            val taskRow = state.taskSummary.compactRowLabel()
             label.text = when {
-                active && state.vDisplayActive -> "Running on virtual display · ${friendlyShortPkg(state.vTopApp)}"
-                active -> "Sol is running"
+                state.taskSummary.needsYouCount > 0 -> taskRow
+                active && state.vDisplayActive -> "$taskRow · ${friendlyShortPkg(state.vTopApp)}"
+                state.taskSummary.runningCount > 0 || active -> taskRow
                 else -> "Virtual display · ${friendlyShortPkg(state.vTopApp)}"
             }
             stop.visibility = View.VISIBLE
@@ -609,20 +630,33 @@ class SolCapsuleOverlay(private val service: SolOsAccessibilityService) {
         val thread = app.conversations.activeThread()
         val live = state.live
         val active = live?.active == true
+        val ts = state.taskSummary
         cardStatus?.text = when {
-            active && state.vDisplayActive -> "● Running on the virtual display · ${friendlyShortPkg(state.vTopApp)}"
-            active -> "● Running a task"
+            ts.needsYouCount > 0 -> "● ${ts.compactRowLabel()}"
+            active && state.vDisplayActive -> "● ${ts.compactRowLabel()} · ${friendlyShortPkg(state.vTopApp)}"
+            active || ts.runningCount > 0 -> "● ${ts.compactRowLabel()}"
             state.vDisplayActive -> "● Virtual display running · ${friendlyShortPkg(state.vTopApp)}"
             else -> "Sol is standing by · double-tap to screenshot · long-press to talk"
         }
-        cardStopBtn?.visibility = if (active || state.vDisplayActive) View.VISIBLE else View.GONE
+        cardStopBtn?.visibility = if (active || state.vDisplayActive || ts.hasActiveOrPending) View.VISIBLE else View.GONE
+
+        // Persistent Task Registry Row showing running and needs-you counts
+        cardTaskRegistryRow?.visibility = View.VISIBLE
+        val headline = ts.headlineTask
+        cardTaskRegistryLabel?.text = if (headline != null && ts.needsYouCount > 0) {
+            "${ts.compactRowLabel()}\n${headline.title}: ${headline.pendingQuestionOrApproval.orEmpty().ifBlank { headline.statusDetail }}"
+        } else {
+            ts.compactRowLabel()
+        }
+        val showApproveButtons = ts.approvalCount > 0
+        cardTaskApproveBtn?.visibility = if (showApproveButtons) View.VISIBLE else View.GONE
+        cardTaskRejectBtn?.visibility = if (showApproveButtons) View.VISIBLE else View.GONE
 
         // Live Virtual Phone Mini-Preview Strip inside Expanded Card
         val liveFrame = app.session.virtualPhoneFrames.value?.takeIf { !it.isRecycled }
         if (state.vDisplayActive) {
             cardVirtualRow?.visibility = View.VISIBLE
-            cardVirtualInfo?.text = "Virtual display live view · ${friendlyShortPkg(state.vTopApp)}
-Your current screen is undisturbed"
+            cardVirtualInfo?.text = "Virtual display live view · ${friendlyShortPkg(state.vTopApp)}\nYour current screen is undisturbed"
             if (liveFrame != null) {
                 runCatching { cardVirtualImg?.setImageBitmap(liveFrame) }
             }
@@ -635,13 +669,9 @@ Your current screen is undisturbed"
         val turns = thread.turns.takeLast(3)
         if (turns.isEmpty() && live == null) {
             sb.append(
-                "Sol is standing by
-
-" +
-                    "· Tap a shortcut below: smart screen read, translate page
-" +
-                    "· Type a command, or long-press the floating orb to talk
-" +
+                "Sol is standing by\n\n" +
+                    "· Tap a shortcut below: smart screen read, translate page\n" +
+                    "· Type a command, or long-press the floating orb to talk\n" +
                     "· Double-tap the orb to screenshot the current screen",
             )
         } else {
@@ -658,8 +688,7 @@ Your current screen is undisturbed"
                     sb.append(if (last) "◉ " else "✓ ").append(step).append('\n')
                 }
                 sb.append("Sol:").append(live.streamedReply.ifBlank { if (live.active) "Working…" else "Done" })
-                live.errorMsg?.let { sb.append("
-Problem: ").append(it) }
+                live.errorMsg?.let { sb.append("\nProblem: ").append(it) }
             }
         }
         val rendered = sb.toString().trim()
@@ -972,6 +1001,61 @@ Problem: ").append(it) }
         header.addView(hideFloatBtn, marginStartLp(dp(5)))
         header.addView(closeBtn, marginStartLp(dp(3)))
         root.addView(header)
+
+        // Persistent Task Registry Row showing running and needs-you counts
+        val taskRegistryRow = LinearLayout(service).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = roundedBg(t.surfaceSoft, t.surfaceBorder, 14)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = dp(8)
+            }
+        }
+        val taskRegistryLabel = TextView(service).apply {
+            text = "Tasks: 0 running · 0 needs you"
+            setTextColor(t.ink)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val taskApproveBtn = TextView(service).apply {
+            visibility = View.GONE
+            text = "Yes"
+            setTextColor(t.greenText)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(9), dp(5), dp(9), dp(5))
+            background = roundedBg(t.greenBg, t.greenBg, 10)
+            setOnClickListener {
+                app.backgroundTasks.respondToPendingApproval(approved = true, fromScreenTap = true)
+            }
+        }
+        val taskRejectBtn = TextView(service).apply {
+            visibility = View.GONE
+            text = "No"
+            setTextColor(t.red)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(9), dp(5), dp(9), dp(5))
+            background = roundedBg(t.redSoft, t.redSoft, 10)
+            setOnClickListener {
+                app.backgroundTasks.respondToPendingApproval(approved = false, fromScreenTap = true)
+            }
+        }
+        taskRegistryRow.addView(taskRegistryLabel)
+        taskRegistryRow.addView(taskApproveBtn, marginStartLp(dp(6)))
+        taskRegistryRow.addView(taskRejectBtn, marginStartLp(dp(5)))
+        root.addView(taskRegistryRow)
+        cardTaskRegistryRow = taskRegistryRow
+        cardTaskRegistryLabel = taskRegistryLabel
+        cardTaskApproveBtn = taskApproveBtn
+        cardTaskRejectBtn = taskRejectBtn
 
         // Live Background Virtual Phone Preview Strip
         val virtualRow = LinearLayout(service).apply {

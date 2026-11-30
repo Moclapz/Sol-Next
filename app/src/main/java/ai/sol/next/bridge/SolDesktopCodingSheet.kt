@@ -262,7 +262,7 @@ fun SolDesktopCodingSheet(
                     decoded.startsWith("solnext://", ignoreCase = true))
             ) {
                 pairUriDraft = decoded
-                postFeedback("Found the pairing link in the QR code — tap "Establish encrypted pairing" to connect")
+                postFeedback("Found the pairing link in the QR code — tap \"Establish encrypted pairing\" to connect")
             } else if (!decoded.isNullOrBlank()) {
                 pairUriDraft = decoded
                 postFeedback("Read the image — please confirm it is a complete solbridge:// pairing link", isError = true)
@@ -435,7 +435,7 @@ fun SolDesktopCodingSheet(
                                 clip.startsWith("solnext://", ignoreCase = true)
                             ) {
                                 pairUriDraft = clip
-                                postFeedback("Pasted the pairing link from the clipboard — tap "Establish encrypted pairing" to connect")
+                                postFeedback("Pasted the pairing link from the clipboard — tap \"Establish encrypted pairing\" to connect")
                             } else {
                                 postFeedback("No solbridge:// pairing link found in the clipboard", isError = true)
                             }
@@ -447,7 +447,7 @@ fun SolDesktopCodingSheet(
                             val res = app.desktopBridge.pairFromUri(pairUriDraft)
                             res.onSuccess { m ->
                                 pairUriDraft = ""
-                                postFeedback("Securely paired "${m.machineName}" — the end-to-end encrypted channel is ready")
+                                postFeedback("Securely paired \"${m.machineName}\" — the end-to-end encrypted channel is ready")
                                 activeTab = 0
                             }.onFailure { err ->
                                 postFeedback(

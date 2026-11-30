@@ -816,7 +816,7 @@ class SolSettingsStore internal constructor(
             Triple("api.deepseek.com", "/v1", "deepseek-chat"),
             Triple("api.openai.com", "/v1", "gpt-4o-mini"),
             Triple("api.anthropic.com", "/v1", "claude-3-5-haiku-latest"),
-            Triple("generativelanguage.googleapis.com", "/v1beta/openai", "gemini-2.0-flash"),
+            Triple("generativelanguage.googleapis.com", "/v1beta/openai", "gemini-2.5-flash"),
             Triple("dashscope.aliyuncs.com", "/compatible-mode/v1", "qwen-plus"),
             Triple("dashscope-intl.aliyuncs.com", "/compatible-mode/v1", "qwen-plus"),
             Triple("api.siliconflow.cn", "/v1", "deepseek-ai/DeepSeek-V3"),

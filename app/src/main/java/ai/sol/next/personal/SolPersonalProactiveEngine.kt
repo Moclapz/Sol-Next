@@ -93,11 +93,7 @@ class SolPersonalProactiveEngine(
         val notifId = notifSeq.incrementAndGet()
         val launchIntent = Intent(app, SolCanvasActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            if (openCalls) {
-                putExtra(SolCanvasActivity.EXTRA_OPEN_CALLS, true)
-            } else {
-                putExtra(SolCanvasActivity.EXTRA_OPEN_TAB, SolCanvasActivity.TAB_CHAT)
-            }
+            putExtra(SolCanvasActivity.EXTRA_OPEN_TAB, SolCanvasActivity.TAB_CHAT)
         }
         val pending = PendingIntent.getActivity(
             app,
@@ -128,7 +124,7 @@ class SolPersonalProactiveEngine(
         if (!claimDedup(key, COOLDOWN_URGENT_MS)) return
 
         app.appScope.launch(Dispatchers.IO) {
-            val fallbackText = "Important reminder from "$appLabel": $detail. I've saved it to your personal memory — just tell me if you need anything more done with it."
+            val fallbackText = "Important reminder from \"$appLabel\": $detail. I've saved it to your personal memory — just tell me if you need anything more done with it."
             val composed = composeConciseProactiveReply(
                 trigger = "手机刚收到一条重要通知（$appLabel）：$detail",
                 fallback = fallbackText,
@@ -152,9 +148,9 @@ class SolPersonalProactiveEngine(
         val ok = status == TwinTaskStatus.COMPLETED
         val cleanSummary = summary.trim().take(200).ifBlank { if (ok) "Completed smoothly" else "Ran into an exception" }
         val text = if (ok) {
-            "Background to-do "$title" finished: $cleanSummary"
+            "Background to-do \"$title\" finished: $cleanSummary"
         } else {
-            "Background to-do "$title" did not finish: $cleanSummary (tap for details or to have me retry)"
+            "Background to-do \"$title\" did not finish: $cleanSummary (tap for details or to have me retry)"
         }
         emitProactive(
             title = if (ok) "Personal assistant · to-do finished" else "Personal assistant · to-do needs attention",
@@ -180,18 +176,18 @@ class SolPersonalProactiveEngine(
         val contextSummary = buildString {
             appendLine(snap.toPromptContext("all"))
             if (facts.isNotEmpty()) {
-                appendLine("- Remembered your preferences: ${facts.joinToString(\"; \")}")
+                appendLine("- Remembered your preferences: ${facts.joinToString("; ")}")
             }
         }.trim()
 
         val fallback = buildString {
             val seg = snap.timeSegment.ifBlank { "Now" }
-            val bat = if (snap.batteryPct in 0..100) "Battery ${snap.batteryPct}% (${if (snap.isCharging) \"charging\" else \"not charging\"})" else "Battery normal"
+            val bat = if (snap.batteryPct in 0..100) "Battery ${snap.batteryPct}% (${if (snap.isCharging) "charging" else "not charging"})" else "Battery normal"
             append("${seg} — quick status sync: $bat · network ${snap.networkType} · ringer ${snap.ringerMode}.")
             if (snap.recentNotifications.isNotEmpty()) {
                 append(" Caught ${snap.recentNotifications.size} safe notifications recently (latest: ${snap.recentNotifications.first().take(48)}).")
             } else if (snap.todayTopApps.isNotEmpty()) {
-                append(" Today's most-used apps: ${snap.todayTopApps.take(3).joinToString(\", \")}.")
+                append(" Today's most-used apps: ${snap.todayTopApps.take(3).joinToString(", ")}.")
             } else {
                 append(" Full perception is watching — I'll proactively alert you at once about important notifications, low battery, or to-do results.")
             }
@@ -203,7 +199,7 @@ class SolPersonalProactiveEngine(
             userInitiated = manual,
         )
         val notifPosted = emitProactive(
-            title = if (manual) "Personal assistant · proactive status brief" else "Personal assistant · ${snap.timeSegment.ifBlank { \"Scheduled\" }} gentle reminder",
+            title = if (manual) "Personal assistant · proactive status brief" else "Personal assistant · ${snap.timeSegment.ifBlank { "Scheduled" }} gentle reminder",
             message = composed,
             kind = KIND_CHECK_IN,
             urgent = manual,

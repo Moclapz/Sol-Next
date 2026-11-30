@@ -149,7 +149,7 @@ class SolConnectorPluginStore(
     fun applyScannedConfigQr(rawText: String): Pair<Boolean, String> {
         val parsed = ai.sol.next.core.plugins.SolQrConnectorAuthClient.parseScannedConfigQr(rawText)
         if (parsed.isEmpty()) {
-            return false to "No valid Lark / WeCom configuration QR code recognised — please use "Generate QR code to scan and connect" above, or check the QR image."
+            return false to "No valid Lark / WeCom configuration QR code recognised — please use \"Generate QR code to scan and connect\" above, or check the QR image."
         }
         val channel = parsed["channel"].orEmpty()
         val feishuHook = parsed["webhook_url"] ?: parsed["feishu_webhook"].orEmpty()
@@ -209,7 +209,7 @@ class SolConnectorPluginStore(
             return SolConnectorPluginClient.PushResult(
                 ok = false,
                 channel = "wechat_ilink",
-                message = "Not connected via WeChat scan yet — please scan in "Connector plugins › Connect WeChat" to authorise first.",
+                message = "Not connected via WeChat scan yet — please scan in \"Connector plugins › Connect WeChat\" to authorise first.",
             )
         }
         val body = buildString {
@@ -234,14 +234,14 @@ class SolConnectorPluginStore(
             return SolConnectorPluginClient.PushResult(
                 ok = false,
                 channel = "wecom",
-                message = "The WeChat plugin is not on yet — please enable it in "Settings › Connector plugins (WeChat · Lark)".",
+                message = "The WeChat plugin is not on yet — please enable it in \"Settings › Connector plugins (WeChat · Lark)\".",
             )
         }
         if (!wc.hasWecomWebhook) {
             return SolConnectorPluginClient.PushResult(
                 ok = false,
                 channel = "wecom",
-                message = "No WeCom bot webhook entered yet (to send directly to personal WeChat contact "${wc.defaultContact.ifBlank { "File Transfer" }}", use a WeChat action task).",
+                message = "No WeCom bot webhook entered yet (to send directly to personal WeChat contact \"${wc.defaultContact.ifBlank { "File Transfer" }}\", use a WeChat action task).",
             )
         }
         return client.sendWecomWebhook(
@@ -305,7 +305,7 @@ class SolConnectorPluginStore(
         if (ch == "status" || act == "status") {
             return buildString {
                 appendLine("✓ Plugin connection status:")
-                appendLine("- Lark plugin: ${if (cfg.feishuConnected) \"Connected (${if (cfg.feishu.hasWebhook) \"group bot webhook\" else \"open-platform self-built app\"}, auto-push=${if (cfg.feishu.autoPushReports) \"on\" else \"off\"})\" else \"Not configured\"}")
+                appendLine("- Lark plugin: ${if (cfg.feishuConnected) "Connected (${if (cfg.feishu.hasWebhook) "group bot webhook" else "open-platform self-built app"}, auto-push=${if (cfg.feishu.autoPushReports) "on" else "off"})" else "Not configured"}")
                 appendLine("- WeChat plugin: ${if (cfg.wechatConnected) "On (WeCom bot=${if (cfg.wecomConnected) "connected" else "not configured"}, default WeChat contact=${cfg.wechat.defaultContact.ifBlank { "File Transfer" }})" else "Not configured"}")
             }.trim()
         }
@@ -340,7 +340,7 @@ class SolConnectorPluginStore(
                         val res = pushToWecom(title = title.ifBlank { "Sol Next task report" }, content = content)
                         if (res.ok) return res.message
                     }
-                    "WeChat plugin tip: no WeCom webhook configured, or you haven't messaged the scanned-and-bound bot in WeChat to activate the session; to send directly to personal WeChat contact "$contact", use app_open(app=\"WeChat\") to open "$contact" and send the content (following the security confirmation settings)."
+                    "WeChat plugin tip: no WeCom webhook configured, or you haven't messaged the scanned-and-bound bot in WeChat to activate the session; to send directly to personal WeChat contact \"$contact\", use app_open(app=\"WeChat\") to open \"$contact\" and send the content (following the security confirmation settings)."
                 }
             }
             "all", "both" -> {
@@ -352,7 +352,7 @@ class SolConnectorPluginStore(
                     results += "WeCom: ${pushToWecom(title.ifBlank { "Sol Next task report" }, content).message}"
                 }
                 if (results.isEmpty()) {
-                    "No connected Lark or WeCom push plugin is configured yet — please set one up in "Settings › Connector plugins (WeChat · Lark)"."
+                    "No connected Lark or WeCom push plugin is configured yet — please set one up in \"Settings › Connector plugins (WeChat · Lark)\"."
                 } else {
                     results.joinToString("\n")
                 }

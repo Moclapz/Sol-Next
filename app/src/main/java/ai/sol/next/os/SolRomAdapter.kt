@@ -363,7 +363,7 @@ object SolRomAdapter {
         return if (fixed.isEmpty()) {
             "Shell permission fix did not take effect (please confirm the background assistant is online)"
         } else {
-            "⚡ Fixed ${fixed.size} items with the uid=2000 one-tap fix: ${fixed.joinToString(\" · \")}"
+            "⚡ Fixed ${fixed.size} items with the uid=2000 one-tap fix: ${fixed.joinToString(" · ")}"
         }
     }
 

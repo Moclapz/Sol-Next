@@ -1304,7 +1304,7 @@ private fun MicAndSyncTab(
                             color = palette.ink,
                         )
                         Text(
-                            text = if (wakeRunning) "Say "${rtCfg.wakePhrase}" for hands-free activation" else "Offline low-power standby — speak softly while wearing the headset",
+                            text = if (wakeRunning) "Say \"${rtCfg.wakePhrase}\" for hands-free activation" else "Offline low-power standby — speak softly while wearing the headset",
                             style = SolType.Caption.copy(fontSize = 13.sp),
                             color = if (wakeRunning) palette.green else palette.ink3,
                             maxLines = 1,

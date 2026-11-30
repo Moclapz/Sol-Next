@@ -190,13 +190,16 @@ fun SolOrbitSettingsScreen(
     }
     val senseVoiceStatus by SolSenseVoiceModelManager.status.collectAsState()
     val tokenStats by app.tokenSaver.stats.collectAsState()
-    val sub2State by app.sub2Gateway.state.collectAsState()
+    val tokenCostSnap by app.tokenCostLedger.snapshotFlow.collectAsState()
     val desktopState by app.desktopBridge.state.collectAsState()
     val compiledSkills by app.knowledgeCompiler.skills.collectAsState()
     val assistAction by app.defaultAssistant.preferredAction.collectAsState()
     val isDefaultAssistant = remember(permissionRefreshTick) { app.defaultAssistant.isSystemDefaultAssistant() }
     val activeCustomProfile = remember(activeProfileId, customProfiles) {
         customProfiles.firstOrNull { it.id == activeProfileId }
+    }
+    val geminiProfile = remember(customProfiles) {
+        customProfiles.firstOrNull { it.baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true) }
     }
     val enabledRoutineCount = remember(routines) { routines.count { it.enabled } }
     val enabledSkillCount = remember(compiledSkills) { compiledSkills.count { it.enabled } }
@@ -284,21 +287,24 @@ fun SolOrbitSettingsScreen(
             // ── Zone 1: 账号与模型服务 ──────────────────────────────────────
             OrbitSettingsSectionHeader(palette = palette, title = "Models & services")
             OrbitSettingsSectionCard(palette = palette) {
+                val tokenSummarySuffix = if (tokenCostSnap.totalRequests > 0L) {
+                    " · Per reply ${ai.sol.next.core.net.SolTokenCostLedger.formatTokens(tokenCostSnap.perReplyTotalTokens)} · Session ${ai.sol.next.core.net.SolTokenCostLedger.formatTokens(tokenCostSnap.sessionTotalTokens)} · Today ${ai.sol.next.core.net.SolTokenCostLedger.formatTokens(tokenCostSnap.dayTotalTokens)} (${ai.sol.next.core.net.SolTokenCostLedger.formatUsd(tokenCostSnap.dayEstimatedCostUsd)})"
+                } else ""
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.LAYERS,
-                    title = "Models & Sub2 gateway",
+                    title = "Models & Gemini / BYOK providers",
                     subtitle = when {
                         activeCustomProfile != null ->
-                            "${activeCustomProfile.displayName} (${activeCustomProfile.modelId}) · swap just the model name, one-tap import"
-                        sub2State.provisioned ->
-                            "$activeModelName · Sub2 gateway ready (${sub2State.quotaLabel.ifBlank { sub2State.activeModel }})"
+                            "${activeCustomProfile.displayName} (${activeCustomProfile.modelId}) · swap just the model name, one-tap import$tokenSummarySuffix"
+                        geminiProfile != null ->
+                            "${geminiProfile.displayName} (${geminiProfile.modelId}) configured · tap to switch or manage BYOK / Ollama$tokenSummarySuffix"
                         else ->
-                            "$activeModelName · Built-in Sub2API gateway and custom providers"
+                            "Configure Google Gemini API key, custom OpenAI/Anthropic BYOK endpoints, or local Ollama$tokenSummarySuffix"
                     },
                     badgeText = activeCustomProfile?.let { profileBadgeLabel(it) }
-                        ?: if (sub2State.provisioned) "Sub2 ready" else "Free built-in",
-                    badgePositive = activeCustomProfile == null || sub2State.provisioned,
+                        ?: if (geminiProfile != null) "Gemini ready" else "BYOK / Ollama",
+                    badgePositive = activeCustomProfile != null || geminiProfile != null,
                     onClick = { activeSheet = "model" },
                     tag = "orbit-settings-model-row",
                 )
@@ -646,7 +652,7 @@ fun SolOrbitSettingsScreen(
                     }
                 }
             },
-            dismissButton = { TextButton(onClick = { activeSheet = null }) { Text("Close") } },
+            confirmButton = { TextButton(onClick = { activeSheet = null }) { Text("Close") } },
         )
     }
 
@@ -1375,16 +1381,30 @@ private fun OrbitSettingsModelSheet(
     val activeId by app.settings.activeModelProfileId.collectAsState()
     val customProfiles by app.settings.customModelProfiles.collectAsState()
     val effort by app.settings.deepseekEffort.collectAsState()
-    val sub2State by app.sub2Gateway.state.collectAsState()
     val scope = rememberCoroutineScope()
     var quickSwitchTarget by remember { mutableStateOf<SolSettingsStore.CustomModelProfile?>(null) }
-    var sub2Expanded by remember { mutableStateOf(false) }
-    var sub2UrlDraft by remember(sub2State.baseUrl) { mutableStateOf(sub2State.baseUrl) }
-    var sub2KeyDraft by remember { mutableStateOf("") }
-    var sub2ModelDraft by remember(sub2State.activeModel) { mutableStateOf(sub2State.activeModel) }
-    var sub2ShowKey by remember { mutableStateOf(false) }
-    var sub2Feedback by remember { mutableStateOf<String?>(null) }
-    var sub2FeedbackErr by remember { mutableStateOf(false) }
+
+    val existingGeminiProfile = remember(customProfiles) {
+        customProfiles.firstOrNull {
+            it.baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true)
+        }
+    }
+    val geminiConfigured = existingGeminiProfile != null && existingGeminiProfile.apiKey.isNotBlank()
+    val geminiActive = existingGeminiProfile != null && activeId == existingGeminiProfile.id
+    var geminiExpanded by remember(geminiConfigured) { mutableStateOf(!geminiConfigured) }
+    var geminiKeyDraft by remember(existingGeminiProfile?.id, existingGeminiProfile?.apiKey) {
+        mutableStateOf(existingGeminiProfile?.apiKey.orEmpty())
+    }
+    var geminiModelDraft by remember(existingGeminiProfile?.id, existingGeminiProfile?.modelId) {
+        mutableStateOf(existingGeminiProfile?.modelId?.ifBlank { "gemini-2.5-flash" } ?: "gemini-2.5-flash")
+    }
+    var geminiShowKey by remember { mutableStateOf(false) }
+    var geminiTesting by remember { mutableStateOf(false) }
+    var geminiFeedback by remember { mutableStateOf<String?>(null) }
+    var geminiFeedbackErr by remember { mutableStateOf(false) }
+    val geminiQuickModels = remember {
+        listOf("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite", "gemini-2.0-flash")
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1401,24 +1421,32 @@ private fun OrbitSettingsModelSheet(
                 .testTag("orbit-settings-model-sheet"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Models & Sub2 gateway", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold), color = palette.ink)
+            Text("Models & Gemini / BYOK providers", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold), color = palette.ink)
             Text(
-                "Free built-in fast model, deeply adapted to the built-in Sub2API gateway, New API and deep-link import — keep the endpoint and swap just the model name.",
+                "Enter your own Google Gemini API key or connect any OpenAI / Anthropic / New API / local Ollama endpoint. Keys are encrypted on-device with AES-256-GCM.",
                 style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 17.5.sp),
                 color = palette.ink3,
             )
 
-            // Built-in Sub2API Managed Gateway Quick-Bind Card
+            val ledgerSnapshot by app.tokenCostLedger.snapshotFlow.collectAsState()
+            OrbitModelTokenUsageCard(
+                palette = palette,
+                snapshot = ledgerSnapshot,
+                compact = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            // Google Gemini API (BYOK) Quick-Configure Card (OpenAI-compatible endpoint)
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = if (sub2State.provisioned) palette.blueContainer.copy(alpha = 0.60f) else palette.surface,
+                color = if (geminiActive) palette.blueContainer.copy(alpha = 0.60f) else palette.surface,
                 border = BorderStroke(
-                    if (sub2State.provisioned) 1.dp else 0.75.dp,
-                    if (sub2State.provisioned) palette.blue.copy(alpha = 0.45f) else palette.border,
+                    if (geminiActive) 1.dp else 0.75.dp,
+                    if (geminiActive) palette.blue.copy(alpha = 0.45f) else palette.border,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("orbit-settings-sub2-card"),
+                    .testTag("orbit-settings-gemini-card"),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -1435,120 +1463,176 @@ private fun OrbitSettingsModelSheet(
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(
-                                text = "Built-in Sub2API gateway",
+                                text = "Google Gemini API",
                                 style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
-                                color = if (sub2State.provisioned) palette.onBlueContainer else palette.ink,
+                                color = if (geminiActive) palette.onBlueContainer else palette.ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = when {
-                                    sub2State.syncing -> "Syncing…"
-                                    sub2State.provisioned -> "Ready ✓"
-                                    else -> "Pre-configured"
+                                    geminiTesting -> "Testing…"
+                                    geminiActive -> "Active ✓"
+                                    geminiConfigured -> "Configured"
+                                    else -> "BYOK"
                                 },
                                 style = SolType.Micro.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
-                                color = if (sub2State.provisioned) palette.green else palette.onBlueContainer,
+                                color = if (geminiConfigured) palette.green else palette.onBlueContainer,
                                 maxLines = 1,
                                 softWrap = false,
                                 modifier = Modifier
                                     .clip(SolShapes.Pill)
-                                    .background(if (sub2State.provisioned) palette.greenSoft else palette.blueContainer)
+                                    .background(if (geminiConfigured) palette.greenSoft else palette.blueContainer)
                                     .padding(horizontal = 7.dp, vertical = 2.dp),
                             )
                         }
                         TextButton(
-                            onClick = { sub2Expanded = !sub2Expanded },
+                            onClick = { geminiExpanded = !geminiExpanded },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         ) {
                             Text(
-                                text = if (sub2Expanded) "Collapse" else if (sub2State.provisioned) "Change binding" else "Bind in one tap",
+                                text = if (geminiExpanded) "Collapse" else if (geminiConfigured) "Edit key / model" else "Configure",
                                 fontSize = 12.sp,
                                 color = palette.blue,
                             )
                         }
                     }
                     Text(
-                        text = buildString {
-                            append(sub2State.statusNote)
-                            if (sub2State.quotaLabel.isNotBlank()) {
-                                append(" · ")
-                                append(sub2State.quotaLabel)
-                            }
+                        text = if (geminiConfigured && existingGeminiProfile != null) {
+                            "Endpoint: generativelanguage.googleapis.com/v1beta/openai · Model: ${existingGeminiProfile.modelId}"
+                        } else {
+                            "Official Google Gemini OpenAI-compatible endpoint (generativelanguage.googleapis.com/v1beta/openai/). Enter your Gemini API key and model name below."
                         },
                         style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 16.5.sp),
-                        color = if (sub2State.provisioned) palette.onBlueContainer.copy(alpha = 0.85f) else palette.ink3,
+                        color = if (geminiActive) palette.onBlueContainer.copy(alpha = 0.85f) else palette.ink3,
                     )
-                    AnimatedVisibility(visible = sub2Expanded) {
+                    AnimatedVisibility(visible = geminiExpanded) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
-                                value = sub2UrlDraft,
-                                onValueChange = { sub2UrlDraft = it },
-                                label = { Text("Sub2API gateway URL (https://...)") },
+                                value = geminiKeyDraft,
+                                onValueChange = { geminiKeyDraft = it },
+                                label = { Text("Gemini API key (AIza...)") },
                                 singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            OutlinedTextField(
-                                value = sub2KeyDraft,
-                                onValueChange = { sub2KeyDraft = it },
-                                label = { Text("Sub2API key") },
-                                singleLine = true,
-                                visualTransformation = if (sub2ShowKey) VisualTransformation.None else PasswordVisualTransformation(),
+                                visualTransformation = if (geminiShowKey) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
-                                    TextButton(onClick = { sub2ShowKey = !sub2ShowKey }) {
-                                        Text(if (sub2ShowKey) "Hide" else "Show", fontSize = 11.5.sp)
+                                    TextButton(onClick = { geminiShowKey = !geminiShowKey }) {
+                                        Text(if (geminiShowKey) "Hide" else "Show", fontSize = 11.5.sp)
                                     }
                                 },
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("orbit-settings-gemini-key-input"),
                             )
                             OutlinedTextField(
-                                value = sub2ModelDraft,
-                                onValueChange = { sub2ModelDraft = it },
-                                label = { Text("Default model name (blank = auto-discover)") },
+                                value = geminiModelDraft,
+                                onValueChange = { geminiModelDraft = it },
+                                label = { Text("Gemini model name (e.g. gemini-2.5-flash)") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("orbit-settings-gemini-model-input"),
                             )
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                geminiQuickModels.forEach { presetModel ->
+                                    FilterChip(
+                                        selected = geminiModelDraft.trim() == presetModel,
+                                        onClick = { geminiModelDraft = presetModel },
+                                        label = { Text(presetModel, fontSize = 11.5.sp) },
+                                    )
+                                }
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Button(
                                     onClick = {
-                                        scope.launch {
-                                            val res = app.sub2Gateway.bindSub2Gateway(
-                                                baseUrl = sub2UrlDraft,
-                                                apiKey = sub2KeyDraft,
-                                                modelId = sub2ModelDraft,
-                                                activateImmediately = true,
+                                        val cleanKey = SolSettingsStore.normalizeApiKey(geminiKeyDraft)
+                                        val cleanModel = geminiModelDraft.trim().ifBlank { "gemini-2.5-flash" }
+                                        if (cleanKey.isBlank()) {
+                                            geminiFeedbackErr = true
+                                            geminiFeedback = "Please enter your Gemini API key first"
+                                            return@Button
+                                        }
+                                        val geminiBaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai"
+                                        val saved = if (existingGeminiProfile != null) {
+                                            app.settings.updateCustomModelProfile(
+                                                profileId = existingGeminiProfile.id,
+                                                displayName = "Google Gemini",
+                                                baseUrl = geminiBaseUrl,
+                                                modelId = cleanModel,
+                                                apiKey = cleanKey,
+                                                protocol = ai.sol.next.core.net.SolProviderGateway.PROTO_OPENAI,
+                                                activateNow = true,
                                             )
-                                            res.onSuccess { st ->
-                                                sub2FeedbackErr = false
-                                                sub2Feedback = "✓ Sub2 gateway bound, ${st.activeModel} enabled"
-                                                sub2KeyDraft = ""
-                                                sub2Expanded = false
-                                            }.onFailure { err ->
-                                                sub2FeedbackErr = true
-                                                sub2Feedback = err.message ?: "Check the URL and key format"
+                                        } else {
+                                            app.settings.addCustomModelProfile(
+                                                displayName = "Google Gemini",
+                                                baseUrl = geminiBaseUrl,
+                                                modelId = cleanModel,
+                                                apiKey = cleanKey,
+                                                protocol = ai.sol.next.core.net.SolProviderGateway.PROTO_OPENAI,
+                                                cachedModels = geminiQuickModels,
+                                                activateNow = true,
+                                            )
+                                        }
+                                        geminiFeedbackErr = false
+                                        geminiFeedback = "✓ Google Gemini (${saved?.modelId ?: cleanModel}) saved & activated"
+                                        geminiExpanded = false
+                                    },
+                                    enabled = !geminiTesting,
+                                    shape = SolShapes.Pill,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("orbit-settings-gemini-save-btn"),
+                                ) {
+                                    Text("Save & enable Gemini", fontSize = 12.5.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        val cleanKey = SolSettingsStore.normalizeApiKey(geminiKeyDraft)
+                                        if (cleanKey.isBlank()) {
+                                            geminiFeedbackErr = true
+                                            geminiFeedback = "Enter a Gemini API key to test connectivity"
+                                            return@OutlinedButton
+                                        }
+                                        geminiTesting = true
+                                        geminiFeedback = null
+                                        scope.launch {
+                                            val result = withContext(Dispatchers.IO) {
+                                                ai.sol.next.core.net.SolProviderGateway.fetchGatewayModels(
+                                                    baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
+                                                    apiKey = cleanKey,
+                                                    protocol = ai.sol.next.core.net.SolProviderGateway.PROTO_OPENAI,
+                                                )
+                                            }
+                                            geminiTesting = false
+                                            geminiFeedbackErr = !result.ok
+                                            geminiFeedback = if (result.ok) {
+                                                "✓ Connected (${result.latencyMs} ms) · ${result.models.size} Gemini models available"
+                                            } else {
+                                                result.message
                                             }
                                         }
                                     },
-                                    enabled = !sub2State.syncing,
+                                    enabled = !geminiTesting,
                                     shape = SolShapes.Pill,
-                                    modifier = Modifier.weight(1f),
                                 ) {
-                                    Text(if (sub2State.syncing) "Syncing…" else "Bind & enable", fontSize = 12.5.sp)
+                                    Text(if (geminiTesting) "Testing…" else "Test key", fontSize = 12.5.sp)
                                 }
                             }
                         }
                     }
-                    if (sub2Feedback != null) {
+                    if (geminiFeedback != null) {
                         Text(
-                            text = sub2Feedback!!,
+                            text = geminiFeedback!!,
                             style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
-                            color = if (sub2FeedbackErr) palette.red else palette.green,
+                            color = if (geminiFeedbackErr) palette.red else palette.green,
                         )
                     }
                 }

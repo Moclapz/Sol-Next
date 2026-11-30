@@ -159,7 +159,7 @@ class SolWirelessAdb(
             statusMessage = if (prefs.getBoolean(KEY_PAIRED, false) && keyFile.isFile) {
                 "Wireless debugging is paired — tap one-touch start for the background virtual phone"
             } else {
-                "Tap "One-touch auto-pair" to open wireless debugging, then tap the pairing code to auto-read it (no need to switch apps)"
+                "Tap \"One-touch auto-pair\" to open wireless debugging, then tap the pairing code to auto-read it (no need to switch apps)"
             },
         ),
     )
@@ -353,7 +353,7 @@ class SolWirelessAdb(
             )
         } else {
             val hint = if (!usbOn) {
-                ""USB debugging" is off, so the system stopped adbd when Wi-Fi went off: reconnecting to Wi-Fi will auto-reconnect. Turn on "USB debugging" in Developer options to stop this for good."
+                "\"USB debugging\" is off, so the system stopped adbd when Wi-Fi went off: reconnecting to Wi-Fi will auto-reconnect. Turn on \"USB debugging\" in Developer options to stop this for good."
             } else {
                 "Wi-Fi is off · reconnecting to Wi-Fi will auto-connect wireless debugging in seconds (main-screen tasks still work)"
             }
@@ -450,9 +450,9 @@ class SolWirelessAdb(
         val devOn = isDeveloperOptionsEnabled()
         val wifiOn = isWifiConnected()
         val startMsg = when {
-            !wifiOn -> "Connect to Wi-Fi first, then open system "Wireless debugging" and tap "Pair device with pairing code" to auto-pair"
-            !devOn -> "In "About phone", tap the build number 7 times to enable "Developer options", then turn on "Wireless debugging" to auto-pair"
-            else -> "Auto-pairing is ready: open "Wireless debugging", tap "Pair device with pairing code" to auto-read the code (or type it in the top notification bar)"
+            !wifiOn -> "Connect to Wi-Fi first, then open system \"Wireless debugging\" and tap \"Pair device with pairing code\" to auto-pair"
+            !devOn -> "In \"About phone\", tap the build number 7 times to enable \"Developer options\", then turn on \"Wireless debugging\" to auto-pair"
+            else -> "Auto-pairing is ready: open \"Wireless debugging\", tap \"Pair device with pairing code\" to auto-read the code (or type it in the top notification bar)"
         }
         _state.value = _state.value.copy(
             autoWatching = true,
@@ -464,7 +464,7 @@ class SolWirelessAdb(
         postPairingNotification(
             mode = NotifyMode.WAITING,
             port = null,
-            detail = "Tap "Pair device with pairing code" to auto-read and pair; or tap below to enter the 6-digit code directly (no need to switch apps)",
+            detail = "Tap \"Pair device with pairing code\" to auto-read and pair; or tap below to enter the 6-digit code directly (no need to switch apps)",
         )
 
         autoWatchJob = scope.launch {
@@ -710,7 +710,7 @@ class SolWirelessAdb(
         if (!devOn) {
             _state.value = _state.value.copy(
                 devOptionsEnabled = false,
-                statusMessage = "In "About phone", tap the build number 7 times to enable "Developer options", then come back and tap here to open "Wireless debugging"",
+                statusMessage = "In \"About phone\", tap the build number 7 times to enable \"Developer options\", then come back and tap here to open \"Wireless debugging\"",
                 isError = false,
             )
             val aboutCandidates = listOf(
@@ -862,9 +862,9 @@ class SolWirelessAdb(
                     .filter { it.port !in triedPorts }
                 if (discovered.isEmpty() && triedPorts.isEmpty()) {
                     val hint = if (fromNotificationOrAuto) {
-                        "No active pairing port found: keep the "Pair device with pairing code" popup open and make sure Wi-Fi is connected"
+                        "No active pairing port found: keep the \"Pair device with pairing code\" popup open and make sure Wi-Fi is connected"
                     } else {
-                        "No pairing port found: switching back to this app closes the system pairing popup! Tap "One-touch auto-pair" to auto-read the code on the wireless debugging page, or enter it via the top notification bar"
+                        "No pairing port found: switching back to this app closes the system pairing popup! Tap \"One-touch auto-pair\" to auto-read the code on the wireless debugging page, or enter it via the top notification bar"
                     }
                     updateState(busy = false, msg = hint, error = true)
                     return@withContext false
@@ -966,7 +966,7 @@ class SolWirelessAdb(
             delay(100L)
 
             val id: AdbIdentity = runCatching { identities().forConnect() }.getOrElse {
-                if (!silent) updateState(busy = false, msg = "Wireless debugging pairing isn't done yet — tap "One-touch auto-pair"", error = true)
+                if (!silent) updateState(busy = false, msg = "Wireless debugging pairing isn't done yet — tap \"One-touch auto-pair\"", error = true)
                 return false
             }
             val tls = AdbTls(id, exporter)
@@ -1148,11 +1148,11 @@ class SolWirelessAdb(
                     usbOnAfter ->
                         "Wireless debugging connected directly · turning Wi-Fi off won't disconnect (disconnect protection locked in)"
                     else ->
-                        "Wireless debugging connected directly · tip: turn on "USB debugging" in Developer options to fully stop the system from disabling adbd when Wi-Fi turns off"
+                        "Wireless debugging connected directly · tip: turn on \"USB debugging\" in Developer options to fully stop the system from disabling adbd when Wi-Fi turns off"
                 }
                 updateState(busy = false, msg = readyMsg, error = false)
             } else if (!silent) {
-                updateState(busy = false, msg = "Start script executed — waiting for the assistant to reconnect… please wait or tap "Check assistant"", error = false)
+                updateState(busy = false, msg = "Start script executed — waiting for the assistant to reconnect… please wait or tap \"Check assistant\"", error = false)
             }
             ok
         } catch (e: CancellationException) {
@@ -1167,12 +1167,12 @@ class SolWirelessAdb(
                 AdbConnectionException.Reason.UNAUTHORIZED -> {
                     prefs.edit().putBoolean(KEY_PAIRED, false).apply()
                     _state.value = _state.value.copy(paired = false)
-                    "Wireless debugging authorization expired — tap "One-touch auto-pair" to pair again"
+                    "Wireless debugging authorization expired — tap \"One-touch auto-pair\" to pair again"
                 }
                 else -> if (ai.sol.next.os.SolRomAdapter.detect().isHarmonyOs) {
-                    "No ADB TCP port detected on HarmonyOS right now: tap "Local virtual display without wireless debugging" below for the full version right away!"
+                    "No ADB TCP port detected on HarmonyOS right now: tap \"Local virtual display without wireless debugging\" below for the full version right away!"
                 } else {
-                    "No wireless debugging port detected: make sure the system "Wireless debugging" switch is on (Wi-Fi required)"
+                    "No wireless debugging port detected: make sure the system \"Wireless debugging\" switch is on (Wi-Fi required)"
                 }
             }
             if (!silent) updateState(busy = false, msg = msg, error = true)
@@ -1223,7 +1223,7 @@ class SolWirelessAdb(
             val promptTimeout = if (silent) 2_000 else 25_000
             for (p in candidatePorts) {
                 try {
-                    if (!silent) updateState(busy = true, msg = "Handshaking without a pairing code on 127.0.0.1:$p (if the system shows an authorization dialog, tap "Always allow")…", error = false)
+                    if (!silent) updateState(busy = true, msg = "Handshaking without a pairing code on 127.0.0.1:$p (if the system shows an authorization dialog, tap \"Always allow\")…", error = false)
                     AdbConnection.openLegacyTcp("127.0.0.1", p, id, timeoutMs = 2_000, userPromptTimeoutMs = promptTimeout).use { adb ->
                         val cmd = "sh '${script.scriptPath().replace("'", "'\\''")}'"
                         adb.exec(cmd).use { stream -> runCatching { stream.readText() } }
@@ -1240,7 +1240,7 @@ class SolWirelessAdb(
                 if (!silent) {
                     updateState(
                         busy = false,
-                        msg = "Local 5555 debug port not detected (${lastErr?.message ?: "tcpip 5555 not enabled"}). No PC needed! Tap "Local virtual display without wireless debugging" for the full version!",
+                        msg = "Local 5555 debug port not detected (${lastErr?.message ?: "tcpip 5555 not enabled"}). No PC needed! Tap \"Local virtual display without wireless debugging\" for the full version!",
                         error = true,
                     )
                 }

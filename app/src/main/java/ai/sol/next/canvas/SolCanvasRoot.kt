@@ -234,7 +234,7 @@ fun SolCanvasRoot(
                     bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
                     val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
                     val ocrText = runCatching {
-                        val rec = TextRecognition.getClient()
+                        val rec = TextRecognition.getClient(com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS)
                         suspendCancellableCoroutine<String> { cont ->
                             rec.process(InputImage.fromBitmap(bmp, 0))
                                 .addOnSuccessListener { res -> if (cont.isActive) cont.resume(res.text.orEmpty()) }

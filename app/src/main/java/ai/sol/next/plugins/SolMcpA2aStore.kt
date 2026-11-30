@@ -77,7 +77,7 @@ class SolMcpA2aStore(context: Context) {
             val rest = prev.mcpServers.filterNot { it.endpointUrl.equals(cleanUrl, ignoreCase = true) }
             prev.copy(mcpServers = listOf(cfg) + rest)
         }
-        return res.ok to if (res.ok) "✓ Connected MCP "$finalName" · found ${res.tools.size} tools" else "Configuration saved, but the connection test failed: ${res.message}"
+        return res.ok to if (res.ok) "✓ Connected MCP \"$finalName\" · found ${res.tools.size} tools" else "Configuration saved, but the connection test failed: ${res.message}"
     }
 
     suspend fun refreshMcpServer(id: String): Pair<Boolean, String> {
@@ -147,12 +147,12 @@ class SolMcpA2aStore(context: Context) {
             append("[External MCP / A2A capabilities · call mcp_a2a_call directly]\n")
             activeMcps.forEach { m ->
                 val toolNames = m.discoveredTools.take(8).joinToString(", ") { it.name }
-                append("- MCP「").append(m.name).append(""")
+                append("- MCP \"").append(m.name).append("\"")
                 if (toolNames.isNotBlank()) append(": tools [").append(toolNames).append("]")
                 append('\n')
             }
             activeA2as.forEach { a ->
-                append("- A2A agent "").append(a.name).append(""")
+                append("- A2A agent \"").append(a.name).append("\"")
                 if (a.skills.isNotEmpty()) append(": capabilities [").append(a.skills.take(6).joinToString(", ")).append("]")
                 append('\n')
             }
@@ -171,7 +171,7 @@ class SolMcpA2aStore(context: Context) {
         val cleanTarget = target.trim()
         return when (cleanMode) {
             "catalog", "list", "status" -> {
-                formatAgentCatalog().ifBlank { "No external MCP server or Google A2A collaborator agent configured yet (add one in "Frontier Core" with one tap)." }
+                formatAgentCatalog().ifBlank { "No external MCP server or Google A2A collaborator agent configured yet (add one in \"Frontier Core\" with one tap)." }
             }
             "mcp_call" -> {
                 val active = st.mcpServers.filter { it.enabled }
@@ -179,28 +179,28 @@ class SolMcpA2aStore(context: Context) {
                     it.id.equals(cleanTarget, true) || it.name.equals(cleanTarget, true) ||
                         it.discoveredTools.any { t -> t.name.equals(toolName.trim(), true) }
                 } ?: active.firstOrNull()
-                    ?: return "No usable MCP server found (please connect one first in "Frontier Core › MCP·A2A")."
+                    ?: return "No usable MCP server found (please connect one first in \"Frontier Core › MCP·A2A\")."
                 val res = SolMcpA2aClient.mcpCallTool(
                     endpointUrl = server.endpointUrl,
                     toolName = toolName.trim(),
                     argumentsJson = argsJson.ifBlank { "{}" },
                     bearerToken = server.bearerToken,
                 )
-                if (res.ok) "✓ MCP "${server.name}/${toolName.trim()}" returned:\n${res.output}" else "Failed: ${res.output}"
+                if (res.ok) "✓ MCP \"${server.name}/${toolName.trim()}\" returned:\n${res.output}" else "Failed: ${res.output}"
             }
             "a2a_delegate", "a2a_send" -> {
                 val active = st.a2aPeers.filter { it.enabled }
                 val peer = active.firstOrNull {
                     it.id.equals(cleanTarget, true) || it.name.contains(cleanTarget, true)
                 } ?: active.firstOrNull()
-                    ?: return "No usable Google A2A collaborator agent found (please discover and connect one first in "Frontier Core › MCP·A2A")."
+                    ?: return "No usable Google A2A collaborator agent found (please discover and connect one first in \"Frontier Core › MCP·A2A\")."
                 val prompt = argsJson.ifBlank { toolName }.trim()
                 val res = SolMcpA2aClient.a2aSendTask(
                     rpcUrl = peer.baseUrl,
                     prompt = prompt,
                     bearerToken = peer.bearerToken,
                 )
-                if (res.ok) "✓ A2A "${peer.name}" (${res.state}) returned:\n${res.output}" else "Failed: ${res.output}"
+                if (res.ok) "✓ A2A \"${peer.name}\" (${res.state}) returned:\n${res.output}" else "Failed: ${res.output}"
             }
             else -> "Unsupported mcp_a2a_call mode: $mode (use catalog / mcp_call / a2a_delegate)"
         }

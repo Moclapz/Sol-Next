@@ -341,13 +341,13 @@ object SolVoiceTiers {
         )
         Failure.NETWORK -> ErrorCopy(
             "Network connection failed · check the network and retry",
-            "Could not connect to the speech service${if (detail.isNotBlank()) \" ($detail)\" else \"\"}. Please check the network or proxy settings and tap to retry." +
+            "Could not connect to the speech service${if (detail.isNotBlank()) " ($detail)" else ""}. Please check the network or proxy settings and tap to retry." +
                 if (!hasCloudApiKey) " You can also configure a cloud API key in Settings to use cloud speech recognition." else "",
             needsApiKeyConfig = !hasCloudApiKey,
         )
         Failure.MIC_UNAVAILABLE -> ErrorCopy(
             "Microphone unavailable · it may be in use by another app",
-            "Could not start microphone recording${if (detail.isNotBlank()) \" ($detail)\" else \"\"}. Please close any app that is calling, recording, or using the microphone, then tap to retry.",
+            "Could not start microphone recording${if (detail.isNotBlank()) " ($detail)" else ""}. Please close any app that is calling, recording, or using the microphone, then tap to retry.",
             needsApiKeyConfig = false,
         )
         Failure.RECOGNIZER_ERROR -> ErrorCopy(
@@ -359,7 +359,7 @@ object SolVoiceTiers {
 
     const val ZERO_KEY_PROMPT = "Please configure a model API key first"
     const val ZERO_KEY_MESSAGE =
-        "No cloud model API key is configured yet, so voice chat can't start. Tap "Go to configure API" below and enter any cloud key (e.g. DeepSeek, SiliconFlow, OpenAI or Gemini) to use it right away."
+        "No cloud model API key is configured yet, so voice chat can't start. Tap \"Go to configure API\" below and enter any cloud key (e.g. DeepSeek, SiliconFlow, OpenAI or Gemini) to use it right away."
     const val NO_RECOGNIZER_PROMPT = "This phone has no system speech recognition · configure an API key to talk by voice"
     const val NO_RECOGNIZER_MESSAGE =
         "No usable speech recognition service detected. In Settings, enter any cloud API key that supports speech (SiliconFlow, OpenAI, Groq or Gemini recommended) to talk by voice on any phone."

@@ -57,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -118,6 +119,13 @@ internal fun OrbitModelDropdownMenu(
 
     val activeCustom = remember(activeProfileId, customProfiles) {
         customProfiles.firstOrNull { it.id == activeProfileId }
+    }
+    val app = LocalContext.current.applicationContext as? ai.sol.next.SolNextApp
+    val tokenSnapshot = if (app != null) {
+        val snap by app.tokenCostLedger.snapshotFlow.collectAsState()
+        snap
+    } else {
+        remember { ai.sol.next.core.net.SolTokenCostLedger.Snapshot() }
     }
 
     DropdownMenu(
@@ -351,6 +359,21 @@ internal fun OrbitModelDropdownMenu(
                 color = palette.hairline,
             )
 
+            OrbitModelTokenUsageCard(
+                palette = palette,
+                snapshot = tokenSnapshot,
+                compact = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                modifier = Modifier.padding(vertical = 6.dp),
+                color = palette.hairline,
+            )
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -425,6 +448,150 @@ internal fun profileBadgeLabel(profile: SolSettingsStore.CustomModelProfile): St
         SolProviderGateway.PROTO_ANTHROPIC -> "Claude"
         SolProviderGateway.PROTO_OPENAI_RESPONSES -> "Responses"
         else -> "API"
+    }
+}
+
+/**
+ * Displays live token usage and estimated USD cost read directly from [ai.sol.next.core.net.SolTokenCostLedger.snapshot]:
+ *  1. Per-reply tokens + estimated cost
+ *  2. Session total tokens + estimated cost
+ *  3. Day total tokens + estimated cost
+ */
+@Composable
+internal fun OrbitModelTokenUsageCard(
+    palette: OrbitPalette,
+    snapshot: ai.sol.next.core.net.SolTokenCostLedger.Snapshot,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val ledgerCls = ai.sol.next.core.net.SolTokenCostLedger
+    Surface(
+        shape = RoundedCornerShape(if (compact) 16.dp else 18.dp),
+        color = palette.surface.copy(alpha = if (palette.isDark) 0.88f else 0.94f),
+        border = BorderStroke(0.75.dp, palette.border),
+        modifier = modifier.testTag("orbit-model-token-usage-card"),
+    ) {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = if (compact) 11.dp else 14.dp,
+                vertical = if (compact) 9.dp else 11.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Token usage & est. cost",
+                    style = SolType.Micro.copy(
+                        fontSize = if (compact) 11.5.sp else 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = palette.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${snapshot.totalRequests} calls · ${String.format(java.util.Locale.US, "%.2fx", snapshot.inputCostMultiplier)} in",
+                    style = SolType.Micro.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Medium),
+                    color = palette.blue,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(SolShapes.Pill)
+                        .background(palette.blueContainer.copy(alpha = 0.65f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+            ) {
+                OrbitTokenStatTile(
+                    palette = palette,
+                    label = "Per reply",
+                    tokensText = ledgerCls.formatTokens(snapshot.perReplyTotalTokens),
+                    costText = "Est. ${ledgerCls.formatUsd(snapshot.perReplyEstimatedCostUsd)}",
+                    compact = compact,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("orbit-token-stat-per-reply"),
+                )
+                OrbitTokenStatTile(
+                    palette = palette,
+                    label = "Session total",
+                    tokensText = ledgerCls.formatTokens(snapshot.sessionTotalTokens),
+                    costText = "Est. ${ledgerCls.formatUsd(snapshot.sessionEstimatedCostUsd)}",
+                    compact = compact,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("orbit-token-stat-session"),
+                )
+                OrbitTokenStatTile(
+                    palette = palette,
+                    label = "Day total",
+                    tokensText = ledgerCls.formatTokens(snapshot.dayTotalTokens),
+                    costText = "Est. ${ledgerCls.formatUsd(snapshot.dayEstimatedCostUsd)}",
+                    compact = compact,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("orbit-token-stat-day"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrbitTokenStatTile(
+    palette: OrbitPalette,
+    label: String,
+    tokensText: String,
+    costText: String,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(if (compact) 11.dp else 13.dp),
+        color = palette.bg.copy(alpha = if (palette.isDark) 0.52f else 0.72f),
+        border = BorderStroke(0.5.dp, palette.hairline),
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = if (compact) 7.dp else 9.dp,
+                vertical = if (compact) 6.dp else 7.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = SolType.Micro.copy(fontSize = if (compact) 10.sp else 11.sp),
+                color = palette.ink3,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = tokensText,
+                style = SolType.Micro.copy(
+                    fontSize = if (compact) 11.5.sp else 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = palette.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = costText,
+                style = SolType.Micro.copy(fontSize = if (compact) 10.sp else 11.sp),
+                color = palette.blue,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

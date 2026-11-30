@@ -100,7 +100,7 @@ class SolWakeWordService : Service() {
                 "Offline voice wake-up (Hi, Sol)",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Staying in low-power on-device voice wake-up standby — say "$phrase" to wake Sol Next"
+                description = "Staying in low-power on-device voice wake-up standby — say \"$phrase\" to wake Sol Next"
                 setShowBadge(false)
             }
             nm?.createNotificationChannel(ch)
@@ -120,7 +120,7 @@ class SolWakeWordService : Service() {
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_sol_next)
             .setContentTitle("Sol voice wake-up on standby")
-            .setContentText("Say "$phrase" anytime to wake · 100% local offline low-power")
+            .setContentText("Say \"$phrase\" anytime to wake · 100% local offline low-power")
             .setOngoing(true)
             .setContentIntent(openPi)
             .addAction(Notification.Action.Builder(null, "Pause wake-up", stopPi).build())

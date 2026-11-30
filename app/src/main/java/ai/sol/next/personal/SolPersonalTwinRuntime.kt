@@ -103,7 +103,7 @@ class SolPersonalTwinRuntime(private val app: SolNextApp) {
 
         override suspend fun pushNotification(title: String, body: String, urgent: Boolean): String {
             val ok = proactive.pushSystemNotification(title = title, body = body, urgent = urgent)
-            return if (ok) "Pushed a notification to the phone's notification bar: "$title"" else "Reminder recorded (please allow Sol Next's system notification permission first so the notification bar popup can show)"
+            return if (ok) "Pushed a notification to the phone's notification bar: \"$title\"" else "Reminder recorded (please allow Sol Next's system notification permission first so the notification bar popup can show)"
         }
 
         override fun onFactSaved(fact: PersonalFact) {

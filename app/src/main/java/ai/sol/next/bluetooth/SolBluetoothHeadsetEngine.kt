@@ -1040,9 +1040,9 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                 bassBoostStrength = bass,
                 eqAvailable = hwOk || equalizer != null || bassBoost != null,
                 statusMessage = if (hwOk) {
-                    "✓ Switched to exclusive sound effect "${preset.labelZh}""
+                    "✓ Switched to exclusive sound effect \"${preset.labelZh}\""
                 } else {
-                    "Saved sound preference "${preset.labelZh}" (system currently limits global hardware EQ)"
+                    "Saved sound preference \"${preset.labelZh}\" (system currently limits global hardware EQ)"
                 },
             )
         }
@@ -1971,7 +1971,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                         }
                         append("。")
                     }
-                    !s.permissionGranted -> "Found ${dev.name}, but the "Nearby Bluetooth devices" permission is not granted yet — grant it to read live headset battery."
+                    !s.permissionGranted -> "Found ${dev.name}, but the \"Nearby Bluetooth devices\" permission is not granted yet — grant it to read live headset battery."
                     else -> "🎧 ${dev.name} connected, but this headset does not report a battery percentage to the system."
                 }
             }
@@ -1980,15 +1980,15 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                 val q = arg.trim()
                 if (q.isEmpty()) {
                     val list = BtEqPreset.entries.joinToString(" / ") { "${it.labelZh}(${it.id})" }
-                    "Current Bluetooth sound effect is "${_state.value.eqPreset.labelZh}"; presets: $list"
+                    "Current Bluetooth sound effect is \"${_state.value.eqPreset.labelZh}\"; presets: $list"
                 } else {
                     val matched = matchEqPreset(q)
                     if (matched != null) {
                         applyEqPreset(matched)
-                        "✓ Switched Bluetooth headset sound effect to "${matched.labelZh}""
+                        "✓ Switched Bluetooth headset sound effect to \"${matched.labelZh}\""
                     } else {
                         val list = BtEqPreset.entries.joinToString(" / ") { it.labelZh }
-                        "No sound preset named "$q"; available: $list"
+                        "No sound preset named \"$q\"; available: $list"
                     }
                 }
             }
@@ -2031,7 +2031,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                 else "Cannot open the system Bluetooth page directly — pull down the notification shade and long-press the Bluetooth icon."
             }
 
-            else -> "Unsupported Bluetooth headset operation "$op"; supported: status / battery / codec / eq / balance / sync_pulse / find_earbuds / stop_find / open_settings."
+            else -> "Unsupported Bluetooth headset operation \"$op\"; supported: status / battery / codec / eq / balance / sync_pulse / find_earbuds / stop_find / open_settings."
         }
     }
 
