@@ -29,7 +29,27 @@ Say what you need. It works quietly in the background, and stops for your OK bef
 
 <br/>
 
-## 01 &nbsp;The next generation
+## 01 &nbsp;Why competing phone agents feel like toys — and why Sol Next is built for real work
+
+<sub>TOYS VS. PRODUCTIVITY &nbsp;/&nbsp; built for your daily-driver phone</sub>
+
+**Sol Next is a daily-driver Android AI agent and native on-device productivity suite built for real phones.**  
+Give it one natural-language instruction and it operates real apps quietly in the background—searching products, messaging sellers, negotiating prices, handling documents and spreadsheets, running parallel workflows, and even **continuously executing long-horizon goals in the background for months**—without ever taking over your foreground screen.
+
+| Dimension | Typical mobile AI agents · **Demo toys** | Sol Next · **Daily productivity** |
+| :--- | :--- | :--- |
+| **Real speed** | Routine cross-app tasks take 1–3 minutes with long pauses between taps—slower than doing it by hand, relying on sped-up promo edits | **26.2 s unaccelerated for 20 real cross-app steps — and `v0.2.0` is another 3.5× faster**, with dramatically stronger task completion |
+| **Your screen** | Hijacks and locks your foreground display; switching apps interrupts the run | **Works quietly in the background** while you keep browsing, messaging, or watching video normally |
+| **Long-horizon work** | Fragile on multi-step workflows; cannot survive unattended runs across days or weeks | **Built to be trusted long-term**—runs parallel workflows and **continuously completes scheduled or long-running goals in the background for months** |
+| **Cost & safety** | Burns cloud tokens nonstop even on basic utilities, with unreliable high-risk guardrails | **54 zero-token offline local tools** + **mandatory human confirmation** before payments, checkouts, transfers, or sensitive sends |
+
+<br/>
+
+---
+
+<br/>
+
+## 02 &nbsp;The next generation
 
 <sub>COMING NEXT &nbsp;/&nbsp; fully interactive in your browser</sub>
 
@@ -73,7 +93,7 @@ Jump to &nbsp;[All screens `#all`](https://chongyangzhang92-hub.github.io/Sol-Ne
 
 <br/>
 
-## 02 &nbsp;Sol Next v0.2.0 · Available today
+## 03 &nbsp;Sol Next v0.2.0 · Available today
 
 <sub>AVAILABLE TODAY &nbsp;/&nbsp; Build 21</sub>
 

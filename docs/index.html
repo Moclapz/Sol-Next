@@ -212,6 +212,19 @@
     h2{font-size:clamp(36px,5.4vw,68px);line-height:1.02;margin:16px 0 18px}
     .chead p{max-width:36em;margin:0;color:var(--ink-2);font-size:17px}
 
+    .versus{display:grid;grid-template-columns:1fr;gap:18px}
+    @media (min-width:860px){.versus{grid-template-columns:1fr 1fr}}
+    .vs-col{padding:clamp(26px,3.2vw,38px);border-radius:24px;border:1px solid var(--line);background:var(--soft)}
+    .vs-col.pro{background:var(--card);border-color:var(--red);box-shadow:var(--shadow)}
+    .vs-tag{display:inline-flex;align-items:center;gap:8px;font:600 12px/1 var(--text);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);margin-bottom:14px}
+    .vs-col.pro .vs-tag{color:var(--red)}
+    .vs-col.pro .vs-tag::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--red)}
+    .vs-col h3{font-size:clamp(24px,2.8vw,32px);line-height:1.12;margin-bottom:20px}
+    .vs-list{list-style:none;margin:0;padding:0}
+    .vs-list li{padding:16px 0;border-top:1px solid var(--line);font-size:15px;color:var(--ink-2);line-height:1.7}
+    .vs-list strong{display:block;font:700 16px/1.3 var(--display);color:var(--ink);margin-bottom:4px}
+    .vs-col:not(.pro) .vs-list strong{color:var(--ink-2)}
+
     .gallery{display:grid;grid-template-columns:1fr;gap:clamp(18px,2.4vw,28px)}
     @media (min-width:760px){.gallery{grid-template-columns:1fr 1fr}}
     .shot{margin:0}
@@ -304,6 +317,7 @@
     <div class="wrap">
       <a class="logo" href="./"><img src="media/brand/sol-next-logo-mark.svg" alt="" width="28" height="28" />Sol Next</a>
       <nav class="nav" aria-label="主导航">
+        <a href="#why">生产力</a>
         <a href="#next">下一代</a>
         <a href="#release">v0.2.0</a>
         <a href="#privacy">隐私</a>
@@ -341,10 +355,47 @@
       </section>
     </div>
 
-    <section class="chapter" id="next">
+    <section class="chapter" id="why">
       <div class="wrap">
         <div class="chead">
           <div class="num">01</div>
+          <div>
+            <div class="eyebrow">Toys vs. Productivity · 主力机日用标准</div>
+            <h2>为什么市面竞品像「玩具」，<br/>而 Sol Next 才是生产力。</h2>
+            <p>Sol Next 是能真正放进 Android 主力机日用的手机智能体。说一句话，它在后台安静操作真实 App——搜商品、找商家、讲价、发消息、处理表格文档、多任务并行，甚至连续数月自动完成长期目标。</p>
+          </div>
+        </div>
+
+        <div class="versus">
+          <div class="vs-col">
+            <div class="vs-tag">市面绝大多数手机智能体 · 演示玩具</div>
+            <h3>只能拿来录宣传片</h3>
+            <ul class="vs-list">
+              <li><strong>慢得失去实用价值</strong>普通跨应用流程动辄 1–3 分钟、每步卡顿等待数秒，远不如自己手动点快，只能靠后期加速剪辑。</li>
+              <li><strong>霸占主屏，手机无法正常用</strong>一跑任务整台手机被接管锁死，用户切出去看消息就中断。</li>
+              <li><strong>日常使用烧 Token 烧不起</strong>连常规小工具和高频重复流程也反复消耗云端算力，账单高到根本用不起。</li>
+              <li><strong>一跑长任务就崩，不敢托付</strong>任务完成率低、跑不了多天或跨月长期任务，且缺乏可靠的高危人工确认。</li>
+            </ul>
+          </div>
+
+          <div class="vs-col pro">
+            <div class="vs-tag">Sol Next · 主力机生产力</div>
+            <h3>真正装进主力机每天用</h3>
+            <ul class="vs-list">
+              <li><strong>不靠加速的真实高速，v0.2.0 再快 3.5 倍</strong>早期真机未加速 26.2 秒完成 20 步跨应用实测；最新 v0.2.0 速度再提升 3.5 倍，复杂任务更稳。</li>
+              <li><strong>全程后台安静办事，绝不霸占主屏</strong>前台照常刷手机、看视频、回消息，后台多任务安静并行推进。</li>
+              <li><strong>连续数月自动完成长期目标</strong>跨天、跨周乃至连续数月持续跟进长期任务，真正放心托付。</li>
+              <li><strong>极省 Token，重要操作必须你点头</strong>54 项离线日常工具零 Token 瞬间完成；付款、下单、转账与敏感消息一律停机等你确认。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="chapter" id="next">
+      <div class="wrap">
+        <div class="chead">
+          <div class="num">02</div>
           <div>
             <div class="eyebrow">Coming next · 下一代版本预告</div>
             <h2>日光与夜色，<br/>都已经能亲手试。</h2>
@@ -386,7 +437,7 @@
     <section class="chapter" id="release">
       <div class="wrap">
         <div class="chead">
-          <div class="num">02</div>
+          <div class="num">03</div>
           <div>
             <div class="eyebrow">Available today · 现已正式发布</div>
             <h2>Sol Next v0.2.0</h2>
