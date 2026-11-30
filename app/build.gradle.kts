@@ -20,30 +20,26 @@ android {
         applicationId = if (solPublicEdition) "ai.sol.next" else "com.wangzan101.mika.dev"
         minSdk = 29
         targetSdk = 36
-        versionCode = 21
-        versionName = "0.2.0"
+        versionCode = 20
+        versionName = "0.2.0-beta"
 
         val deepseekUrl = providers.gradleProperty("solDeepseekUrl")
             .orElse("https://api.deepseek.com/v1").get().trim()
         // Sol Next 9.0.7 Cloud + 100% On-Device Architecture: zero self-hosted local/LAN/GB10 server models!
         val worldDirectUrl = ""
         val worldPublicUrl = ""
-        val routerUrl = if (solPublicEdition) "" else providers.gradleProperty("solRouterApiUrl")
-            .orElse("https://webui.67-230-181-51.sslip.io/sol-router/v1").get().trim()
+        // SOLOMON FORK: no author router; BYOK / local Ollama only.
+        val routerUrl = ""
         val lanEngineUrl = ""
         val publicEngineUrl = ""
-        val updateRepo = providers.gradleProperty("solUpdateRepo")
-            .orElse(if (solPublicEdition) "chongyangzhang92-hub/Sol-Next" else "chongyangzhang92-hub/sol-android-releases").get().trim()
-        // Unified China High-Speed OTA Mirror enabled for BOTH Public AND Private Editions!
-        val updateVpsMirror = "https://webui.67-230-181-51.sslip.io/assets/sol-updates/"
-        val updateFallbackJson = if (solPublicEdition) {
-            "https://webui.67-230-181-51.sslip.io/assets/sol-public/latest.json"
-        } else {
-            "https://webui.67-230-181-51.sslip.io/sol-world/v1/ota/latest"
-        }
-        val publicDirectMirror = if (solPublicEdition) {
-            "https://webui.67-230-181-51.sslip.io/assets/sol-public/"
-        } else ""
+        // SOLOMON FORK: update repo emptied; in-app OTA removed.
+        val updateRepo = ""
+        // SOLOMON FORK: author VPS mirror removed; no phone-home update mirror.
+        val updateVpsMirror = ""
+        // SOLOMON FORK: OTA fallback JSON removed.
+        val updateFallbackJson = ""
+        // SOLOMON FORK: author direct mirror removed.
+        val publicDirectMirror = ""
 
         buildConfigField("boolean", "SOL_PUBLIC_EDITION", solPublicEdition.toString())
         buildConfigField("String", "SOL_EDITION", "\"android\"")
@@ -187,7 +183,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.mlkit.text.recognition)
     implementation(libs.mlkit.text.recognition.chinese)
-    implementation("androidx.car.app:app:1.7.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 
     testImplementation(libs.junit)

@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.kernel
 
@@ -312,13 +313,13 @@ object SolNativeKernel {
         val code = raw[0].toInt()
         val rate = raw[1]
         val label = when (code) {
-            0 -> "主C左下沉底防钩"
-            1 -> "主C右下镜像沉底"
-            2 -> "缩角铁桶阵防刺客"
-            3 -> "左右双侧分散防AOE"
-            else -> "单顶主坦居中吃满双抗"
+            0 -> "Main carry bottom-left, anti-hook"
+            1 -> "Main carry bottom-right mirror"
+            2 -> "Corner turtle formation, anti-assassin"
+            3 -> "Split both sides, anti-AoE"
+            else -> "Single front tank centred, max both resistances"
         }
-        return HexSimReport(code, rate, "$label (胜率 ${(rate * 100).toInt()}%)")
+        return HexSimReport(code, rate, "$label (win rate ${(rate * 100).toInt()}%)")
     }
 
     /** Zero-Copy 1ms Rust Set-of-Mark Coordinate Grid Overlay (100..900 ticks + faint hairlines). */

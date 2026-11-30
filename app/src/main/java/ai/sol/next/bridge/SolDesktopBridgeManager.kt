@@ -1,6 +1,7 @@
 /*
  * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (v9.5.0 Desktop CLI Remote Bridge Manager)
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.bridge
 
@@ -35,7 +36,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -87,7 +87,7 @@ data class DesktopBridgeUiState(
     val activeMachineId: String = "",
     val online: Boolean = false,
     val busy: Boolean = false,
-    val transportLabel: String = "未连接",
+    val transportLabel: String = "Not connected",
     val platform: String = "",
     val cwd: String = "",
     val installedClis: List<String> = listOf("claude", "codex", "gemini", "opencode", "aider", "cursor", "qwen", "shell"),
@@ -152,12 +152,15 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
         }
     }
 
-    fun oneLineInstallCommand(): String =
-        "curl -fsSL https://webui.67-230-181-51.sslip.io/sol-world/v1/bridge/sol-bridge.mjs -o sol-bridge.mjs && node sol-bridge.mjs"
+    // SOLOMON FORK (2026-11-29): the one-line remote fetch of sol-bridge.mjs from the author's
+    // server was removed (phone-home). Returns "" — the desktop bridge itself (pairing via a
+    // pasted solbridge:// link, relay/LAN, CLI runs) still works; run your own copy of
+    // sol-bridge.mjs on the desktop instead. Callers must handle the blank command.
+    fun oneLineInstallCommand(): String = ""
 
     fun pairFromUri(rawUri: String): Result<PairedDesktopRecord> {
         val parsed = SolDesktopE2eeCrypto.parsePairingUri(rawUri)
-            ?: return Result.failure(IllegalArgumentException("配对链接格式不正确，请粘贴电脑端输出的 solbridge://v1?... 完整链接"))
+            ?: return Result.failure(IllegalArgumentException("Pairing link format is wrong — please paste the full solbridge://v1?... link shown on the computer"))
         val rec = PairedDesktopRecord(
             machineId = parsed.machineId,
             machineName = parsed.machineName,
@@ -177,7 +180,7 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
                 cwd = rec.defaultWorkspace,
                 online = false,
                 lastError = null,
-                lines = it.lines + DesktopConsoleLine(++lineCounter, "system", "✓ 已配对电脑「${rec.machineName}」（AES-256-GCM 端到端加密），正在握手…"),
+                lines = it.lines + DesktopConsoleLine(++lineCounter, "system", "✓ Paired computer "${rec.machineName}" (AES-256-GCM end-to-end encryption) — handshaking…"),
             )
         }
         startPollingActive()
@@ -250,7 +253,7 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
                 },
             )
             if (!ok) {
-                appendLine("stderr", "发送失败：未连接到电脑，请确认电脑端 sol-bridge.mjs 正在运行。")
+                appendLine("stderr", "Send failed: not connected to the computer — please confirm sol-bridge.mjs is running on the computer.")
             }
         }
     }
@@ -272,7 +275,7 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
 
     fun respondApproval(approvalId: String, allow: Boolean) {
         _state.update { it.copy(pendingApproval = null) }
-        appendLine("system", if (allow) "✓ 已远程授权电脑继续执行" else "✕ 已远程拒绝该操作")
+        appendLine("system", if (allow) "✓ Remote authorisation sent — computer may continue" else "✕ Remote refusal sent for that action")
         scope.launch {
             sendCommand(
                 buildJsonObject {
@@ -298,19 +301,19 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
         allow: Boolean?,
     ): String = withContext(Dispatchers.IO) {
         val machine = _state.value.activeMachine
-            ?: return@withContext "尚未配对任何电脑。请先在电脑运行 1 行命令启动 Sol 电脑中枢，然后在手机「远程编程」粘贴配对链接。"
+            ?: return@withContext "No computer paired yet. Run the 1-line command on the computer to start the Sol desktop hub, then paste the pairing link in the phone's "Remote coding" screen."
         when (op.lowercase()) {
             "status" -> {
                 sendCommand(buildJsonObject { put("op", "status") })
                 delay(450L)
                 val s = _state.value
-                "电脑：${machine.machineName}（${if (s.online) "在线 · ${s.transportLabel}" else "待连接"}）\n" +
-                    "工作目录：${s.cwd.ifBlank { machine.defaultWorkspace }}\n" +
-                    "可用 CLI：${s.installedClis.joinToString(", ")}\n" +
-                    "当前状态：${if (s.busy) "正在执行 ${s.selectedCli.label}" else "空闲就绪"}"
+                "Computer: ${machine.machineName} (${if (s.online) \"Online · ${s.transportLabel}\" else \"Waiting to connect\"})\n" +
+                    "Working directory: ${s.cwd.ifBlank { machine.defaultWorkspace }}\n" +
+                    "Available CLIs: ${s.installedClis.joinToString(\", \")}\n" +
+                    "Current status: ${if (s.busy) \"Running ${s.selectedCli.label}\" else \"Idle and ready\"}"
             }
             "run" -> {
-                if (prompt.isBlank()) return@withContext "ERROR: prompt 不能为空"
+                if (prompt.isBlank()) return@withContext "ERROR: prompt must not be empty"
                 val kind = if (cli.isNotBlank()) DesktopCliKind.fromId(cli) else _state.value.selectedCli
                 selectCli(kind)
                 appendLine("user", "[${kind.label}] $prompt")
@@ -322,32 +325,32 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
                         if (workspace.isNotBlank()) put("workspace", workspace)
                     },
                 )
-                if (!ok) return@withContext "执行失败：无法送达电脑「${machine.machineName}」，请检查电脑端 sol-bridge.mjs 是否在线。"
+                if (!ok) return@withContext "Run failed: could not reach computer "${machine.machineName}" — please check that sol-bridge.mjs is online on the computer."
                 // Wait briefly for initial streaming output so the user immediately hears/sees live progress
                 delay(1_200L)
                 val tail = _state.value.lines.takeLast(6).joinToString("\n") { it.text }.take(900)
-                "已将任务加密下发给电脑「${machine.machineName}」的 ${kind.label}（${_state.value.transportLabel}）。\n" +
-                    if (tail.isNotBlank()) "最新实时输出：\n$tail" else "正在后台执行中，完成或需审批时将立即通知你。"
+                "Task sent encrypted to ${kind.label} on computer "${machine.machineName}" (${_state.value.transportLabel}).\n" +
+                    if (tail.isNotBlank()) "Latest live output:\n$tail" else "Running in the background — you will be notified as soon as it finishes or needs approval."
             }
             "git_diff" -> {
                 sendCommand(buildJsonObject { put("op", "git_diff"); if (workspace.isNotBlank()) put("workspace", workspace) })
                 delay(900L)
-                _state.value.gitSummary.ifBlank { "已请求电脑读取 Git 状态，请稍候在远程编程台查看。" }
+                _state.value.gitSummary.ifBlank { "Asked the computer to read the Git status — please check the remote coding desk shortly." }
             }
             "approve" -> {
                 val id = approvalId.ifBlank { _state.value.pendingApproval?.id.orEmpty() }
                 respondApproval(id, allow ?: true)
-                if (allow != false) "已向电脑发送「允许执行」授权。" else "已向电脑发送「拒绝」指令。"
+                if (allow != false) "Sent "allow execution" authorisation to the computer." else "Sent a "refuse" instruction to the computer."
             }
             "interrupt" -> {
                 sendInterrupt()
-                "已向电脑发送 Ctrl+C 中断信号。"
+                "Sent a Ctrl+C interrupt signal to the computer."
             }
             "logs" -> {
                 val tail = _state.value.lines.takeLast(14).joinToString("\n") { "[${it.stream}] ${it.text}" }
-                tail.ifBlank { "当前暂无终端输出记录。" }
+                tail.ifBlank { "No terminal output recorded yet." }
             }
-            else -> "不支持的 desktop_cli 操作：$op"
+            else -> "Unsupported desktop_cli operation: $op"
         }
     }
 
@@ -360,12 +363,12 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
                 if (cur.machineId != machine.machineId) break
                 val rawKey = unsealKey(cur.keyEnc)
                 if (rawKey.isBlank()) {
-                    _state.update { it.copy(lastError = "本地密钥读取失败，请重新配对") }
+                    _state.update { it.copy(lastError = "Local key read failed — please pair again") }
                     break
                 }
-                val polledLan = if (cur.lanUrl.isNotBlank()) pollEndpoint("${cur.lanUrl}/events?room=${enc(cur.roomId)}&since=$lastSeq", rawKey, "局域网直连", fastClient) else false
+                val polledLan = if (cur.lanUrl.isNotBlank()) pollEndpoint("${cur.lanUrl}/events?room=${enc(cur.roomId)}&since=$lastSeq", rawKey, "LAN direct", fastClient) else false
                 if (!polledLan && cur.relayUrl.isNotBlank()) {
-                    pollEndpoint("${cur.relayUrl}/poll?room=${enc(cur.roomId)}&dir=pc2phone&since=$lastSeq&wait=18", rawKey, "E2EE 加密中继", pollClient)
+                    pollEndpoint("${cur.relayUrl}/poll?room=${enc(cur.roomId)}&dir=pc2phone&since=$lastSeq&wait=18", rawKey, "E2EE encrypted relay", pollClient)
                 } else {
                     delay(900L)
                 }
@@ -417,7 +420,7 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
                 fastClient.newCall(Request.Builder().url("${cur.lanUrl}/cmd").post(lanBody).build()).execute().use { it.isSuccessful }
             }.getOrDefault(false)
             if (lanOk) {
-                _state.update { it.copy(online = true, transportLabel = "局域网直连", lastError = null) }
+                _state.update { it.copy(online = true, transportLabel = "LAN direct", lastError = null) }
                 return@withContext true
             }
         }
@@ -432,7 +435,7 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
                 fastClient.newCall(Request.Builder().url("${cur.relayUrl}/push").post(relayBody).build()).execute().use { it.isSuccessful }
             }.getOrDefault(false)
             if (relayOk) {
-                _state.update { it.copy(online = true, transportLabel = "E2EE 加密中继", lastError = null) }
+                _state.update { it.copy(online = true, transportLabel = "E2EE encrypted relay", lastError = null) }
                 return@withContext true
             }
         }
@@ -464,8 +467,7 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
                 val cli = ev["cli"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 val cwd = ev["cwd"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 _state.update { it.copy(online = true, busy = true, activeRunId = runId, cwd = cwd.ifBlank { it.cwd }) }
-                appendLine("system", "▶ 电脑端 ${DesktopCliKind.fromId(cli).label} 已启动执行…")
-                app.starPet.setMood(ai.sol.next.pet.StarPetMood.WORKING, "正在和电脑协同写代码…")
+                appendLine("system", "▶ ${DesktopCliKind.fromId(cli).label} started on the computer…")
             }
             "output" -> {
                 val stream = ev["stream"]?.jsonPrimitive?.contentOrNull ?: "stdout"
@@ -480,12 +482,11 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
                     prompt = ev["prompt"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                 )
                 _state.update { it.copy(pendingApproval = apr) }
-                appendLine("system", "⚠ 电脑等待审批：${apr.prompt.take(120)}")
-                app.starPet.setMood(ai.sol.next.pet.StarPetMood.WAITING, "电脑 CLI 等你审批确认哟")
+                appendLine("system", "⚠ Computer waiting for approval: ${apr.prompt.take(120)}")
                 postRemoteNotification(
                     id = NOTIF_APPROVAL,
-                    title = "电脑编程助手请求审批",
-                    body = apr.prompt.take(110).ifBlank { "点击查看并决定是否允许继续执行" },
+                    title = "Desktop coding assistant requests approval",
+                    body = apr.prompt.take(110).ifBlank { "Tap to review and decide whether to allow it to continue" },
                 )
             }
             "approval_resolved" -> {
@@ -496,12 +497,11 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
                 val summary = ev["summary"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 _state.update { it.copy(busy = false, pendingApproval = null) }
                 appendLine("system", if (code == 0) "✓ $summary" else "✕ $summary")
-                app.starPet.onTaskCompleted(success = code == 0, summary = summary.ifBlank { "电脑编程任务完成" })
                 if (!app.session.appInForeground.value) {
                     postRemoteNotification(
                         id = NOTIF_DONE,
-                        title = if (code == 0) "电脑编程任务已完成 ✓" else "电脑编程任务已结束",
-                        body = summary.ifBlank { "点击查看代码输出与 Git 变更" },
+                        title = if (code == 0) "Desktop coding task finished ✓" else "Desktop coding task ended",
+                        body = summary.ifBlank { "Tap to see the code output and Git changes" },
                     )
                 }
             }
@@ -510,9 +510,9 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
                 val diff = ev["diff"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 val log = ev["log"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 val text = buildString {
-                    if (status.isNotBlank()) appendLine("【Git 状态】\n$status")
-                    if (diff.isNotBlank()) appendLine("\n【变更统计】\n$diff")
-                    if (log.isNotBlank()) appendLine("\n【最近提交】\n$log")
+                    if (status.isNotBlank()) appendLine("[Git status]\n$status")
+                    if (diff.isNotBlank()) appendLine("\n[Change stats]\n$diff")
+                    if (log.isNotBlank()) appendLine("\n[Recent commits]\n$log")
                 }.trim()
                 _state.update { it.copy(gitSummary = text) }
                 if (text.isNotBlank()) appendLine("git", text)
@@ -530,7 +530,7 @@ class SolDesktopBridgeManager(private val app: SolNextApp) {
             val nm = app.getSystemService(NotificationManager::class.java) ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 nm.createNotificationChannel(
-                    NotificationChannel(CHANNEL_ID, "电脑远程编程通知", NotificationManager.IMPORTANCE_HIGH),
+                    NotificationChannel(CHANNEL_ID, "Desktop remote coding notifications", NotificationManager.IMPORTANCE_HIGH),
                 )
             }
             val intent = Intent(app, SolCanvasActivity::class.java).apply {

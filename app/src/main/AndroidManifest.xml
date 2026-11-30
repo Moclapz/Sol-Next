@@ -75,14 +75,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:host="auth"
-                    android:scheme="solnext" />
-            </intent-filter>
+            <!-- SOLOMON FORK: solnext://auth OAuth callback removed with the login wall. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -98,32 +91,6 @@
                     android:scheme="solbridge" />
             </intent-filter>
         </activity>
-
-        <!-- Non-UI Companion InCallService for AI Phone Calls (preserves native dialer) -->
-        <service
-            android:name=".calls.SolInCallService"
-            android:exported="true"
-            android:permission="android.permission.BIND_INCALL_SERVICE">
-            <meta-data
-                android:name="android.telecom.IN_CALL_SERVICE_UI"
-                android:value="false" />
-            <meta-data
-                android:name="android.telecom.IN_CALL_SERVICE_RINGING"
-                android:value="false" />
-            <intent-filter>
-                <action android:name="android.telecom.InCallService" />
-            </intent-filter>
-        </service>
-
-        <!-- Lock-screen Standby Foreground Service for AI Auto-Answer -->
-        <service
-            android:name=".calls.SolCallStandbyService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps user-enabled AI phone call standby active so incoming calls can be answered reliably" />
-        </service>
 
         <!-- Clean-Slate Android 16 Accessibility OS Driver -->
         <service
@@ -216,11 +183,6 @@
             android:name=".bg.SolPairingCodeReceiver"
             android:exported="false" />
 
-        <!-- AI Phone Call Notification Quick Action Receiver -->
-        <receiver
-            android:name=".calls.SolCallNotificationReceiver"
-            android:exported="false" />
-
         <!-- Smart Routines Scheduled Automation Receiver -->
         <receiver
             android:name=".personal.SolRoutineReceiver"
@@ -296,44 +258,6 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
-        <!-- Official Android Auto Car Projection Descriptor (Templates + Media + Driving Notifications) -->
-        <meta-data
-            android:name="com.google.android.gms.car.application"
-            android:resource="@xml/automotive_app_desc" />
-        <meta-data
-            android:name="androidx.car.app.minCarApiLevel"
-            android:value="1" />
-
-        <!-- Android Auto Car App Projection Service (USB / Wireless Head Unit Dashboard) -->
-        <service
-            android:name=".auto.SolCarAppService"
-            android:exported="true"
-            android:label="Sol Next 车载助手">
-            <intent-filter>
-                <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.POI" />
-            </intent-filter>
-        </service>
-
-        <!-- Android Auto & Steering-Wheel MediaBrowserService (Open Music + Voice Wake) -->
-        <service
-            android:name=".auto.SolCarMediaBrowserService"
-            android:exported="true"
-            android:label="Sol Next 车载影音">
-            <intent-filter>
-                <action android:name="android.media.browse.MediaBrowserService" />
-            </intent-filter>
-        </service>
-
-        <!-- In-App OTA APK Installer FileProvider -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.updatefiles"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/sol_ota_paths" />
-        </provider>
+        <!-- SOLOMON FORK: in-app OTA FileProvider removed with the update machinery. -->
     </application>
 </manifest>

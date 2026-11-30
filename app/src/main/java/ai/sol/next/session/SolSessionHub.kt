@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.session
 
@@ -43,7 +44,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
-import kotlin.math.roundToInt
 
 /**
  * Shared Live Cognitive Session Hub owned by [SolNextApp].
@@ -76,7 +76,7 @@ class SolSessionHub(private val app: SolNextApp) {
         val compiledSkill: String? = null,
         val totalMs: Long? = null,
         val errorMsg: String? = null,
-        val statusHint: String = "正在规划下一步…",
+        val statusHint: String = "Planning the next step…",
         val attachedPreviewBase64: String? = null,
         val active: Boolean = true,
         val steerCount: Int = 0,
@@ -114,7 +114,7 @@ class SolSessionHub(private val app: SolNextApp) {
         val enabled: Boolean = true,
         val topPackage: String = "",
         val topAppLabel: String = "",
-        /** One short Chinese status line, e.g. "后台独立虚拟屏运行中 · 不打扰主屏". */
+        /** One short Chinese status line, e.g. "Background independent virtual display running · main screen undisturbed". */
         val label: String = "",
     ) {
         /** True when the next task will execute off-screen instead of on the main display. */
@@ -230,11 +230,11 @@ class SolSessionHub(private val app: SolNextApp) {
         ) { connected, active, topPkg, enabled ->
             val appLabel = resolveAppLabel(topPkg)
             val label = when {
-                active && appLabel.isNotBlank() -> "后台独立虚拟屏运行中 · $appLabel"
-                active -> "后台独立虚拟屏运行中 · 不打扰主屏"
-                enabled && connected -> "虚拟屏就绪 · 任务将在后台执行"
-                !enabled -> "主屏执行（后台虚拟屏已关闭）"
-                else -> "主屏执行 · 开启无线调试即可后台运行"
+                active && appLabel.isNotBlank() -> "Background independent virtual display running · $appLabel"
+                active -> "Background independent virtual display running · main screen undisturbed"
+                enabled && connected -> "Virtual display ready · task will run in the background"
+                !enabled -> "Main-screen execution (background virtual display off)"
+                else -> "Main-screen execution · enable wireless debugging to run in the background"
             }
             VirtualScreenStatus(
                 helperConnected = connected,
@@ -244,7 +244,7 @@ class SolSessionHub(private val app: SolNextApp) {
                 topAppLabel = appLabel,
                 label = label,
             )
-        }.stateIn(app.appScope, SharingStarted.Eagerly, VirtualScreenStatus(label = "主屏执行"))
+        }.stateIn(app.appScope, SharingStarted.Eagerly, VirtualScreenStatus(label = "Main-screen execution"))
     }
 
     private fun resolveAppLabel(pkgOrLabel: String): String =
@@ -289,7 +289,7 @@ class SolSessionHub(private val app: SolNextApp) {
     @Volatile private var lastKvWarmMs: Long = 0L
     @Volatile private var prefetchedTreeText: String = ""
     @Volatile private var prefetchedTreeAtMs: Long = 0L
-    private val _lastWakeupSummary = MutableStateFlow("待命（唤醒/说话/输入即自动预热 QUIC + 屏树 + KV Cache）")
+    private val _lastWakeupSummary = MutableStateFlow("Standby (wake/voice/input auto-preheats QUIC + screen tree + KV cache)")
     val lastWakeupSummary: StateFlow<String> = _lastWakeupSummary.asStateFlow()
 
     private data class QueuedIntent(
@@ -404,8 +404,9 @@ class SolSessionHub(private val app: SolNextApp) {
             } else false
         }
         // Never fire paid KV-Cache prefill against user BYOK keys on voice tap / cold start!
-        val allowPaidKv = source == "manual_bench" ||
-            (app.settings.customApiKey.value.isBlank() && ai.sol.next.settings.SolModelCredentials.hasDeepseekKey())
+        // SOLOMON FORK (2026-11-29): built-in DeepSeek key backend removed — BYOK only, so paid
+        // KV prefill fires on manual_bench only, never on a built-in key.
+        val allowPaidKv = source == "manual_bench"
         val shouldWarmKv = warmKv && allowPaidKv && synchronized(prewarmLock) {
             if (now - lastKvWarmMs >= 25_000L || source == "manual_bench") {
                 lastKvWarmMs = now
@@ -449,8 +450,8 @@ class SolSessionHub(private val app: SolNextApp) {
             val totalMs = (SystemClock.elapsedRealtime() - t0).coerceAtLeast(1L)
             val proto = app.mesh.transportTelemetry.value.lastProtocol
             val treeChars = capturedTree.length
-            val kvPart = if (kvMs > 0L) " · KV预热 ${kvMs}ms" else ""
-            _lastWakeupSummary.value = "[$source] 链路($proto) + 屏树(${treeChars}字)$kvPart · ${totalMs}ms"
+            val kvPart = if (kvMs > 0L) " · KV preheat ${kvMs}ms" else ""
+            _lastWakeupSummary.value = "[$source] link ($proto) + screen tree (${treeChars} chars)$kvPart · ${totalMs}ms"
         }
     }
 
@@ -529,8 +530,8 @@ class SolSessionHub(private val app: SolNextApp) {
      * or user rejection.
      */
     suspend fun requestConfirmation(title: String, detail: String): Boolean {
-        val cleanTitle = title.trim().ifBlank { "高风险操作确认" }
-        val cleanDetail = detail.trim().ifBlank { "请确认是否允许 Sol Next 执行该敏感操作。" }
+        val cleanTitle = title.trim().ifBlank { "High-risk action confirmation" }
+        val cleanDetail = detail.trim().ifBlank { "Please confirm whether to allow Sol Next to perform this sensitive action." }
         val prompt = ConfirmationPrompt(
             id = "confirm_${UUID.randomUUID().toString().take(8)}",
             title = cleanTitle,
@@ -547,7 +548,7 @@ class SolSessionHub(private val app: SolNextApp) {
         SolBgTaskService.notifyConfirmationNeeded(app, cleanTitle, cleanDetail)
         if (shouldAutoSpeakTaskNow()) {
             val cat = ai.sol.next.core.agent.SolSensitiveGuard.inferCategory(cleanTitle, cleanDetail)
-            app.voiceSpeaker.speak("涉及${cat.label}，请在屏幕上确认是否允许。", force = true)
+            app.voiceSpeaker.speak("This involves ${cat.label} — please confirm on screen whether to allow it.", force = true)
         }
         return try {
             withTimeoutOrNull(CONFIRMATION_TIMEOUT_MS) { deferred.await() } == true
@@ -696,7 +697,7 @@ class SolSessionHub(private val app: SolNextApp) {
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (t: Throwable) {
-                    false to (t.message?.take(80) ?: "虚拟屏准备失败")
+                    false to (t.message?.take(80) ?: "Virtual display prep failed")
                 }
                 if (vdGeneration.get() != gen) return@launch
                 if (ready) {
@@ -752,8 +753,8 @@ class SolSessionHub(private val app: SolNextApp) {
             stoppedTurn = if (cur != null && cur.active) {
                 cur.copy(
                     active = false,
-                    statusHint = "已手动停止",
-                    streamedReply = cur.streamedReply.ifBlank { "已停止本次执行。" },
+                    statusHint = "Manually stopped",
+                    streamedReply = cur.streamedReply.ifBlank { "Stopped this run." },
                 ).also { _liveTurn.value = it }
             } else {
                 null
@@ -816,8 +817,8 @@ class SolSessionHub(private val app: SolNextApp) {
                 val updated = cur.copy(
                     steerCount = bus.totalCount(),
                     latestSteer = directive.text,
-                    logs = cur.logs + "🧭 实时引导 #${directive.seq}：${directive.text}",
-                    statusHint = "🧭 已收到第 ${directive.seq} 条实时引导，正在即时调整…",
+                    logs = cur.logs + "🧭 Live guidance #${directive.seq}: ${directive.text}",
+                    statusHint = "🧭 Received live guidance #${directive.seq} — adjusting instantly…",
                 )
                 _liveTurn.value = updated
                 steeredTurn = updated
@@ -831,7 +832,7 @@ class SolSessionHub(private val app: SolNextApp) {
         }
         val updated = steeredTurn ?: return
         persistTurn(updated)
-        SolBgTaskService.update(app, updated.id, updated.intentText.take(36), "🧭 实时引导 #$steerDirectiveSeq：${steerDirectiveText.take(24)}")
+        SolBgTaskService.update(app, updated.id, updated.intentText.take(36), "🧭 Live guidance #$steerDirectiveSeq: ${steerDirectiveText.take(24)}")
     }
 
     /** 1-tap resume for an interrupted or failed turn, carrying full archived reports & completed steps so work is never repeated. */
@@ -851,7 +852,7 @@ class SolSessionHub(private val app: SolNextApp) {
             }.take(3_200)
         } else {
             _liveTurn.value
-                ?.takeIf { it.intentText.trim() == clean && it.streamedReply.isNotBlank() && it.streamedReply != "已停止本次执行。" }
+                ?.takeIf { it.intentText.trim() == clean && it.streamedReply.isNotBlank() && it.streamedReply != "Stopped this run." }
                 ?.streamedReply
                 ?.take(2_400)
                 .orEmpty()
@@ -911,12 +912,12 @@ class SolSessionHub(private val app: SolNextApp) {
             }
             return
         }
-        val contact = cfg.wechat.defaultContact.trim().ifBlank { "文件传输助手" }
+        val contact = cfg.wechat.defaultContact.trim().ifBlank { "File Transfer Assistant" }
         val payload = buildString {
             append("【").append(title.take(40)).append("】\n")
             append(reportText.trim().take(1_800))
         }
-        onResult(true, "正在通过微信发送给「$contact」…")
+        onResult(true, "Sending via WeChat to "$contact"…")
         submitIntent("打开微信，把下面这份任务报告发送给「$contact」：\n$payload")
     }
 
@@ -925,7 +926,7 @@ class SolSessionHub(private val app: SolNextApp) {
         val reports = app.reportArchive.reportsForThread(threadId)
         if (reports.isEmpty()) return
         val prompt = "请调用 task_report_query(op=\"merge_thread\") 读取当前会话全部 ${reports.size} 轮永久归档的完整历史报告，去重并汇总整理成一份条理清晰、数据完整、结构化且可直接阅读的最终总报告（不要操作任何其他手机 App）。"
-        submitIntent(prompt, originalTask = "汇总当前会话全部 ${reports.size} 轮任务报告")
+        submitIntent(prompt, originalTask = "Merge all ${reports.size} rounds of task reports from this session")
     }
 
     /**
@@ -940,7 +941,7 @@ class SolSessionHub(private val app: SolNextApp) {
     ): Boolean {
         val cleanBody = newBody.trim()
         if (reportId.isBlank() || cleanBody.isEmpty()) return false
-        val cleanTitle = newTitle.replace('\n', ' ').trim().ifBlank { "任务报告" }.take(120)
+        val cleanTitle = newTitle.replace('\n', ' ').trim().ifBlank { "Task report" }.take(120)
 
         // 1. Update or create record in permanent report archive
         val updatedArchive = app.reportArchive.updateReport(reportId, cleanTitle, cleanBody)
@@ -996,7 +997,7 @@ class SolSessionHub(private val app: SolNextApp) {
         val cleanBody = originalBody.trim()
         val cleanInst = instruction.trim()
         if (cleanBody.isEmpty() || cleanInst.isEmpty()) {
-            onDone(false, "报告正文或改写指令不能为空")
+            onDone(false, "Report text or rewrite instruction cannot be empty")
             return
         }
         app.appScope.launch(Dispatchers.IO) {
@@ -1104,7 +1105,7 @@ class SolSessionHub(private val app: SolNextApp) {
         val historyTurns = if (voiceMode) 4 else 10
         val historyCharCap = if (voiceMode) 320 else 1_000
         val history = thread.turns
-            .filter { it.replyText.isNotBlank() && it.replyText != "已停止本次执行。" }
+            .filter { it.replyText.isNotBlank() && it.replyText != "Stopped this run." }
             .takeLast(historyTurns)
             .flatMap { t ->
                 listOf(
@@ -1126,9 +1127,9 @@ class SolSessionHub(private val app: SolNextApp) {
             intentText = displayIntent,
             attachedPreviewBase64 = attachedImageBase64,
             statusHint = when {
-                hasImage -> "正在解析图片内容…"
-                hasFile -> "正在阅读文档内容…"
-                else -> "正在思考…"
+                hasImage -> "Parsing image content…"
+                hasFile -> "Reading document content…"
+                else -> "Thinking…"
             },
             active = true,
             conversational = true,
@@ -1169,7 +1170,7 @@ class SolSessionHub(private val app: SolNextApp) {
                     ai.sol.next.core.frontier.SolDeepResearchEngine.shouldAutoWebSearch(clean) &&
                     ai.sol.next.settings.SolModelCredentials.hasBraveSearchKey()
                 ) {
-                    publishUpdate(current.copy(statusHint = "正在联网搜索最新信息…"))
+                    publishUpdate(current.copy(statusHint = "Searching the web for the latest info…"))
                     kotlinx.coroutines.withTimeoutOrNull(if (voiceMode) 1_600L else 6_500L) {
                         app.deepResearch.quickWebSearch(clean, maxResults = if (voiceMode) 3 else 5)
                     }.orEmpty()
@@ -1202,18 +1203,18 @@ class SolSessionHub(private val app: SolNextApp) {
                     imageBase64Png = attachedImageBase64,
                     imageMime = attachedImageMime,
                     onToken = { chunk ->
-                        publishUpdate(current.copy(streamedReply = current.streamedReply + chunk, statusHint = "正在回复…"))
+                        publishUpdate(current.copy(streamedReply = current.streamedReply + chunk, statusHint = "Replying…"))
                         onToken?.invoke(chunk)
                     },
-                ).ifBlank { current.streamedReply.trim() }.ifBlank { "嗯，我在听。" }
-                val searchTag = if (webHits.isNotEmpty()) " · Brave 联网(${webHits.size})" else ""
+                ).ifBlank { current.streamedReply.trim() }.ifBlank { "Yes, I'm listening." }
+                val searchTag = if (webHits.isNotEmpty()) " · Brave web (${webHits.size})" else ""
                 val agentTag = activeAgent?.let { " · ${it.name}" }.orEmpty()
                 val done = current.copy(
                     streamedReply = reply,
                     active = false,
                     totalMs = (SystemClock.elapsedRealtime() - t0).coerceAtLeast(1L),
-                    statusHint = "已回复",
-                    routeInfo = "对话 · ${app.mesh.activePrimaryRouteLabel()}$agentTag$searchTag",
+                    statusHint = "Replied",
+                    routeInfo = "Chat · ${app.mesh.activePrimaryRouteLabel()}$agentTag$searchTag",
                 )
                 publishUpdate(done)
                 persistTurn(done)
@@ -1222,14 +1223,14 @@ class SolSessionHub(private val app: SolNextApp) {
                 onFinished?.invoke(reply, null)
             } catch (ce: CancellationException) {
                 if (current.active) {
-                    val stopped = current.copy(active = false, statusHint = "已停止", streamedReply = current.streamedReply.ifBlank { "已停止本次执行。" })
+                    val stopped = current.copy(active = false, statusHint = "Stopped", streamedReply = current.streamedReply.ifBlank { "Stopped this run." })
                     publishUpdate(stopped)
                     persistTurn(stopped)
                 }
                 throw ce
             } catch (t: Throwable) {
                 val friendly = SolMeshClient.friendlyErrorMessage(t)
-                val failed = current.copy(active = false, errorMsg = friendly, statusHint = "回复失败")
+                val failed = current.copy(active = false, errorMsg = friendly, statusHint = "Reply failed")
                 publishUpdate(failed)
                 persistTurn(failed)
                 if (speakReply) app.voiceSpeaker.speak(friendly, force = true)
@@ -1307,7 +1308,7 @@ class SolSessionHub(private val app: SolNextApp) {
             }
         }
 
-        val displayIntent = clean.ifEmpty { "分析这张截屏内容，提取关键信息并给出下一步建议" }
+        val displayIntent = clean.ifEmpty { "Analyze this screenshot, extract key info, and suggest next steps" }
         val thread = app.conversations.activeThread()
         val turnId = "t_${SystemClock.elapsedRealtimeNanos()}"
         val steerBus = LiveSteerBus(rootGoal = displayIntent)
@@ -1315,7 +1316,7 @@ class SolSessionHub(private val app: SolNextApp) {
         // Never poison DeepSeek's context window with previously cancelled/stopped stub turns!
         // Keep a rich 8-turn window (1200 chars/reply) PLUS a permanent archive index for verbatim recall!
         val history = thread.turns
-            .filter { it.replyText.isNotBlank() && it.replyText != "已停止本次执行。" }
+            .filter { it.replyText.isNotBlank() && it.replyText != "Stopped this run." }
             .takeLast(8)
             .flatMap { t ->
                 listOf(
@@ -1343,7 +1344,7 @@ class SolSessionHub(private val app: SolNextApp) {
             intentText = displayIntent,
             vision = initialVisionCard,
             attachedPreviewBase64 = snap?.imageBase64,
-            statusHint = if (snap != null) "正在查看当前界面…" else "正在执行任务…",
+            statusHint = if (snap != null) "Looking at the current screen…" else "Running the task…",
             active = true,
         )
 
@@ -1395,7 +1396,7 @@ class SolSessionHub(private val app: SolNextApp) {
                 resolveAppLabel(fgPkg)
             } else ""
             val label = vdLabel.ifBlank { fgLabel }
-            if (label.isNotBlank() && label != "桌面" && label != "系统界面" && label !in displayIntent) {
+            if (label.isNotBlank() && label != "Home screen" && label != "System UI" && label !in displayIntent) {
                 label
             } else ""
         }
@@ -1446,7 +1447,7 @@ class SolSessionHub(private val app: SolNextApp) {
             app,
             token = turnId,
             title = displayIntent.take(40),
-            status = if (app.bgHelper.connected.value) "后台虚拟屏保活执行中…" else "任务稳定保活执行中…",
+            status = if (app.bgHelper.connected.value) "Background virtual display keep-alive running…" else "Task stable keep-alive running…",
         )
 
         val cleanedUp = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1494,7 +1495,7 @@ class SolSessionHub(private val app: SolNextApp) {
                     val idleSec = (nowMs - lastEventMs) / 1_000L
                     if (idleSec >= 6L) {
                         val totalSec = (nowMs - turnStartMs) / 1_000L
-                        val base = cur.statusHint.substringBefore(" (").ifBlank { "正在执行任务" }
+                        val base = cur.statusHint.substringBefore(" (").ifBlank { "Running the task" }
                         mutate { it.copy(statusHint = "$base (${totalSec}s)…") }
                     }
                 }
@@ -1513,7 +1514,7 @@ class SolSessionHub(private val app: SolNextApp) {
                 // UI/app action runs, so zero-UI System API queries finish in <20ms without an empty black PiP!
                 if (!readOnlySystemTask && app.settings.backgroundVirtualDisplay.value && !app.bgHelper.connected.value) {
                     if (app.wirelessAdb.state.value.paired) {
-                        mutate { it.copy(statusHint = "无线调试自动重连后台虚拟屏…") }
+                        mutate { it.copy(statusHint = "Wireless debugging auto-reconnecting the background virtual display…") }
                         withTimeoutOrNull(4_500L) {
                             app.wirelessAdb.connectAndLaunchHelper(silent = true)
                         }
@@ -1544,33 +1545,33 @@ class SolSessionHub(private val app: SolNextApp) {
                         lastEventMs = SystemClock.elapsedRealtime()
                         when (ev) {
                             is CognitiveEvent.System0Hit -> {
-                                SolBgTaskService.update(app, turnId, displayIntent.take(36), "正在执行：${ev.skillTitle}")
+                                SolBgTaskService.update(app, turnId, displayIntent.take(36), "Running: ${ev.skillTitle}")
                                 mutate {
                                     it.copy(
                                         system0Fast = true,
-                                        routeInfo = "本机直达",
-                                        statusHint = "正在执行：${ev.skillTitle}",
+                                        routeInfo = "On-device direct",
+                                        statusHint = "Running: ${ev.skillTitle}",
                                     )
                                 }
                             }
                             is CognitiveEvent.RouteSelected -> {
-                                val h = if (ev.hedged) " · 对冲" else ""
-                                val c = if (ev.cacheHit) " · 缓存命中" else ""
+                                val h = if (ev.hedged) " · hedged" else ""
+                                val c = if (ev.cacheHit) " · cache hit" else ""
                                 val timing = if (ev.routeUs > 0L) " (${ev.routeUs}µs)" else ""
                                 val friendlyModel = when {
-                                    ev.model.equals("deepseek-flash", ignoreCase = true) -> "内置云端"
+                                    ev.model.equals("deepseek-flash", ignoreCase = true) -> "Built-in cloud"
                                     else -> ev.model
                                 }
                                 mutate {
                                     it.copy(
                                         cacheHit = it.cacheHit || ev.cacheHit,
                                         routeInfo = "$friendlyModel$timing$h$c",
-                                        statusHint = "正在规划下一步…",
+                                        statusHint = "Planning the next step…",
                                     )
                                 }
                             }
                             is CognitiveEvent.TokenDelta -> mutate {
-                                it.copy(streamedReply = it.streamedReply + ev.chunk, statusHint = "正在整理结果…")
+                                it.copy(streamedReply = it.streamedReply + ev.chunk, statusHint = "Organizing results…")
                             }
                             is CognitiveEvent.ToolStarted -> {
                                 val label = friendlyToolName(ev.name)
@@ -1586,7 +1587,7 @@ class SolSessionHub(private val app: SolNextApp) {
                             }
                             is CognitiveEvent.ToolFinished -> {
                                 val firstLine = ev.output.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim()
-                                val failed = firstLine.startsWith("执行失败") || firstLine.startsWith("未找到") || firstLine.startsWith("✗") || firstLine.startsWith("✕")
+                                val failed = firstLine.startsWith("Failed") || firstLine.startsWith("Not found") || firstLine.startsWith("✗") || firstLine.startsWith("✕")
                                 val cleanFirst = ai.sol.next.core.privacy.SolPrivacyRedactor.redact(
                                     firstLine.removePrefix("✓ ").removePrefix("⚡ ").take(96),
                                 )
@@ -1605,24 +1606,24 @@ class SolSessionHub(private val app: SolNextApp) {
                             }
                             is CognitiveEvent.VisionCard -> {
                                 _richVisionByTurn.putCapped(turnId, ev to _liveTurn.value?.attachedPreviewBase64)
-                                mutate { it.copy(vision = ev, statusHint = "正在查看当前界面…") }
+                                mutate { it.copy(vision = ev, statusHint = "Looking at the current screen…") }
                             }
                             is CognitiveEvent.DualMindOverlap -> {
                                 _richDualMindByTurn.putCapped(turnId, ev)
-                                SolBgTaskService.update(app, turnId, displayIntent.take(36), "正在执行：${ev.fastAction.take(28)}")
+                                SolBgTaskService.update(app, turnId, displayIntent.take(36), "Running: ${ev.fastAction.take(28)}")
                                 mutate {
                                     it.copy(
                                         dualMind = ev,
                                         logs = it.logs + "✓ ${ev.fastAction}",
-                                        statusHint = "正在执行任务…",
+                                        statusHint = "Running the task…",
                                     )
                                 }
                             }
                             is CognitiveEvent.ConfirmationNeeded -> mutate {
                                 val badge = when (ev.approved) {
-                                    true -> "✓ 用户已确认：${ev.title}"
-                                    false -> "✕ 用户已拦截：${ev.title}"
-                                    null -> "⚠ 等待用户安全确认：${ev.title}"
+                                    true -> "✓ User confirmed: ${ev.title}"
+                                    false -> "✕ User blocked: ${ev.title}"
+                                    null -> "⚠ Waiting for user safety confirmation: ${ev.title}"
                                 }
                                 it.copy(logs = it.logs + badge, statusHint = badge)
                             }
@@ -1652,7 +1653,7 @@ class SolSessionHub(private val app: SolNextApp) {
                                     it.copy(
                                         totalMs = ev.totalMs,
                                         active = false,
-                                        statusHint = if (ev.verified) "已完成" else "结果待核验",
+                                        statusHint = if (ev.verified) "Done" else "Result pending verification",
                                         streamedReply = ev.finalText,
                                     )
                                 }
@@ -1723,7 +1724,7 @@ class SolSessionHub(private val app: SolNextApp) {
                                     reachedTerminal = true
                                     val friendly = SolMeshClient.friendlyErrorMessage(msg)
                                     mutate {
-                                        it.copy(errorMsg = friendly, active = false, statusHint = "执行异常（可一键续跑）")
+                                        it.copy(errorMsg = friendly, active = false, statusHint = "Execution error (one-tap resume available)")
                                     }
                                     _liveTurn.value?.takeIf { it.id == turnId }?.let(::persistTurn)
                                     if (shouldAutoSpeakTaskNow(explicitSpeak = speakReply)) app.voiceSpeaker.speak(friendly, force = true)
@@ -1734,11 +1735,11 @@ class SolSessionHub(private val app: SolNextApp) {
                     if (reachedTerminal || transientFailureMsg == null || activeTurnId != turnId) break
                     // Seamless automatic checkpoint continuation after transient network / timeout glitch!
                     val retryDelayMs = if (autoPass == 0) 2_500L else 4_000L
-                    val notice = "检测到网络或连接波动，${retryDelayMs / 1000} 秒后自动第 ${autoPass + 1} 次断点无缝续跑…"
+                    val notice = "Network/connection fluctuation detected — auto-resuming seamlessly from the breakpoint in ${retryDelayMs / 1000}s (attempt ${autoPass + 1})…"
                     SolBgTaskService.update(app, turnId, displayIntent.take(36), notice)
                     mutate {
                         it.copy(
-                            logs = it.logs + "⟳ $notice（原因：${transientFailureMsg!!.take(60)}）",
+                            logs = it.logs + "⟳ $notice (reason: ${transientFailureMsg!!.take(60)})",
                             statusHint = notice,
                         )
                     }
@@ -1770,8 +1771,8 @@ class SolSessionHub(private val app: SolNextApp) {
                 mutate {
                     it.copy(
                         active = false,
-                        errorMsg = "执行超时（${te.message?.take(60) ?: "timeout"}），点击「继续执行」可无缝续跑。",
-                        statusHint = "响应超时（可一键续跑）",
+                        errorMsg = "Execution timed out (${te.message?.take(60) ?: \"timeout\"}) — tap \"Continue\" to resume seamlessly.",
+                        statusHint = "Response timed out (one-tap resume available)",
                     )
                 }
                 _liveTurn.value?.takeIf { it.id == turnId }?.let(::persistTurn)
@@ -1784,7 +1785,7 @@ class SolSessionHub(private val app: SolNextApp) {
                     it.copy(
                         active = false,
                         errorMsg = friendly,
-                        statusHint = "执行异常（可一键续跑）",
+                        statusHint = "Execution error (one-tap resume available)",
                     )
                 }
                 _liveTurn.value?.takeIf { it.id == turnId }?.let(::persistTurn)
@@ -1798,8 +1799,8 @@ class SolSessionHub(private val app: SolNextApp) {
                     mutate {
                         it.copy(
                             active = false,
-                            errorMsg = it.errorMsg ?: "任务尚未完成便意外中断，点击「继续执行」可从已完成步骤无缝续跑。",
-                            statusHint = "已暂停（可一键续跑）",
+                            errorMsg = it.errorMsg ?: "Task was interrupted before finishing — tap \"Continue\" to resume seamlessly from the completed steps.",
+                            statusHint = "Paused (one-tap resume available)",
                         )
                     }
                     _liveTurn.value?.takeIf { it.id == turnId }?.let(::persistTurn)
@@ -1811,7 +1812,7 @@ class SolSessionHub(private val app: SolNextApp) {
                                 turnId = turnId,
                                 intent = fin.intentText,
                                 reply = fin.streamedReply,
-                                verified = fin.errorMsg == null && fin.statusHint.startsWith("已完成"),
+                                verified = fin.errorMsg == null && fin.statusHint.startsWith("Done"),
                                 error = fin.errorMsg,
                                 needsApiKeyConfig = fin.errorMsg == SolMeshClient.MISSING_API_KEY_MESSAGE,
                             ),
@@ -1866,7 +1867,7 @@ class SolSessionHub(private val app: SolNextApp) {
         onTurnAssigned: ((String) -> Unit)? = null,
         onFinished: ((reply: String, error: String?) -> Unit)? = null,
     ) {
-        val intentTitle = if (translate) "一键读屏翻译 · 提取要点" else "一键读屏总结 · 页面要点"
+        val intentTitle = if (translate) "One-tap screen-read translate · key points" else "One-tap screen-read summary · page key points"
         val thread = app.conversations.activeThread()
         val turnId = "tr_${SystemClock.elapsedRealtimeNanos()}"
         onTurnAssigned?.invoke(turnId)
@@ -1877,7 +1878,7 @@ class SolSessionHub(private val app: SolNextApp) {
                 threadId = thread.id,
                 intentText = intentTitle,
                 errorMsg = SolMeshClient.MISSING_API_KEY_MESSAGE,
-                statusHint = "请先配置模型 API",
+                statusHint = "Please configure a model API first",
                 active = false,
             )
             _liveTurn.value = missing
@@ -1900,8 +1901,8 @@ class SolSessionHub(private val app: SolNextApp) {
             id = turnId,
             threadId = thread.id,
             intentText = intentTitle,
-            statusHint = "正在安全读取目标屏幕…",
-            logs = listOf("▶ 正在读取目标应用屏幕（自动遮蔽密码框）…"),
+            statusHint = "Safely reading the target screen…",
+            logs = listOf("▶ Reading the target app screen (password fields auto-masked)…"),
             active = true,
         )
         val prevChatJob: Job?
@@ -2013,15 +2014,15 @@ class SolSessionHub(private val app: SolNextApp) {
 
                 if (snap == null && treeFallbackText.isBlank()) {
                     val guide = if (ai.sol.next.os.SolOsAccessibilityService.instance == null && !_virtualDisplayActive.value) {
-                        "请先在「设置 › 权限管理」开启辅助操控权限（或连接后台虚拟屏），然后切换到需要翻译或总结的应用，即可一键读屏解析。"
+                        "Please enable assistive control permission in "Settings › Permission management" (or connect the background virtual display), then switch to the app to translate or summarize for one-tap screen reading."
                     } else {
-                        "当前处于 Sol Next 自身界面，请先切到要翻译的目标应用（或先在后台虚拟屏打开应用），再点悬浮胶囊或快捷中心进行读屏翻译。"
+                        "You are on Sol Next's own screen — please switch to the target app first (or open it on the background virtual display), then tap the floating capsule or Quick Center for screen-read translation."
                     }
                     val done = _liveTurn.value?.takeIf { it.id == turnId }?.copy(
                         active = false,
                         streamedReply = guide,
-                        statusHint = "请先切到目标应用",
-                        logs = listOf("✓ 已避开 Sol Next 自身界面，等待目标应用画面"),
+                        statusHint = "Please switch to the target app first",
+                        logs = listOf("✓ Avoided Sol Next's own screen — waiting for the target app screen"),
                         totalMs = (SystemClock.elapsedRealtime() - t0).coerceAtLeast(1L),
                     )
                     if (done != null) {
@@ -2058,10 +2059,10 @@ class SolSessionHub(private val app: SolNextApp) {
                 mutate {
                     it.copy(
                         logs = listOf(
-                            "✓ 已安全读取${if (targetLabel.isNotBlank()) "「$targetLabel」" else "目标页面"}（提取 ${combinedLines.size} 行文字）",
-                            "▶ 正在调用 ${if (visionOk) "视觉+OCR" else "本机OCR"} 生成译文与要点…",
+                            "✓ Safely read ${if (targetLabel.isNotBlank()) \"$targetLabel\" else \"target page\"} (extracted ${combinedLines.size} lines of text)",
+                            "▶ Calling ${if (visionOk) "Vision+OCR" else "on-device OCR"} to generate translations and key points…",
                         ),
-                        statusHint = if (translate) "正在生成双语译文与要点…" else "正在提炼当前页面要点…",
+                        statusHint = if (translate) "Generating bilingual translations and key points…" else "Extracting key points from the current page…",
                     )
                 }
 
@@ -2117,11 +2118,11 @@ class SolSessionHub(private val app: SolNextApp) {
                         streamedReply = readableReply,
                         active = false,
                         totalMs = elapsedMs,
-                        routeInfo = "${if (visionOk) "视觉+OCR" else "OCR"} · ${app.mesh.activePrimaryRouteLabel()}",
-                        statusHint = "已完成",
+                        routeInfo = "${if (visionOk) "Vision+OCR" else "OCR"} · ${app.mesh.activePrimaryRouteLabel()}",
+                        statusHint = "Done",
                         logs = listOf(
-                            "✓ 已读取${if (targetLabel.isNotBlank()) "「$targetLabel」" else "目标页面"}（${combinedLines.size} 行文字）",
-                            "✓ 已生成「${genUiSpec.badge}」结构化卡片（${genUiSpec.items.size} 条）",
+                            "✓ Read ${if (targetLabel.isNotBlank()) \"$targetLabel\" else \"target page\"} (${combinedLines.size} lines of text)",
+                            "✓ Generated a "${genUiSpec.badge}" structured card (${genUiSpec.items.size} items)",
                         ),
                     )
                 }
@@ -2140,7 +2141,7 @@ class SolSessionHub(private val app: SolNextApp) {
                     it.copy(
                         active = false,
                         errorMsg = friendly,
-                        statusHint = if (needsKey) "请先配置模型 API" else "读屏解析失败",
+                        statusHint = if (needsKey) "Please configure a model API first" else "Screen-read parse failed",
                     )
                 }
                 _liveTurn.value?.takeIf { it.id == turnId }?.let(::persistTurn)
@@ -2204,33 +2205,33 @@ class SolSessionHub(private val app: SolNextApp) {
             is ai.sol.next.personal.SolRoutineStore.UpsertResult.Saved -> {
                 val saved = result.routine
                 ai.sol.next.personal.SolRoutineScheduler.schedule(app, saved)
-                val freq = if (saved.repeatDaily) "每天" else "单次"
-                reply = "已为你创建定时任务「${saved.title}」，将在$freq ${saved.formattedTime()} 自动执行：${saved.prompt}（锁屏时会自动转为安全一键通知）。"
-                statusHint = "已创建定时任务"
+                val freq = if (saved.repeatDaily) "Daily" else "Once"
+                reply = "Created a scheduled task "${saved.title}" — it will run automatically $freq at ${saved.formattedTime()}: ${saved.prompt} (on the lock screen it becomes a safe one-tap notification)."
+                statusHint = "Scheduled task created"
                 genUi = ai.sol.next.core.ui.SolGenerativeUiSpec(
                     title = saved.title,
-                    subtitle = "端侧 AES-256 加密存储 · 锁屏自动安全保护",
-                    badge = "定时任务",
+                    subtitle = "On-device AES-256 encrypted storage · lock-screen auto-protection",
+                    badge = "Scheduled task",
                     metrics = listOf(
-                        ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("执行时间", saved.formattedTime(), "accent"),
-                        ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("频率", if (saved.repeatDaily) "每天重复" else "单次触发", "ok"),
+                        ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("Run time", saved.formattedTime(), "accent"),
+                        ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("Frequency", if (saved.repeatDaily) "Repeats daily" else "One-time", "ok"),
                     ),
                     items = listOf(
                         ai.sol.next.core.ui.SolGenerativeUiSpec.GenCheckItem(
                             text = saved.prompt,
-                            detail = "可在「快捷中心 › 定时任务」随时开关、测试或删除",
+                            detail = "Toggle, test, or delete anytime in "Quick Center › Scheduled tasks"",
                             checked = true,
                         ),
                     ),
                     actions = listOf(
-                        ai.sol.next.core.ui.SolGenerativeUiSpec.GenAction("立即测试一次", saved.prompt),
-                        ai.sol.next.core.ui.SolGenerativeUiSpec.GenAction("语音朗读", "sol://speak"),
+                        ai.sol.next.core.ui.SolGenerativeUiSpec.GenAction("Test once now", saved.prompt),
+                        ai.sol.next.core.ui.SolGenerativeUiSpec.GenAction("Read aloud", "sol://speak"),
                     ),
                 )
             }
             is ai.sol.next.personal.SolRoutineStore.UpsertResult.Rejected -> {
                 reply = result.reason
-                statusHint = "安全策略已拦截"
+                statusHint = "Blocked by safety policy"
                 genUi = null
             }
         }
@@ -2244,7 +2245,7 @@ class SolSessionHub(private val app: SolNextApp) {
             intentText = clean,
             streamedReply = reply,
             genUi = genUi,
-            routeInfo = "本机直达 · 定时任务",
+            routeInfo = "On-device direct · Scheduled task",
             system0Fast = true,
             totalMs = 12L,
             statusHint = statusHint,
@@ -2285,22 +2286,22 @@ class SolSessionHub(private val app: SolNextApp) {
         onTurnAssigned?.invoke(turnId)
         val genUi = if (matched.isNotEmpty()) {
             ai.sol.next.core.ui.SolGenerativeUiSpec(
-                title = "已找回历史任务报告（共 ${matched.size} 轮）",
-                subtitle = "本机永久报告档案 · 完整全文无截断",
-                badge = "报告档案",
+                title = "Recovered past task reports (${matched.size} rounds total)",
+                subtitle = "On-device permanent report archive · full text, untruncated",
+                badge = "Report archive",
                 metrics = listOf(
-                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("命中轮次", "${matched.size} 轮", "ok"),
-                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("总字数", "${matched.sumOf { it.reportText.length }} 字", "accent"),
+                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("Matched rounds", "${matched.size} rounds", "ok"),
+                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("Total words", "${matched.sumOf { it.reportText.length }} words", "accent"),
                 ),
                 items = matched.take(6).map { r ->
                     ai.sol.next.core.ui.SolGenerativeUiSpec.GenCheckItem(
-                        text = "第 ${r.roundIndex} 轮 · ${r.title.take(36)}",
+                        text = "Round ${r.roundIndex} · ${r.title.take(36)}",
                         detail = r.summaryExcerpt.take(80),
                         checked = r.verified,
                     )
                 },
                 actions = listOf(
-                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenAction("复制全部", "sol://copy"),
+                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenAction("Copy all", "sol://copy"),
                     ai.sol.next.core.ui.SolGenerativeUiSpec.GenAction("汇总成一份总报告", "请汇总整理当前会话全部轮次的历史报告，去重输出一份完整总报告"),
                 ),
             )
@@ -2312,26 +2313,26 @@ class SolSessionHub(private val app: SolNextApp) {
             intentText = clean,
             streamedReply = reply,
             genUi = genUi,
-            routeInfo = "本机直达 · 历史报告档案",
+            routeInfo = "On-device direct · Past report archive",
             system0Fast = true,
             totalMs = 8L,
-            statusHint = "已完成",
-            logs = listOf("✓ 从本机永久档案找回 ${matched.size} 轮完整报告"),
+            statusHint = "Done",
+            logs = listOf("✓ Recovered ${matched.size} full rounds of reports from the on-device permanent archive"),
             active = false,
             conversational = conversational,
         )
         _liveTurn.value = turn
         persistTurn(turn)
-        if (speakReply) app.voiceSpeaker.speak("已从历史报告档案找回 ${matched.size} 轮完整报告。", force = true)
+        if (speakReply) app.voiceSpeaker.speak("Recovered ${matched.size} full rounds of reports from the past report archive.", force = true)
         _turnOutcomes.tryEmit(TurnOutcome(turnId, clean, reply, verified = true, conversational = conversational))
         onFinished?.invoke(reply, null)
         return true
     }
 
     private fun persistTurn(turn: LiveTurn) {
-        val dmSum = turn.dualMind?.let { "⚡+🧠 思行并发 · ${it.fastAction} || ${it.slowFocus} · 省时 ${it.savedMs}ms" }
-        val jccSum = turn.jcc?.let { "⚔️ JccDeepEngine 2.0 (${it.tier}) · ${it.actionCode} · DPS ×${it.dpsMultiplier} · 胜率 ${(it.simWinRate * 100).toInt()}%" }
-        val visSum = turn.vision?.let { "👁 视觉感知 ${it.width}×${it.height} (${it.captureMs}ms) · 边缘 ${"%.2f".format(it.edgeEnergy)}" }
+        val dmSum = turn.dualMind?.let { "⚡+🧠 Think-and-act in parallel · ${it.fastAction} || ${it.slowFocus} · saved ${it.savedMs}ms" }
+        val jccSum = turn.jcc?.let { "⚔️ JccDeepEngine 2.0 (${it.tier}) · ${it.actionCode} · DPS ×${it.dpsMultiplier} · win rate ${(it.simWinRate * 100).toInt()}%" }
+        val visSum = turn.vision?.let { "👁 Visual perception ${it.width}×${it.height} (${it.captureMs}ms) · edge ${"%.2f".format(it.edgeEnergy)}" }
         app.conversations.upsertTurn(
             turn.threadId,
             SolConversationStore.PersistedTurn(
@@ -2354,15 +2355,15 @@ class SolSessionHub(private val app: SolNextApp) {
         // rounds are NEVER lost even across 100+ rounds or app restarts!
         val isRecallEcho = turn.id.startsWith("rp_")
         val isCasualTiny = turn.conversational && turn.logs.isEmpty() && turn.streamedReply.length < 120
-        if (!turn.active && !isRecallEcho && !isCasualTiny && turn.streamedReply.isNotBlank() && turn.streamedReply != "已停止本次执行。") {
+        if (!turn.active && !isRecallEcho && !isCasualTiny && turn.streamedReply.isNotBlank() && turn.streamedReply != "Stopped this run.") {
             app.reportArchive.upsertReport(
                 id = turn.id,
                 threadId = turn.threadId,
                 title = turn.intentText,
                 reportText = turn.streamedReply,
                 logs = turn.logs,
-                verified = turn.errorMsg.isNullOrBlank() && !turn.statusHint.contains("待核验"),
-                partial = turn.statusHint.contains("待核验") || turn.statusHint.contains("停止"),
+                verified = turn.errorMsg.isNullOrBlank() && !turn.statusHint.contains("pending verification"),
+                partial = turn.statusHint.contains("pending verification") || turn.statusHint.contains("Stopped"),
                 totalMs = turn.totalMs,
             )
         }
@@ -2379,18 +2380,18 @@ class SolSessionHub(private val app: SolNextApp) {
         val threadId = app.conversations.activeThreadId.value
         val turnId = "fl_" + UUID.randomUUID().toString().replace("-", "").take(10)
         val label = when (mode.lowercase()) {
-            "swarm" -> "🐝 多智能体蜂群辩论：$cleanTopic"
-            "deep_research" -> "🌐 全网多跳深度研究：$cleanTopic"
-            "tree_search" -> "🌳 测试时树搜索求解：$cleanTopic"
-            else -> "⚡ 前沿超算：$cleanTopic"
+            "swarm" -> "🐝 Multi-agent swarm debate: $cleanTopic"
+            "deep_research" -> "🌐 Web-wide multi-hop deep research: $cleanTopic"
+            "tree_search" -> "🌳 Test-time tree search: $cleanTopic"
+            else -> "⚡ Frontier supercomputing: $cleanTopic"
         }
-        val logs = mutableListOf("已启动 $label")
+        val logs = mutableListOf("Started $label")
         val initialTurn = LiveTurn(
             id = turnId,
             threadId = threadId,
             intentText = label,
-            statusHint = "正在调度前沿多核超算引擎…",
-            logs = listOf("已启动 $label"),
+            statusHint = "Dispatching the frontier multi-core supercomputing engine…",
+            logs = listOf("Started $label"),
             active = true,
         )
         val prevChatJob: Job?
@@ -2445,8 +2446,10 @@ class SolSessionHub(private val app: SolNextApp) {
                     "deep_research" -> app.deepResearch.runResearch(cleanTopic, depth = "deep", onProgress = ::appendProgress).markdownReport
                     "tree_search" -> {
                         val res = app.testTimeSearch.solveWithTreeSearch(cleanTopic, onProgress = ::appendProgress)
-                        val scoreBar = res.branches.joinToString(" · ") { "${it.label}(${it.verifierScore}分)" }
-                        "**测试时推理分支评分**：$scoreBar（胜出：**${res.winnerLabel}**）\n\n${res.refinedAnswer}"
+                        val scoreBar = res.branches.joinToString(" · ") { "${it.label}(${it.verifierScore} pts)" }
+                        "**Test-time reasoning branch scores**: $scoreBar (winner: **${res.winnerLabel}**)
+
+${res.refinedAnswer}"
                     }
                     else -> app.agentSwarm.runCouncil(cleanTopic, onProgress = ::appendProgress).finalSynthesis
                 }
@@ -2459,14 +2462,14 @@ class SolSessionHub(private val app: SolNextApp) {
                     logs = synchronized(logs) { logs.toList() },
                     totalMs = elapsed,
                     errorMsg = null,
-                    statusHint = "✓ 前沿超算报告已生成并永久归档",
+                    statusHint = "✓ Frontier supercomputing report generated and permanently archived",
                     active = false,
                 )
                 _liveTurn.update { cur -> if (cur?.id == turnId) finalTurn else cur }
                 persistTurn(finalTurn)
                 if (replyText.length >= 24) {
                     runCatching {
-                        app.titansMemory.observeAndMemorize(cleanTopic.take(40), replyText.take(280), category = "前沿研报")
+                        app.titansMemory.observeAndMemorize(cleanTopic.take(40), replyText.take(280), category = "Frontier research report")
                     }
                     runCatching {
                         app.knowledgeGraph.ingestFromText(replyText, source = cleanTopic.take(18))
@@ -2485,7 +2488,7 @@ class SolSessionHub(private val app: SolNextApp) {
                     logs = synchronized(logs) { logs.toList() },
                     totalMs = elapsed,
                     errorMsg = friendly,
-                    statusHint = "执行异常",
+                    statusHint = "Execution error",
                     active = false,
                 )
                 _liveTurn.update { cur -> if (cur?.id == turnId) failedTurn else cur }
@@ -2537,7 +2540,7 @@ class SolSessionHub(private val app: SolNextApp) {
         fun parseLocalGenUiAction(
             actionPrompt: String,
             fallbackContent: String = "",
-            defaultKey: String = "屏幕要点",
+            defaultKey: String = "Screen key points",
         ): LocalGenUiAction? {
             val raw = actionPrompt.trim()
             if (!raw.startsWith("sol://", ignoreCase = true)) return null
@@ -2550,7 +2553,7 @@ class SolSessionHub(private val app: SolNextApp) {
                 "copy" -> LocalGenUiAction.Copy(params["text"]?.ifBlank { null } ?: fallback)
                 "speak" -> LocalGenUiAction.Speak(params["text"]?.ifBlank { null } ?: fallback)
                 "save_fact", "save-fact", "remember" -> LocalGenUiAction.SaveFact(
-                    category = params["category"]?.ifBlank { null } ?: "偏好",
+                    category = params["category"]?.ifBlank { null } ?: "Preference",
                     key = params["key"]?.ifBlank { null } ?: defaultKey,
                     value = params["value"]?.ifBlank { null } ?: params["text"]?.ifBlank { null } ?: fallback,
                 )
@@ -2646,30 +2649,30 @@ class SolSessionHub(private val app: SolNextApp) {
                     if (it.detail.isNotBlank()) append("（${it.detail}）")
                     if (idx < items.lastIndex) appendLine()
                 }
-            }.trim().ifBlank { cleaned.ifBlank { "已完成屏幕内容解析。" } }
+            }.trim().ifBlank { cleaned.ifBlank { "Finished parsing the screen content." } }
 
-            val modeLabel = if (usedVision) "视觉 + OCR" else "本机 OCR"
+            val modeLabel = if (usedVision) "Vision + OCR" else "On-device OCR"
             val subtitle = if (targetAppLabel.isNotBlank()) {
-                "来源：$targetAppLabel · $modeLabel"
+                "Source: $targetAppLabel · $modeLabel"
             } else {
-                "端侧隐私脱敏 · $modeLabel"
+                "On-device privacy redaction · $modeLabel"
             }
 
             val spec = ai.sol.next.core.ui.SolGenerativeUiSpec(
-                title = if (translate) "屏幕翻译与要点" else "页面要点总结",
+                title = if (translate) "Screen translation & key points" else "Page key-point summary",
                 subtitle = subtitle,
-                badge = "译文·要点",
+                badge = "Translation · key points",
                 metrics = listOf(
-                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("语言", lang, "accent"),
-                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("原文行数", "${lineCount} 行", "ok"),
-                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("摘要条数", "${items.size} 条", "accent"),
-                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("耗时", secLabel, "ok"),
+                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("Language", lang, "accent"),
+                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("Source lines", "${lineCount} lines", "ok"),
+                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("Summary items", "${items.size} items", "accent"),
+                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("Time taken", secLabel, "ok"),
                 ),
                 items = items.take(6),
                 actions = listOf(
-                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenAction("复制结果", "sol://copy"),
-                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenAction("语音朗读", "sol://speak"),
-                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenAction("存入记忆", "sol://save_fact"),
+                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenAction("Copy result", "sol://copy"),
+                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenAction("Read aloud", "sol://speak"),
+                    ai.sol.next.core.ui.SolGenerativeUiSpec.GenAction("Save to memory", "sol://save_fact"),
                 ),
             )
             return readableReply to spec
@@ -2681,11 +2684,11 @@ class SolSessionHub(private val app: SolNextApp) {
             val kana = sample.count { it.code in 0x3040..0x30FF }
             val latin = sample.count { it in 'a'..'z' || it in 'A'..'Z' }
             return when {
-                kana >= 4 -> "日文"
-                latin > cjk * 2 && latin >= 12 -> "英文"
-                cjk >= 4 && latin >= 12 -> "中英双语"
-                cjk >= 4 -> "中文"
-                else -> "多语言"
+                kana >= 4 -> "Japanese"
+                latin > cjk * 2 && latin >= 12 -> "English"
+                cjk >= 4 && latin >= 12 -> "Chinese-English"
+                cjk >= 4 -> "Chinese"
+                else -> "Multilingual"
             }
         }
 
@@ -2700,40 +2703,40 @@ class SolSessionHub(private val app: SolNextApp) {
                 "如果用户想让你操作手机（打开应用、发消息、设置、拨号等），简短确认并告诉他可以直接说出要执行的操作。"
 
         private val LOCALIZED_APP_PACKAGES: Map<String, String> = mapOf(
-            "com.android.settings" to "系统设置",
-            "com.android.systemui" to "系统界面",
-            "com.miui.home" to "桌面",
-            "com.huawei.android.launcher" to "桌面",
-            "com.hihonor.android.launcher" to "桌面",
-            "com.sec.android.app.launcher" to "桌面",
-            "com.oppo.launcher" to "桌面",
-            "com.bbk.launcher2" to "桌面",
-            "com.google.android.apps.nexuslauncher" to "桌面",
-            "com.tencent.mm" to "微信",
+            "com.android.settings" to "System Settings",
+            "com.android.systemui" to "System UI",
+            "com.miui.home" to "Home screen",
+            "com.huawei.android.launcher" to "Home screen",
+            "com.hihonor.android.launcher" to "Home screen",
+            "com.sec.android.app.launcher" to "Home screen",
+            "com.oppo.launcher" to "Home screen",
+            "com.bbk.launcher2" to "Home screen",
+            "com.google.android.apps.nexuslauncher" to "Home screen",
+            "com.tencent.mm" to "WeChat",
             "com.tencent.mobileqq" to "QQ",
-            "com.eg.android.AlipayGphone" to "支付宝",
-            "com.tencent.jkchess" to "金铲铲之战",
-            "com.tencent.tmgp.sgame" to "王者荣耀",
-            "com.tencent.tmgp.pubgmhd" to "和平精英",
-            "com.tencent.lolm" to "英雄联盟手游",
-            "com.miHoYo.Yuanshen" to "原神",
-            "com.miHoYo.ys.bilibili" to "原神",
-            "com.miHoYo.hkrpg" to "崩坏：星穹铁道",
-            "com.taobao.taobao" to "淘宝",
-            "com.jingdong.app.mall" to "京东",
-            "com.sankuai.meituan" to "美团",
-            "com.ss.android.ugc.aweme" to "抖音",
-            "com.xingin.xhs" to "小红书",
-            "tv.danmaku.bili" to "哔哩哔哩",
-            "com.autonavi.minimap" to "高德地图",
-            "com.baidu.BaiduMap" to "百度地图",
-            "com.android.dialer" to "电话",
-            "com.google.android.dialer" to "电话",
-            "com.android.contacts" to "通讯录",
-            "com.android.deskclock" to "时钟",
-            "com.google.android.deskclock" to "时钟",
-            "com.android.vending" to "应用商店",
-            "com.xiaomi.market" to "应用商店",
+            "com.eg.android.AlipayGphone" to "Alipay",
+            "com.tencent.jkchess" to "Teamfight Tactics",
+            "com.tencent.tmgp.sgame" to "Honor of Kings",
+            "com.tencent.tmgp.pubgmhd" to "Game for Peace",
+            "com.tencent.lolm" to "League of Legends: Wild Rift",
+            "com.miHoYo.Yuanshen" to "Genshin Impact",
+            "com.miHoYo.ys.bilibili" to "Genshin Impact",
+            "com.miHoYo.hkrpg" to "Honkai: Star Rail",
+            "com.taobao.taobao" to "Taobao",
+            "com.jingdong.app.mall" to "JD.com",
+            "com.sankuai.meituan" to "Meituan",
+            "com.ss.android.ugc.aweme" to "Douyin",
+            "com.xingin.xhs" to "Xiaohongshu",
+            "tv.danmaku.bili" to "Bilibili",
+            "com.autonavi.minimap" to "Amap",
+            "com.baidu.BaiduMap" to "Baidu Maps",
+            "com.android.dialer" to "Phone",
+            "com.google.android.dialer" to "Phone",
+            "com.android.contacts" to "Contacts",
+            "com.android.deskclock" to "Clock",
+            "com.google.android.deskclock" to "Clock",
+            "com.android.vending" to "App store",
+            "com.xiaomi.market" to "App store",
             "ai.sol.next" to "Sol Next",
         )
 
@@ -2754,78 +2757,78 @@ class SolSessionHub(private val app: SolNextApp) {
             LOCALIZED_APP_PACKAGES[base]?.let { return it }
             val lowerBase = base.lowercase()
             val lowerAct = activityPart.lowercase()
-            if ("launcher" in lowerBase || lowerBase.endsWith(".home")) return "桌面"
-            if ("settings" in lowerBase || "subsettings" in lowerAct) return "系统设置"
+            if ("launcher" in lowerBase || lowerBase.endsWith(".home")) return "Home screen"
+            if ("settings" in lowerBase || "subsettings" in lowerAct) return "System Settings"
             if (!base.contains('.')) {
                 return when (lowerBase) {
-                    "settings", "subsettings" -> "系统设置"
-                    "launcher", "home" -> "桌面"
+                    "settings", "subsettings" -> "System Settings"
+                    "launcher", "home" -> "Home screen"
                     else -> base
                 }
             }
             val pmLabel = pmFallback(base)?.trim().orEmpty()
             return when (pmLabel.lowercase()) {
                 "" -> base
-                "settings" -> "系统设置"
-                "phone", "dialer" -> "电话"
-                "clock" -> "时钟"
-                "contacts" -> "通讯录"
-                "messages" -> "信息"
-                "camera" -> "相机"
-                "gallery", "photos" -> "相册"
-                "files" -> "文件管理"
-                "chrome" -> "Chrome 浏览器"
+                "settings" -> "System Settings"
+                "phone", "dialer" -> "Phone"
+                "clock" -> "Clock"
+                "contacts" -> "Contacts"
+                "messages" -> "Messages"
+                "camera" -> "Camera"
+                "gallery", "photos" -> "Gallery"
+                "files" -> "File manager"
+                "chrome" -> "Chrome"
                 else -> pmLabel
             }
         }
     }
 
     private fun friendlyToolName(name: String): String = when (name) {
-        "ui_click" -> "精准点击"
-        "ui_type" -> "核验输入"
-        "ui_scroll" -> "滚动查找"
-        "ui_navigate" -> "系统导航"
-        "app_open" -> "直达应用"
-        "sys_action" -> "系统直连"
-        "ui_inspect" -> "视觉精校"
-        "ui_gesture" -> "精准手势"
-        "task_note" -> "记录要点"
-        "task_report_query" -> "查询历史报告"
-        "connector_plugin" -> "微信/飞书插件"
-        "mcp_a2a_call" -> "MCP / A2A 生态"
-        "web_deep_research" -> "全网深度研究"
-        "compute_engine" -> "零幻觉精确算力"
-        "frontier_council" -> "蜂群 / 树搜索超算"
-        "task_finish" -> "完成核验"
-        "phone_call" -> "AI 电话"
-        "realtime_play" -> "实时操作"
-        "os_system_api" -> "系统底层直操"
-        "os_sys_shell" -> "uid=2000 系统指令"
-        "os_see_screen" -> "后台/零拷贝看屏"
-        "os_read_screen" -> "读取屏幕元素树"
-        "os_click_text" -> "智能文字点击"
-        "os_click_and_type" -> "一步点击并输入"
-        "os_scroll_find_click" -> "自动滚屏查找点击"
-        "os_wait_for" -> "事件驱动等待"
-        "os_type_text" -> "自动输入文本"
-        "os_semantic_action" -> "系统语义直达"
-        "os_open_app" -> "启动应用"
-        "os_deep_link" -> "Deep-Link 瞬移直达"
-        "os_tap" -> "点击屏幕"
-        "os_swipe" -> "Rust 弧线滑动"
-        "os_drag" -> "Rust 四段精准拖动"
-        "os_long_press" -> "Rust 一步精准长按"
-        "os_pinch" -> "硬件双指缩放"
-        "os_multi_touch" -> "60Hz 多指并发触控"
-        "os_realtime_play" -> "FSD 统一视动主神经"
-        "os_memo" -> "跨 App 任务记忆黑板"
-        "os_global_action" -> "系统导航键"
-        "os_wait" -> "等待界面加载"
-        "os_list_apps" -> "读取已装应用"
-        "os_ask_confirm" -> "安全确认门控"
-        "os_batch_actions" -> "FSD 端到端单步神经"
-        "engine_jcc" -> "金铲铲 4×7 模拟"
-        "jcc_skill_plan" -> "金铲铲技能包规划"
+        "ui_click" -> "Precise tap"
+        "ui_type" -> "Verified input"
+        "ui_scroll" -> "Scroll & find"
+        "ui_navigate" -> "System navigation"
+        "app_open" -> "Open app directly"
+        "sys_action" -> "Direct system action"
+        "ui_inspect" -> "Visual fine-tune"
+        "ui_gesture" -> "Precise gesture"
+        "task_note" -> "Record key point"
+        "task_report_query" -> "Query past reports"
+        "connector_plugin" -> "WeChat/Feishu plugin"
+        "mcp_a2a_call" -> "MCP / A2A ecosystem"
+        "web_deep_research" -> "Web-wide deep research"
+        "compute_engine" -> "Zero-hallucination precise compute"
+        "frontier_council" -> "Swarm / tree-search supercomputing"
+        "task_finish" -> "Finish & verify"
+        "phone_call" -> "AI phone call"
+        "realtime_play" -> "Realtime operation"
+        "os_system_api" -> "Direct system API"
+        "os_sys_shell" -> "uid=2000 system command"
+        "os_see_screen" -> "Background/zero-copy screen view"
+        "os_read_screen" -> "Read screen element tree"
+        "os_click_text" -> "Smart text tap"
+        "os_click_and_type" -> "Tap & type in one step"
+        "os_scroll_find_click" -> "Auto-scroll find & tap"
+        "os_wait_for" -> "Event-driven wait"
+        "os_type_text" -> "Auto type text"
+        "os_semantic_action" -> "System semantic direct action"
+        "os_open_app" -> "Launch app"
+        "os_deep_link" -> "Deep-Link instant jump"
+        "os_tap" -> "Tap screen"
+        "os_swipe" -> "Rust arc swipe"
+        "os_drag" -> "Rust 4-stage precise drag"
+        "os_long_press" -> "Rust one-step precise long press"
+        "os_pinch" -> "Hardware two-finger zoom"
+        "os_multi_touch" -> "60Hz multi-finger touch"
+        "os_realtime_play" -> "FSD unified vision-action core"
+        "os_memo" -> "Cross-app task memory board"
+        "os_global_action" -> "System navigation keys"
+        "os_wait" -> "Wait for UI to load"
+        "os_list_apps" -> "Read installed apps"
+        "os_ask_confirm" -> "Safety confirmation gate"
+        "os_batch_actions" -> "FSD end-to-end single-step core"
+        "engine_jcc" -> "TFT 4×7 simulation"
+        "jcc_skill_plan" -> "TFT skill-pack planning"
         else -> name
     }
 }

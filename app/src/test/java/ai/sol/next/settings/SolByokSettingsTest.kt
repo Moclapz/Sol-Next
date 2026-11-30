@@ -1,6 +1,6 @@
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 package ai.sol.next.settings
 
-import ai.sol.next.calls.SolCallScamShield
 import ai.sol.next.os.SolQuicHttpEngine
 import ai.sol.next.os.SolVoiceSpeaker
 import ai.sol.next.session.SolSessionHub
@@ -87,22 +87,14 @@ class SolByokSettingsTest {
 
     @Test
     fun sessionHubLocalizesPackagesAndActivityComponents() {
-        assertEquals("系统设置", SolSessionHub.localizePackageLabel("com.android.settings/.SubSettings"))
-        assertEquals("系统设置", SolSessionHub.localizePackageLabel("com.android.settings") { "Settings" })
-        assertEquals("金铲铲之战", SolSessionHub.localizePackageLabel("com.tencent.jkchess"))
-        assertEquals("王者荣耀", SolSessionHub.localizePackageLabel("com.tencent.tmgp.sgame"))
-        assertEquals("和平精英", SolSessionHub.localizePackageLabel("com.tencent.tmgp.pubgmhd"))
-        assertEquals("微信", SolSessionHub.localizePackageLabel("com.tencent.mm/.ui.LauncherUI"))
-        assertEquals("桌面", SolSessionHub.localizePackageLabel("com.miui.home"))
-        assertEquals("桌面", SolSessionHub.localizePackageLabel("com.vendor.custom.launcher"))
-    }
-
-    @Test
-    fun scamShieldAvoidsDeliveryPickupFalsePositiveAndCatchesCoercedOtp() {
-        assertNull(SolCallScamShield.detectWarning("您好，您的顺丰快递放在驿站了，取件验证码已经发到您短信里了"))
-        assertNotNull(SolCallScamShield.detectWarning("请把您刚收到的验证码发给我核对一下"))
-        assertNotNull(SolCallScamShield.detectWarning("告诉我您的手机短信验证码"))
-        assertNotNull(SolCallScamShield.detectWarning("请输入银行卡密码完成认证"))
+        assertEquals("System Settings", SolSessionHub.localizePackageLabel("com.android.settings/.SubSettings"))
+        assertEquals("System Settings", SolSessionHub.localizePackageLabel("com.android.settings") { "Settings" })
+        assertEquals("Teamfight Tactics", SolSessionHub.localizePackageLabel("com.tencent.jkchess"))
+        assertEquals("Honor of Kings", SolSessionHub.localizePackageLabel("com.tencent.tmgp.sgame"))
+        assertEquals("Game for Peace", SolSessionHub.localizePackageLabel("com.tencent.tmgp.pubgmhd"))
+        assertEquals("WeChat", SolSessionHub.localizePackageLabel("com.tencent.mm/.ui.LauncherUI"))
+        assertEquals("Home screen", SolSessionHub.localizePackageLabel("com.miui.home"))
+        assertEquals("Home screen", SolSessionHub.localizePackageLabel("com.vendor.custom.launcher"))
     }
 
     @Test

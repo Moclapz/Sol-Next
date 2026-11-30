@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.voice
 
@@ -44,7 +45,7 @@ enum class SolAsrProvider(
     GROQ_WHISPER_TURBO(
         id = "groq_whisper_turbo",
         labelZh = "Groq Whisper v3 Turbo",
-        subtitleZh = "亚秒级超快 Whisper Large v3 Turbo（免费额度高）",
+        subtitleZh = "Sub-second ultra-fast Whisper Large v3 Turbo (generous free quota)",
         defaultEndpoint = "https://api.groq.com/openai/v1/audio/transcriptions",
         defaultModel = "whisper-large-v3-turbo",
         fallbackModels = listOf("whisper-large-v3"),
@@ -52,15 +53,15 @@ enum class SolAsrProvider(
     OPENAI_GPT4O_TRANSCRIBE(
         id = "openai_gpt4o_transcribe",
         labelZh = "OpenAI GPT-4o Transcribe",
-        subtitleZh = "旗舰高精度多语种识别（自动兼容 whisper-1）",
+        subtitleZh = "Flagship high-accuracy multilingual recognition (auto-compatible with whisper-1)",
         defaultEndpoint = "https://api.openai.com/v1/audio/transcriptions",
         defaultModel = "gpt-4o-transcribe",
         fallbackModels = listOf("whisper-1"),
     ),
     ALIYUN_FUNASR(
         id = "aliyun_funasr",
-        labelZh = "阿里云 FunASR / Paraformer",
-        subtitleZh = "国内直连低延迟，中英混说与专有名词识别极佳",
+        labelZh = "Alibaba Cloud FunASR / Paraformer",
+        subtitleZh = "Direct low-latency connection in China, excellent at Chinese-English mixed speech and proper nouns",
         defaultEndpoint = "https://dashscope.aliyuncs.com/compatible-mode/v1/audio/transcriptions",
         defaultModel = "paraformer-v2",
         fallbackModels = listOf("fun-asr"),
@@ -68,28 +69,28 @@ enum class SolAsrProvider(
     DEEPGRAM_NOVA3(
         id = "deepgram_nova3",
         labelZh = "Deepgram Nova-3",
-        subtitleZh = "工业级多语言自动检测 + 智能标点",
+        subtitleZh = "Industrial-grade multilingual auto-detection + smart punctuation",
         defaultEndpoint = "https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&detect_language=true",
         defaultModel = "nova-3",
     ),
     DOUBAO_STREAMING(
         id = "doubao_streaming",
-        labelZh = "豆包 / 火山流式 ASR",
-        subtitleZh = "复用豆包语音管线，适合中文口语与实时通话",
+        labelZh = "Doubao / Volc streaming ASR",
+        subtitleZh = "Reuses the Doubao voice pipeline, good for spoken Chinese and live calls",
         defaultEndpoint = "https://openspeech.bytedance.com/api/v3/auc/bigmodel/recognize/flash",
         defaultModel = "bigmodel",
     ),
     CUSTOM_OPENAI_COMPAT(
         id = "custom_openai_compat",
-        labelZh = "自定义 OpenAI 兼容 ASR",
-        subtitleZh = "支持 SiliconFlow SenseVoiceSmall、自建 Whisper 或任意中转",
+        labelZh = "Custom OpenAI-compatible ASR",
+        subtitleZh = "Supports SiliconFlow SenseVoiceSmall, self-hosted Whisper, or any relay",
         defaultEndpoint = "https://api.siliconflow.cn/v1/audio/transcriptions",
         defaultModel = "FunAudioLLM/SenseVoiceSmall",
     ),
     SYSTEM_NATIVE(
         id = "system_native",
-        labelZh = "系统内置语音识别（免 API Key）",
-        subtitleZh = "零配置开箱即用，使用手机内置 SpeechRecognizer",
+        labelZh = "Built-in system speech recognition (no API key)",
+        subtitleZh = "Zero-config, works out of the box with the phone's built-in SpeechRecognizer",
         defaultEndpoint = "",
         defaultModel = "",
         requiresApiKey = false,

@@ -1,16 +1,12 @@
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
+
 package ai.sol.next.personal
 
-import ai.sol.next.auth.SolAccountAuthManager
-import ai.sol.next.auth.SolSubscriptionOAuthManager
 import ai.sol.next.os.SolPermissionBootstrap
 import ai.sol.next.os.SolPermissionBootstrap.StartupGateStage
 import ai.sol.next.os.SolRomAdapter
 import ai.sol.next.settings.SolSettingsStore
 import android.content.SharedPreferences
-import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -30,142 +26,40 @@ class SolAuthPermsPersonalHardeningTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    @Test
-    fun cloudAuthSessionPersistsEncryptedPurgesLegacyMockTokensAndReLocksOnSignOut() = runBlocking {
-        val server = MockWebServer()
-        server.start()
-        try {
-            val baseUrl = server.url("/sol-world/v1/auth").toString().trimEnd('/')
-            val backing = ConcurrentHashMap<String, Any?>()
-            val prefs = ThreadSafeSharedPreferences(backing)
-            val http = OkHttpClient.Builder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(3, TimeUnit.SECONDS).build()
-
-            // Legacy pre-9.3 local mock token ("sol_abcd...") MUST be rejected & scrubbed automatically on init!
-            val cipher = SolLocalCipher("test-auth-session-aes")
-            backing["account_enc_v1"] = cipher.encryptStringToBase64(
-                """{"uid":"phone_1","provider":"phone","displayName":"138****8000","sessionToken":"sol_deadbeef1234"}""",
-            )
-            val auth = SolAccountAuthManager(
-                prefs = prefs,
-                cipherAlias = "test-auth-session-aes",
-                authBaseUrl = baseUrl,
-                httpClient = http,
-            )
-            assertFalse("Legacy fake OTP token must not unlock v9.3+", auth.isSignedIn)
-            assertFalse(backing.containsKey("account_enc_v1"))
-
-            // Real cloud password login persists encrypted sol_sess_ token + free_deepseek plan
-            server.enqueue(
-                MockResponse().setResponseCode(200).setBody(
-                    """{"ok":true,"uid":"u_real_99","identifier":"+8613800138000","identifier_type":"phone","display_name":"王先生","token":"sol_sess_real_token_99","plan":"free_deepseek","entitlements":["deepseek-flash"]}""",
-                ),
-            )
-            val loginRes = auth.loginWithPassword("13800138000", "Strong#Pass99", "+86")
-            assertTrue(loginRes.ok)
-            assertTrue(auth.isSignedIn)
-            assertEquals("free_deepseek", auth.account.value?.plan)
-
-            val storedBlob = backing["account_enc_v1"] as? String
-            assertNotNull(storedBlob)
-            assertFalse(storedBlob!!.contains("sol_sess_real_token_99"))
-
-            // Reload from encrypted SharedPreferences restores identical session & unlocks StartupGate
-            val reloaded = SolAccountAuthManager(
-                prefs = prefs,
-                cipherAlias = "test-auth-session-aes",
-                authBaseUrl = baseUrl,
-                httpClient = http,
-            )
-            assertTrue(reloaded.isSignedIn)
-            assertEquals("u_real_99", reloaded.account.value?.uid)
-            assertEquals("free_deepseek", reloaded.account.value?.plan)
-            assertEquals(
-                StartupGateStage.READY,
-                SolPermissionBootstrap.evaluateStartupGate(
-                    isSignedIn = reloaded.isSignedIn,
-                    runtimeStepGranted = true,
-                    accessibilityGranted = true,
-                    overlayGranted = true,
-                    batteryGranted = true,
-                    wirelessConnected = true,
-                    isHarmonySystem = false,
-                    mandatoryPermissionsVerifiedOnce = true,
-                    wirelessDeferredAfterMandatory = true,
-                ),
-            )
-
-            // Sign-out immediately wipes local session -> StartupGate re-locks to LOGIN_REQUIRED
-            server.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true}"""))
-            assertTrue(reloaded.signOutAndRevokeRemote())
-            assertFalse(reloaded.isSignedIn)
-            assertFalse(backing.containsKey("account_enc_v1"))
-            assertEquals(
-                StartupGateStage.LOGIN_REQUIRED,
-                SolPermissionBootstrap.evaluateStartupGate(
-                    isSignedIn = reloaded.isSignedIn,
-                    runtimeStepGranted = true,
-                    accessibilityGranted = true,
-                    overlayGranted = true,
-                    batteryGranted = true,
-                    wirelessConnected = true,
-                    isHarmonySystem = true,
-                    mandatoryPermissionsVerifiedOnce = true,
-                    wirelessDeferredAfterMandatory = true,
-                ),
-            )
-        } finally {
-            server.shutdown()
-        }
-    }
+    // SOLOMON FORK (2026-11-29): the two cloud-auth tests below were deleted with the auth
+    // module (SolAccountAuthManager / SolSubscriptionOAuthManager). The startup gate they
+    // exercised is now permissions-only — see startupGatePassesOnPermissionsAlone below.
 
     @Test
-    fun oauthCallbacksAndOpenRouterPkceRejectErrorsAndValidateGoogleOAuth() = runBlocking {
-        val server = MockWebServer()
-        server.start()
-        try {
-            val baseUrl = server.url("/sol-world/v1/auth").toString().trimEnd('/')
-            val auth = SolAccountAuthManager(
-                prefs = ThreadSafeSharedPreferences(ConcurrentHashMap()),
-                cipherAlias = "test-oauth-aes",
-                authBaseUrl = baseUrl,
-            )
-
-            // OAuth ?error=access_denied or empty credentials MUST NEVER auto-sign-in
-            val deniedGoogle = auth.handleOAuthCallbackParams("solnext", "auth", "google", "", "", "", error = "access_denied")
-            assertNotNull(deniedGoogle)
-            assertFalse(deniedGoogle!!.ok)
-            assertFalse(auth.isSignedIn)
-
-            val emptyGoogle = auth.handleOAuthCallbackParams("solnext", "auth", "google", "", "", "")
-            assertNotNull(emptyGoogle)
-            assertFalse(emptyGoogle!!.ok)
-            assertFalse(auth.isSignedIn)
-
-            // Valid Google OAuth callback exchanges with cloud /oauth
-            server.enqueue(
-                MockResponse().setResponseCode(200).setBody(
-                    """{"ok":true,"uid":"u_g_1","display_name":"DevUser","token":"sol_sess_g_123","plan":"free_deepseek"}""",
-                ),
-            )
-            val okGoogle = auth.handleOAuthCallbackParams("solnext", "auth", "google", "DevUser", "dev@gmail.com", "")
-            assertNotNull(okGoogle)
-            assertTrue(okGoogle!!.ok)
-            assertEquals(SolAccountAuthManager.AuthProvider.GOOGLE, auth.account.value?.provider)
-
-            // OpenRouter PKCE session validity window
-            val verifier = SolSubscriptionOAuthManager.generatePkceVerifier()
-            assertTrue(SolSubscriptionOAuthManager.isPkceSessionValid(verifier, issuedAtMs = 1_000L, nowMs = 60_000L))
-            assertFalse(SolSubscriptionOAuthManager.isPkceSessionValid("", issuedAtMs = 1_000L, nowMs = 2_000L))
-            assertFalse(
-                SolSubscriptionOAuthManager.isPkceSessionValid(
-                    verifier,
-                    issuedAtMs = 1_000L,
-                    nowMs = 1_000L + SolSubscriptionOAuthManager.PKCE_SESSION_TTL_MS + 1L,
-                ),
-            )
-        } finally {
-            server.shutdown()
-        }
+    fun startupGatePassesOnPermissionsAloneWithoutSignIn() {
+        // Permissions satisfied -> READY with no account at all (no isSignedIn parameter anymore).
+        assertEquals(
+            StartupGateStage.READY,
+            SolPermissionBootstrap.evaluateStartupGate(
+                runtimeStepGranted = true,
+                accessibilityGranted = true,
+                overlayGranted = true,
+                batteryGranted = true,
+                wirelessConnected = true,
+                isHarmonySystem = false,
+                mandatoryPermissionsVerifiedOnce = true,
+                wirelessDeferredAfterMandatory = true,
+            ),
+        )
+        // A missing mandatory permission -> PERMISSIONS_REQUIRED, never a login gate.
+        assertEquals(
+            StartupGateStage.PERMISSIONS_REQUIRED,
+            SolPermissionBootstrap.evaluateStartupGate(
+                runtimeStepGranted = true,
+                accessibilityGranted = false,
+                overlayGranted = true,
+                batteryGranted = true,
+                wirelessConnected = true,
+                isHarmonySystem = false,
+                mandatoryPermissionsVerifiedOnce = false,
+                wirelessDeferredAfterMandatory = false,
+            ),
+        )
     }
 
     @Test
@@ -261,7 +155,7 @@ class SolAuthPermsPersonalHardeningTest {
             )
             assertNotNull(spoken)
             assertFalse("Sensitive digits leaked in: $spoken", spoken!!.contains("482") || spoken.contains("8492") || spoken.contains("19900101"))
-            assertTrue(spoken.contains("隐藏具体数字"))
+            assertTrue(spoken.contains("hidden automatically"))
         }
 
         val dedup = SolNotificationVoiceReader.NoticeSpamDeduplicator()
@@ -341,18 +235,15 @@ class SolAuthPermsPersonalHardeningTest {
     @Test
     fun ownedSourceFilesContainZeroForbiddenStringsZeroLegacyFreeOtpAndZeroPlaintextKeys() {
         val ownedPaths = listOf(
-            "src/main/java/ai/sol/next/auth",
             "src/main/java/ai/sol/next/settings",
             "src/main/java/ai/sol/next/personal",
             "src/main/java/ai/sol/next/os/SolPermissionBootstrap.kt",
             "src/main/java/ai/sol/next/os/SolPermissionGuardian.kt",
-            "src/main/java/ai/sol/next/os/SolOtaManager.kt",
             "src/main/java/ai/sol/next/os/SolCapsuleOverlay.kt",
             "src/main/java/ai/sol/next/os/SolTouchGuardOverlay.kt",
             "src/main/java/ai/sol/next/os/SolSystemApiBridge.kt",
             "src/main/java/ai/sol/next/os/SolZeroGuiContentProvider.kt",
             "src/main/java/ai/sol/next/os/SolRomAdapter.kt",
-            "src/main/java/ai/sol/next/canvas/orbit/SolOrbitLoginSheet.kt",
             "src/main/java/ai/sol/next/canvas/orbit/SolOrbitOnboardingScreen.kt",
             "src/main/java/ai/sol/next/SolNextApp.kt",
             "src/main/java/ai/sol/next/canvas/SolCanvasActivity.kt",

@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.personal
 
@@ -222,7 +223,7 @@ class SolNoticeListenerService : NotificationListenerService() {
                 }
                 RemoteInput.addResultsToIntent(arrayOf(match.remoteInput), fill, bundle)
                 match.actionIntent.send(context.applicationContext, 0, fill)
-                "⚡ 通知栏零界面直回成功（15ms · 免开App）：已向「${match.sender}」回复「${cleanMsg.take(60)}」"
+                "⚡ Zero-UI notification reply succeeded (15ms · no need to open the app): replied to "${match.sender}": "${cleanMsg.take(60)}""
             }.getOrNull()
         }
 
@@ -235,7 +236,7 @@ class SolNoticeListenerService : NotificationListenerService() {
         fun peekLatestNoticeHint(): String {
             val now = System.currentTimeMillis()
             pruneOtpEntries(now)
-            otpEntries.firstOrNull()?.let { return "验证码 ${it.code} ${it.snippet}" }
+            otpEntries.firstOrNull()?.let { return "Verification code ${it.code} ${it.snippet}" }
             pruneReplySlots(now)
             return replySlots.firstOrNull()?.let { "${it.sender} ${it.preview}" }.orEmpty()
         }
@@ -254,7 +255,7 @@ class SolNoticeListenerService : NotificationListenerService() {
             }
             if (hit != null) {
                 val ageSec = ((now - hit.capturedAtMs) / 1000L).coerceAtLeast(0L)
-                return "✓ 验证码：${hit.code}（来源：${hit.source} · ${ageSec}秒前）"
+                return "✓ Verification code: ${hit.code} (from: ${hit.source} · ${ageSec}s ago)"
             }
 
             // Fallback: Android SMS Inbox when READ_SMS is granted
@@ -262,10 +263,10 @@ class SolNoticeListenerService : NotificationListenerService() {
                 val smsOtp = readLatestSmsOtp(context, hint, now)
                 if (smsOtp != null) {
                     val ageSec = ((now - smsOtp.capturedAtMs) / 1000L).coerceAtLeast(0L)
-                    return "✓ 短信验证码：${smsOtp.code}（来源：${smsOtp.source} · ${ageSec}秒前）"
+                    return "✓ SMS verification code: ${smsOtp.code} (from: ${smsOtp.source} · ${ageSec}s ago)"
                 }
             }
-            return "未在最近 10 分钟通知中检测到验证码（请确认已开启通知监听）"
+            return "No verification code detected in notifications from the last 10 minutes (please confirm notification listening is on)"
         }
 
         private fun readLatestSmsOtp(context: Context, hint: String, now: Long): OtpEntry? = runCatching {
@@ -286,7 +287,7 @@ class SolNoticeListenerService : NotificationListenerService() {
                     val body = c.getString(1).orEmpty()
                     val ts = c.getLong(2)
                     val code = extractOtpCode(body) ?: continue
-                    val entry = OtpEntry(code, addr.ifBlank { "短信" }, body.take(80), ts)
+                    val entry = OtpEntry(code, addr.ifBlank { "SMS" }, body.take(80), ts)
                     if (hint.isEmpty() || body.contains(hint, ignoreCase = true) || addr.contains(hint, ignoreCase = true)) {
                         return@runCatching entry
                     }

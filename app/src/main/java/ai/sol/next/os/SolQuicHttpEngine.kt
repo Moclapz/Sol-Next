@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.os
 
@@ -50,7 +51,8 @@ import java.util.concurrent.atomic.AtomicLong
  * transport backed by the system Chromium `android.net.http.HttpEngine` (zero APK bloat!).
  *
  * - Persists QUIC 0-RTT session tickets & Alt-Svc cache in `cacheDir/sol_quic_cache` across restarts.
- * - Pre-hints `webui.67-230-181-51.sslip.io` and `api.deepseek.com` for QUIC/HTTP3 negotiation.
+ * - Pre-hints `api.deepseek.com` for QUIC/HTTP3 negotiation. (SOLOMON FORK 2026-11-29: the
+ *   author's-server pre-hint was removed from this line; no code ever referenced that host.)
  * - Supports seamless Wi-Fi <-> 5G connection migration via Cronet's network-handle migration.
  * - Falls back automatically to OkHttp HTTP/2 + TLS 1.3 on Android 10-13 or if QUIC is unavailable.
  */
@@ -81,8 +83,8 @@ class SolQuicHttpEngine(context: Context) : SolQuicTransportPort {
     override val engineLabel: String
         get() = when {
             engineImpl == null -> "OkHttp HTTP/2 + TLS 1.3"
-            SystemClock.elapsedRealtime() < circuitOpenUntilMs.get() -> "OkHttp HTTP/2 (QUIC 熔断保护中)"
-            else -> "Android HttpEngine HTTP/3 (QUIC 0-RTT + 连接迁移)"
+            SystemClock.elapsedRealtime() < circuitOpenUntilMs.get() -> "OkHttp HTTP/2 (QUIC circuit-breaker active)"
+            else -> "Android HttpEngine HTTP/3 (QUIC 0-RTT + connection migration)"
         }
 
     override suspend fun warmEndpoint(url: String, headers: Map<String, String>): Pair<String, Long>? {

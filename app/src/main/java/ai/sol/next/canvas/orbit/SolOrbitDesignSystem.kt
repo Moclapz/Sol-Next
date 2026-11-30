@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.canvas.orbit
 
@@ -782,7 +783,6 @@ internal fun OrbitTopBar(
     activeProfileId: String,
     customProfiles: List<SolSettingsStore.CustomModelProfile>,
     deepseekEffort: String,
-    currentAccount: ai.sol.next.auth.SolAccountAuthManager.SolUserAccount? = null,
     modelMenuExpanded: Boolean,
     hasMessages: Boolean,
     onToggleModelMenu: (Boolean) -> Unit,
@@ -811,7 +811,7 @@ internal fun OrbitTopBar(
             onClick = onOpenDrawer,
             modifier = Modifier
                 .size(40.dp)
-                .semantics { contentDescription = "打开菜单" }
+                .semantics { contentDescription = "Open menu" }
                 .testTag("orbit-top-menu"),
         ) {
             OrbitIcon(OrbitIconKind.MENU, palette.ink, 21.dp)
@@ -826,7 +826,7 @@ internal fun OrbitTopBar(
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onToggleModelMenu(!modelMenuExpanded) }
                     .padding(horizontal = 6.dp, vertical = 6.dp)
-                    .semantics { contentDescription = "切换模型，当前 $activeModelName" }
+                    .semantics { contentDescription = "Switch model, current: $activeModelName" }
                     .testTag("orbit-model-selector"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -893,7 +893,7 @@ internal fun OrbitTopBar(
                     onClick = onNewChat,
                     modifier = Modifier
                         .size(36.dp)
-                        .semantics { contentDescription = "发起新对话" }
+                        .semantics { contentDescription = "Start a new chat" }
                         .testTag("orbit-top-newchat"),
                 ) {
                     OrbitIcon(OrbitIconKind.NEW_CHAT, palette.ink, 19.dp)
@@ -903,7 +903,7 @@ internal fun OrbitTopBar(
                         onClick = { chatMoreOpen = true },
                         modifier = Modifier
                             .size(36.dp)
-                            .semantics { contentDescription = "对话更多选项" }
+                            .semantics { contentDescription = "More chat options" }
                             .testTag("orbit-top-chat-more"),
                     ) {
                         OrbitIcon(OrbitIconKind.MORE_HORIZ, palette.ink, 18.dp)
@@ -915,15 +915,15 @@ internal fun OrbitTopBar(
                         containerColor = palette.menuBg,
                     ) {
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("发起新对话", fontSize = 14.sp, color = palette.ink) },
+                            text = { Text("Start a new chat", fontSize = 14.sp, color = palette.ink) },
                             onClick = { chatMoreOpen = false; onNewChat() },
                         )
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("打开后台虚拟屏", fontSize = 14.sp, color = palette.ink) },
+                            text = { Text("Open background virtual screen", fontSize = 14.sp, color = palette.ink) },
                             onClick = { chatMoreOpen = false; onOpenVirtualScreen() },
                         )
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { Text("查看报告与文档库", fontSize = 14.sp, color = palette.ink) },
+                            text = { Text("View reports & document library", fontSize = 14.sp, color = palette.ink) },
                             onClick = { chatMoreOpen = false; onOpenReportArchive() },
                         )
                     }
@@ -934,7 +934,7 @@ internal fun OrbitTopBar(
                 onClick = onNewChat,
                 modifier = Modifier
                     .size(40.dp)
-                    .semantics { contentDescription = "发起新对话" }
+                    .semantics { contentDescription = "Start a new chat" }
                     .testTag("orbit-top-newchat"),
             ) {
                 OrbitIcon(OrbitIconKind.TEMP_CHAT, palette.ink, 21.dp)
@@ -943,7 +943,7 @@ internal fun OrbitTopBar(
 
         Spacer(Modifier.width(4.dp))
 
-        // Right 2: Circular Avatar preserving Sol Next's original Orbit Logo
+        // Right 2: Circular logo mark preserving Sol Next's original Orbit Logo
         Box(
             modifier = Modifier
                 .size(36.dp)
@@ -951,28 +951,12 @@ internal fun OrbitTopBar(
                 .border(1.7.dp, OrbitBrandColors.AvatarRingGradient, CircleShape)
                 .padding(2.5.dp)
                 .clip(CircleShape)
-                .background(if (currentAccount != null) palette.blueContainer else palette.menuBg)
-                .clickable(onClick = onOpenAccount)
-                .semantics {
-                    contentDescription = if (currentAccount != null) {
-                        "账号管理：${currentAccount.displayName}"
-                    } else {
-                        "登录或注册账号"
-                    }
-                }
+                .background(palette.menuBg)
+                .semantics { contentDescription = "Sol Next" }
                 .testTag("orbit-top-avatar"),
             contentAlignment = Alignment.Center,
         ) {
-            if (currentAccount != null) {
-                Text(
-                    text = currentAccount.avatarInitial.take(2),
-                    style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                    color = palette.onBlueContainer,
-                    maxLines = 1,
-                )
-            } else {
-                SolOrbitLogoMark(size = 26.dp)
-            }
+            SolOrbitLogoMark(size = 26.dp)
         }
     }
 }
@@ -1004,14 +988,14 @@ internal fun OrbitModeSwitcherPills(
         ) {
             OrbitModePillTab(
                 palette = palette,
-                label = "对话",
+                label = "Chat",
                 selected = mode == SolOrbitMode.CHAT,
                 onClick = { onSelectMode(SolOrbitMode.CHAT) },
                 tag = "orbit-mode-chat",
             )
             OrbitModePillTab(
                 palette = palette,
-                label = "任务",
+                label = "Tasks",
                 selected = mode == SolOrbitMode.TASK,
                 onClick = { onSelectMode(SolOrbitMode.TASK) },
                 tag = "orbit-mode-task",
@@ -1023,10 +1007,10 @@ internal fun OrbitModeSwitcherPills(
             val cleanApp = virtualScreen.appName.takeIf { it.isNotBlank() && !it.contains("虚拟") }
             val isVdReadyOrActive = virtualScreen.active || virtualScreen.ready
             val statusText = when {
-                virtualScreen.active && cleanApp != null -> "独立虚拟屏 · $cleanApp"
-                virtualScreen.active -> "独立虚拟屏运行中"
-                virtualScreen.ready -> "独立虚拟屏就绪"
-                else -> "主屏无障碍模式"
+                virtualScreen.active && cleanApp != null -> "Background virtual screen \u00b7 $cleanApp"
+                virtualScreen.active -> "Background virtual screen running"
+                virtualScreen.ready -> "Background virtual screen ready"
+                else -> "Main screen accessibility mode"
             }
             val dotColor = when {
                 isTaskRunning -> palette.blue
@@ -1046,7 +1030,7 @@ internal fun OrbitModeSwitcherPills(
                     if (isVdReadyOrActive) palette.green.copy(alpha = 0.35f) else palette.border,
                 ),
                 modifier = Modifier
-                    .semantics { contentDescription = "$statusText，点击预览或管理虚拟屏" }
+                    .semantics { contentDescription = "$statusText, tap to preview or manage the virtual screen" }
                     .testTag("orbit-task-vscreen-pill"),
             ) {
                 Row(
@@ -1182,49 +1166,42 @@ internal fun OrbitPlusToolsBottomSheet(
                 OrbitBigSheetTile(
                     palette = palette,
                     icon = OrbitIconKind.PHOTO,
-                    label = "相册图片",
+                    label = "Photos",
                     highlighted = false,
                     onClick = { onDismiss(); onPickPhoto() },
                 )
                 OrbitBigSheetTile(
                     palette = palette,
                     icon = OrbitIconKind.FILE,
-                    label = "导入文件",
+                    label = "Import file",
                     highlighted = false,
                     onClick = { onDismiss(); onPickFile() },
                 )
                 OrbitBigSheetTile(
                     palette = palette,
                     icon = OrbitIconKind.VIRTUAL_PHONE,
-                    label = if (virtualScreenActive) "虚拟屏中" else "虚拟屏",
+                    label = if (virtualScreenActive) "In virtual screen" else "Virtual screen",
                     highlighted = virtualScreenActive,
                     onClick = { onDismiss(); onOpenVirtualScreen() },
                 )
                 OrbitBigSheetTile(
                     palette = palette,
                     icon = OrbitIconKind.MIC,
-                    label = "实时语音",
+                    label = "Live voice",
                     highlighted = false,
                     onClick = { onDismiss(); onToggleLiveVoice() },
                 )
                 OrbitBigSheetTile(
                     palette = palette,
                     icon = OrbitIconKind.SPEAKER,
-                    label = if (notificationReadoutEnabled) "朗读中" else "通知朗读",
+                    label = if (notificationReadoutEnabled) "Reading aloud" else "Notification readout",
                     highlighted = notificationReadoutEnabled,
                     onClick = { onDismiss(); onToggleNotificationReadout() },
                 )
                 OrbitBigSheetTile(
                     palette = palette,
-                    icon = OrbitIconKind.PHONE_CALL,
-                    label = "AI 电话",
-                    highlighted = false,
-                    onClick = { onDismiss(); onOpenPhoneCall() },
-                )
-                OrbitBigSheetTile(
-                    palette = palette,
                     icon = OrbitIconKind.CLOCK,
-                    label = "已安排",
+                    label = "Scheduled",
                     highlighted = false,
                     onClick = { onDismiss(); onOpenRoutines() },
                 )
@@ -1235,75 +1212,39 @@ internal fun OrbitPlusToolsBottomSheet(
             // Clean vertical action list
             OrbitSheetListRow(
                 palette = palette,
-                icon = OrbitIconKind.SEARCH,
-                label = "深度研究与前沿中心",
-                onClick = { onDismiss(); onOpenFrontierHub() },
-            )
-            OrbitSheetListRow(
-                palette = palette,
                 icon = OrbitIconKind.GRID_LIBRARY,
-                label = "报告与文档库",
+                label = "Reports & document library",
                 onClick = { onDismiss(); onOpenReportArchive() },
             )
             OrbitSheetListRow(
                 palette = palette,
                 icon = OrbitIconKind.LAYERS,
-                label = "连接飞书与微信",
+                label = "Connect Feishu & WeChat",
                 onClick = { onDismiss(); onOpenConnectors() },
             )
             OrbitSheetListRow(
                 palette = palette,
-                icon = OrbitIconKind.FILE,
-                label = "Sol 办公套件（DAG 表格 · 文档 · 演示 · 互通 WPS）",
-                onClick = { onDismiss(); onOpenOfficeWps() },
-            )
-            OrbitSheetListRow(
-                palette = palette,
                 icon = OrbitIconKind.MIC,
-                label = "多协议车机投屏（Android Auto · 无线 · 双 Type-C）",
+                label = "Car projection (Android Auto \u00b7 wireless \u00b7 dual Type-C)",
                 onClick = { onDismiss(); onOpenCarDriving() },
             )
             OrbitSheetListRow(
                 palette = palette,
                 icon = OrbitIconKind.SPEAKER,
-                label = "蓝牙耳机中心（LDAC 高解析监测 · 调音 · 寻物）",
+                label = "Bluetooth headset center (LDAC hi-res monitoring \u00b7 tuning \u00b7 finder)",
                 onClick = { onDismiss(); onOpenBluetoothHeadset() },
             )
             OrbitSheetListRow(
                 palette = palette,
                 icon = OrbitIconKind.BRAIN,
-                label = "电池健康诊断（卡尔曼内阻 · 功率 · 延寿）",
+                label = "Battery health (Kalman resistance \u00b7 power \u00b7 lifespan)",
                 onClick = { onDismiss(); onOpenBatteryHealth() },
             )
             OrbitSheetListRow(
                 palette = palette,
-                icon = OrbitIconKind.PLAY,
-                label = "Hi-Res 音乐与影音中心（Rust 64-bit DSP）",
-                onClick = { onDismiss(); onOpenOpenMedia() },
-            )
-            OrbitSheetListRow(
-                palette = palette,
-                icon = OrbitIconKind.SEARCH,
-                label = "Sol 离线优先地图导航（原生矢量引擎）",
-                onClick = { onDismiss(); onOpenOpenMap() },
-            )
-            OrbitSheetListRow(
-                palette = palette,
                 icon = OrbitIconKind.PHONE_CALL,
-                label = "电话拨号盘 · 计算器 · 日历 · 录音 · 轻浏览器",
+                label = "Dialer \u00b7 calculator \u00b7 calendar \u00b7 recorder \u00b7 light browser",
                 onClick = { onDismiss(); onOpenEssentialApps() },
-            )
-            OrbitSheetListRow(
-                palette = palette,
-                icon = OrbitIconKind.GEM,
-                label = "美学与光学主题工坊（12 套 OKLCH 原创主题）",
-                onClick = { onDismiss(); onOpenThemeStudio() },
-            )
-            OrbitSheetListRow(
-                palette = palette,
-                icon = OrbitIconKind.TOOLS,
-                label = "前沿工具箱",
-                onClick = { onDismiss(); onOpenToolbox() },
             )
         }
     }
@@ -1446,11 +1387,11 @@ internal fun OrbitSimultaneousVoiceBar(
     val caption = when {
         voiceState.partialUserText.isNotBlank() -> voiceState.partialUserText
         voiceState.liveAiText.isNotBlank() -> voiceState.liveAiText
-        micMuted -> "麦克风已静音 · 点击恢复"
-        isTaskRunning -> "正在边语音边执行 · 随时说话调整任务"
-        voiceState.phase == SolLiveVoiceEngine.VoicePhase.SPEAKING -> "Sol Next 正在语音播报…"
-        voiceState.phase == SolLiveVoiceEngine.VoicePhase.CONNECTING -> "正在启动端侧实时语音…"
-        else -> "端侧实时语音已开启 · 随时开口"
+        micMuted -> "Microphone muted \u00b7 tap to unmute"
+        isTaskRunning -> "Running tasks while you talk \u00b7 speak anytime to adjust"
+        voiceState.phase == SolLiveVoiceEngine.VoicePhase.SPEAKING -> "Sol Next is speaking\u2026"
+        voiceState.phase == SolLiveVoiceEngine.VoicePhase.CONNECTING -> "Starting on-device real-time voice\u2026"
+        else -> "On-device real-time voice is on \u00b7 speak anytime"
     }
 
     Row(
@@ -1490,7 +1431,7 @@ internal fun OrbitSimultaneousVoiceBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = "端侧实时语音",
+                    text = "On-device real-time voice",
                     style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
                     color = palette.blue,
                     maxLines = 1,
@@ -1498,7 +1439,7 @@ internal fun OrbitSimultaneousVoiceBar(
                 )
                 if (isTaskRunning) {
                     Text(
-                        text = "· 边说边执行",
+                        text = "\u00b7 Talk while it works",
                         style = SolType.Micro.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Medium),
                         color = palette.green,
                         maxLines = 1,
@@ -1521,7 +1462,7 @@ internal fun OrbitSimultaneousVoiceBar(
                 .clip(CircleShape)
                 .background(if (micMuted) palette.redSoft else palette.surface)
                 .clickable(onClick = onToggleMute)
-                .semantics { contentDescription = if (micMuted) "取消麦克风静音" else "静音麦克风" },
+                .semantics { contentDescription = if (micMuted) "Unmute microphone" else "Mute microphone" },
             contentAlignment = Alignment.Center,
         ) {
             OrbitIcon(
@@ -1537,7 +1478,7 @@ internal fun OrbitSimultaneousVoiceBar(
                 .clip(CircleShape)
                 .background(palette.surface)
                 .clickable(onClick = onExpandFullScreenLive)
-                .semantics { contentDescription = "展开全屏实时语音" },
+                .semantics { contentDescription = "Open full-screen live voice" },
             contentAlignment = Alignment.Center,
         ) {
             OrbitIcon(OrbitIconKind.EXPAND, palette.blue, 15.dp)
@@ -1549,7 +1490,7 @@ internal fun OrbitSimultaneousVoiceBar(
                 .clip(CircleShape)
                 .background(palette.redSoft)
                 .clickable(onClick = onStopVoice)
-                .semantics { contentDescription = "结束实时语音" },
+                .semantics { contentDescription = "End live voice" },
             contentAlignment = Alignment.Center,
         ) {
             OrbitIcon(OrbitIconKind.CLOSE, palette.red, 15.dp)
@@ -1665,7 +1606,7 @@ internal fun OrbitBottomComposer(
     attachedFileSizeLabel: String? = null,
     onRemoveAttachedImage: () -> Unit = {},
     onRemoveAttachedFile: () -> Unit = {},
-    placeholder: String = "问问 Sol Next",
+    placeholder: String = "Ask Sol Next",
     modifier: Modifier = Modifier,
 ) {
     val textFieldState = rememberTextFieldState()
@@ -1722,7 +1663,7 @@ internal fun OrbitBottomComposer(
                     Box(modifier = Modifier.size(64.dp)) {
                         Image(
                             bitmap = attachedImgBitmap,
-                            contentDescription = "已选图片预览",
+                            contentDescription = "Selected image preview",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(64.dp)
@@ -1737,7 +1678,7 @@ internal fun OrbitBottomComposer(
                                 .clip(CircleShape)
                                 .background(Color(0xB8000000))
                                 .clickable(onClick = onRemoveAttachedImage)
-                                .semantics { contentDescription = "移除已选图片" },
+                                .semantics { contentDescription = "Remove selected image" },
                             contentAlignment = Alignment.Center,
                         ) {
                             OrbitIcon(OrbitIconKind.CLOSE, Color(0xFFFFFFFF), 11.dp)
@@ -1750,7 +1691,7 @@ internal fun OrbitBottomComposer(
                         border = BorderStroke(0.75.dp, palette.border),
                     ) {
                         Text(
-                            text = "正在解析图片…",
+                            text = "Parsing image\u2026",
                             style = SolType.Micro.copy(fontSize = 12.sp),
                             color = palette.ink2,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1790,7 +1731,7 @@ internal fun OrbitBottomComposer(
                                     .size(24.dp)
                                     .clip(CircleShape)
                                     .clickable(onClick = onRemoveAttachedFile)
-                                    .semantics { contentDescription = "移除已导入文件" },
+                                    .semantics { contentDescription = "Remove imported file" },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 OrbitIcon(OrbitIconKind.CLOSE, palette.ink3, 12.dp)
@@ -1838,7 +1779,7 @@ internal fun OrbitBottomComposer(
                         ) {
                             OrbitIcon(OrbitIconKind.GEM, palette.onBlueContainer, 13.dp)
                             Text(
-                                text = "智能体：$activeAgentName",
+                                text = "Agent: $activeAgentName",
                                 style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                                 color = palette.onBlueContainer,
                                 maxLines = 1,
@@ -1849,7 +1790,7 @@ internal fun OrbitBottomComposer(
                                     .size(20.dp)
                                     .clip(CircleShape)
                                     .clickable(onClick = onClearActiveAgent)
-                                    .semantics { contentDescription = "退出当前智能体" },
+                                    .semantics { contentDescription = "Exit current agent" },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 OrbitIcon(OrbitIconKind.CLOSE, palette.onBlueContainer, 11.dp)
@@ -1871,7 +1812,7 @@ internal fun OrbitBottomComposer(
                     onClick = onPlusClick,
                     modifier = Modifier
                         .size(40.dp)
-                        .semantics { contentDescription = "添加附件与工具" }
+                        .semantics { contentDescription = "Add attachments & tools" }
                         .testTag("orbit-composer-plus"),
                 ) {
                     OrbitIcon(OrbitIconKind.PLUS, palette.ink, 22.dp)
@@ -1920,7 +1861,7 @@ internal fun OrbitBottomComposer(
                         .size(38.dp)
                         .clip(CircleShape)
                         .background(if (voiceActive) palette.blueContainer else Color.Transparent)
-                        .dawnPressable(onClick = onMicToggleInChat, label = "端侧实时语音", pressedScale = 0.90f)
+                        .dawnPressable(onClick = onMicToggleInChat, label = "On-device real-time voice", pressedScale = 0.90f)
                         .testTag("orbit-composer-mic"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1939,7 +1880,7 @@ internal fun OrbitBottomComposer(
                                 .size(40.dp)
                                 .clip(CircleShape)
                                 .background(OrbitBrandColors.SendBlue)
-                                .dawnPressable(onClick = ::dispatchSend, label = "发送", pressedScale = 0.90f)
+                                .dawnPressable(onClick = ::dispatchSend, label = "Send", pressedScale = 0.90f)
                                 .testTag("orbit-composer-send"),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1952,7 +1893,7 @@ internal fun OrbitBottomComposer(
                                 .size(40.dp)
                                 .clip(CircleShape)
                                 .background(palette.redSoft)
-                                .dawnPressable(onClick = onStopTask, label = "停止任务", pressedScale = 0.90f)
+                                .dawnPressable(onClick = onStopTask, label = "Stop task", pressedScale = 0.90f)
                                 .testTag("orbit-composer-stop"),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1967,7 +1908,7 @@ internal fun OrbitBottomComposer(
                                 .background(
                                     brush = if (voiceActive) OrbitBrandColors.SparkleGradient else SolidColor(palette.liveBtnBg),
                                 )
-                                .dawnPressable(onClick = onOpenOrbitVoice, label = "全屏实时语音", pressedScale = 0.90f)
+                                .dawnPressable(onClick = onOpenOrbitVoice, label = "Full-screen live voice", pressedScale = 0.90f)
                                 .testTag("orbit-composer-live"),
                             contentAlignment = Alignment.Center,
                         ) {

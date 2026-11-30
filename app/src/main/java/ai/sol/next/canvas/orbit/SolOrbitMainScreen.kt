@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.canvas.orbit
 
@@ -14,7 +15,6 @@ import ai.sol.next.canvas.v8.SolVirtualScreenStatus
 import ai.sol.next.canvas.v8.dawnPressable
 import ai.sol.next.core.chat.SolConversationStore
 import ai.sol.next.core.ui.SolGenerativeUiSpec
-import ai.sol.next.os.SolOtaManager
 import ai.sol.next.personal.SolAgentPersonaStore
 import ai.sol.next.session.SolSessionHub
 import ai.sol.next.settings.SolSettingsStore
@@ -144,9 +144,7 @@ fun SolOrbitMainScreen(
     activeProfileId: String,
     customProfiles: List<SolSettingsStore.CustomModelProfile>,
     deepseekEffort: String,
-    currentAccount: ai.sol.next.auth.SolAccountAuthManager.SolUserAccount? = null,
     activeThreadId: String = "",
-    otaState: SolOtaManager.OtaState,
     taskPill: SolHomeTaskPill?,
     persistedTurns: List<SolConversationStore.PersistedTurn>,
     liveTurn: SolSessionHub.LiveTurn?,
@@ -180,30 +178,20 @@ fun SolOrbitMainScreen(
     onQuickSwitchModelId: (profileId: String, newModelId: String) -> Unit = { _, _ -> },
     onEditCustomProfile: (SolSettingsStore.CustomModelProfile) -> Unit = {},
     onOpenPlusMenu: () -> Unit,
-    onTriggerOtaUpgrade: () -> Unit,
-    onDismissOtaBanner: () -> Unit,
     onSubmitChat: (String) -> Unit,
     onSubmitTask: (String) -> Unit,
     onStopCurrent: () -> Unit,
     onOpenVirtualPhoneOverlay: () -> Unit,
     onBringVirtualToMain: () -> Unit,
     onCloseVirtualDisplay: () -> Unit,
-    starPetState: ai.sol.next.pet.StarPetState? = null,
-    onOpenStarPet: () -> Unit = {},
-    onOpenSuperHub: () -> Unit = {},
     runningParallelCount: Int = 0,
     onOpenParallelTasks: () -> Unit = {},
     onOpenDesktopCli: () -> Unit = {},
     onOpenKnowledgeVault: () -> Unit = {},
-    onOpenThemeStudio: () -> Unit = {},
     nowPlayingTitle: String? = null,
     nowPlayingActive: Boolean = false,
     onToggleMusicPlayPause: () -> Unit = {},
     onNextMusicTrack: () -> Unit = {},
-    onOpenMusicPlayer: () -> Unit = {},
-    onOpenVideoPlayer: () -> Unit = {},
-    onOpenMapNav: () -> Unit = {},
-    onOpenOfficeWps: () -> Unit = {},
     onOpenCarDriving: () -> Unit = {},
     onOpenBluetoothHeadset: () -> Unit = {},
     onOpenBatteryHealth: () -> Unit = {},
@@ -412,7 +400,6 @@ fun SolOrbitMainScreen(
                 activeProfileId = activeProfileId,
                 customProfiles = customProfiles,
                 deepseekEffort = deepseekEffort,
-                currentAccount = currentAccount,
                 modelMenuExpanded = topModelMenuOpen,
                 hasMessages = hasMessagesInMode,
                 onToggleModelMenu = { topModelMenuOpen = it },
@@ -430,17 +417,6 @@ fun SolOrbitMainScreen(
                 onOpenAccount = onOpenAccount,
             )
 
-            // 2. Subtle OTA Update Pill (only when a newer version is available)
-            val otaInfo = otaState.info
-            if (otaState.shouldShowBanner && otaInfo != null) {
-                OrbitOtaPill(
-                    palette = palette,
-                    version = otaInfo.latestVersion,
-                    onClick = onTriggerOtaUpgrade,
-                    onDismiss = onDismissOtaBanner,
-                )
-            }
-
             // 2B. Live Multi-Task Concurrent Banner (when 1+ background/parallel tasks are active)
             AnimatedVisibility(visible = runningParallelCount > 0) {
                 OrbitParallelTasksPill(
@@ -450,63 +426,6 @@ fun SolOrbitMainScreen(
                 )
             }
 
-            // 2C. Live Mini Now-Playing Music Bar (appears naturally whenever music is loaded)
-            AnimatedVisibility(visible = !nowPlayingTitle.isNullOrBlank()) {
-                Surface(
-                    onClick = onOpenMusicPlayer,
-                    shape = SolShapes.Pill,
-                    color = palette.surface.copy(alpha = 0.96f),
-                    border = BorderStroke(0.5.dp, palette.ink.copy(alpha = 0.08f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OrbitIcon(
-                            kind = if (nowPlayingActive) OrbitIconKind.PLAY else OrbitIconKind.PAUSE,
-                            tint = palette.blue,
-                            size = 14.dp,
-                        )
-                        Text(
-                            text = if (nowPlayingActive) "正在播放 · ${nowPlayingTitle.orEmpty()}" else "已暂停 · ${nowPlayingTitle.orEmpty()}",
-                            style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-                            color = palette.ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Surface(
-                            onClick = onToggleMusicPlayPause,
-                            shape = SolShapes.Pill,
-                            color = palette.blueContainer.copy(alpha = 0.85f),
-                        ) {
-                            Text(
-                                text = if (nowPlayingActive) "暂停" else "播放",
-                                style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
-                                color = palette.onBlueContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            )
-                        }
-                        Surface(
-                            onClick = onNextMusicTrack,
-                            shape = SolShapes.Pill,
-                            color = palette.ink.copy(alpha = 0.05f),
-                        ) {
-                            Text(
-                                text = "下一首",
-                                style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
-                                color = palette.ink2,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
             // 3. Clean Native Material 3 Stage
             if (!hasMessagesInMode) {
                 OrbitCenteredIdleStage(
@@ -514,18 +433,10 @@ fun SolOrbitMainScreen(
                     isTaskMode = isTaskMode,
                     virtualScreen = virtualScreen,
                     activeAgent = activeAgent,
-                    starPetState = starPetState,
                     runningParallelCount = runningParallelCount,
-                    onOpenStarPet = onOpenStarPet,
-                    onOpenSuperHub = onOpenSuperHub,
                     onOpenParallelTasks = onOpenParallelTasks,
                     onOpenDesktopCli = onOpenDesktopCli,
                     onOpenKnowledgeVault = onOpenKnowledgeVault,
-                    onOpenThemeStudio = onOpenThemeStudio,
-                    onOpenMusicPlayer = onOpenMusicPlayer,
-                    onOpenVideoPlayer = onOpenVideoPlayer,
-                    onOpenMapNav = onOpenMapNav,
-                    onOpenOfficeWps = onOpenOfficeWps,
                     onOpenCarDriving = onOpenCarDriving,
                     onOpenBluetoothHeadset = onOpenBluetoothHeadset,
                     onOpenBatteryHealth = onOpenBatteryHealth,
@@ -624,7 +535,7 @@ fun SolOrbitMainScreen(
                             color = palette.menuBg,
                             shadowElevation = if (palette.isDark) 3.dp else 5.dp,
                             border = BorderStroke(0.5.dp, palette.ink.copy(alpha = 0.10f)),
-                            modifier = Modifier.semantics { contentDescription = "回到底部查看最新消息" },
+                            modifier = Modifier.semantics { contentDescription = "Back to bottom for the latest messages" },
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
@@ -633,7 +544,7 @@ fun SolOrbitMainScreen(
                             ) {
                                 OrbitIcon(OrbitIconKind.CHEVRON_DOWN, palette.blue, 14.dp)
                                 Text(
-                                    text = if (activeRunning) "查看实时进度" else "回到底部",
+                                    text = if (activeRunning) "View live progress" else "Back to bottom",
                                     style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                                     color = palette.ink,
                                     maxLines = 1,
@@ -695,10 +606,10 @@ fun SolOrbitMainScreen(
                 onRemoveAttachedImage = onRemoveAttachedImage,
                 onRemoveAttachedFile = onRemoveAttachedFile,
                 placeholder = when {
-                    isTaskMode && isPhoneTaskRunning -> "输入指令实时调整任务"
-                    activeAgent != null -> "问问「${activeAgent.name}」"
-                    isTaskMode -> "描述要执行的手机任务"
-                    else -> "问问 Sol Next"
+                    isTaskMode && isPhoneTaskRunning -> "Type instructions to adjust the task live"
+                    activeAgent != null -> "Ask \u201c${activeAgent.name}\u201d"
+                    isTaskMode -> "Describe the phone task to run"
+                    else -> "Ask Sol Next"
                 },
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
             )
@@ -741,18 +652,10 @@ private fun OrbitCenteredIdleStage(
     isTaskMode: Boolean,
     virtualScreen: SolVirtualScreenStatus,
     activeAgent: SolAgentPersonaStore.SolAgentPersona? = null,
-    starPetState: ai.sol.next.pet.StarPetState? = null,
     runningParallelCount: Int = 0,
-    onOpenStarPet: () -> Unit = {},
-    onOpenSuperHub: () -> Unit = {},
     onOpenParallelTasks: () -> Unit = {},
     onOpenDesktopCli: () -> Unit = {},
     onOpenKnowledgeVault: () -> Unit = {},
-    onOpenThemeStudio: () -> Unit = {},
-    onOpenMusicPlayer: () -> Unit = {},
-    onOpenVideoPlayer: () -> Unit = {},
-    onOpenMapNav: () -> Unit = {},
-    onOpenOfficeWps: () -> Unit = {},
     onOpenCarDriving: () -> Unit = {},
     onOpenBluetoothHeadset: () -> Unit = {},
     onOpenBatteryHealth: () -> Unit = {},
@@ -767,23 +670,23 @@ private fun OrbitCenteredIdleStage(
                 val icons = listOf(OrbitIconKind.GEM, OrbitIconKind.EDIT, OrbitIconKind.SEARCH, OrbitIconKind.BRAIN)
                 activeAgent.starterPrompts.take(4).mapIndexed { index, prompt ->
                     OrbitStarterPromptCard(
-                        title = "快捷指令 ${index + 1}",
+                        title = "Quick command ${index + 1}",
                         prompt = prompt,
                         icon = icons[index % icons.size],
                     )
                 }
             }
             isTaskMode -> listOf(
-                OrbitStarterPromptCard("天气与状态", "查一下今天天气与手机电量", OrbitIconKind.SEARCH),
-                OrbitStarterPromptCard("地图出行", "打开高德地图搜索附近的咖啡馆", OrbitIconKind.VIRTUAL_PHONE),
-                OrbitStarterPromptCard("定时提醒", "每天早上 8 点提醒我查看日程", OrbitIconKind.CLOCK),
-                OrbitStarterPromptCard("跨应用代办", "帮我整理今天的重要待办与消息", OrbitIconKind.LAYERS),
+                OrbitStarterPromptCard("Weather & status", "Check today\u2019s weather and my battery level", OrbitIconKind.SEARCH),
+                OrbitStarterPromptCard("Track a parcel", "Check where my latest parcel is", OrbitIconKind.SEARCH),
+                OrbitStarterPromptCard("Timed reminders", "Remind me to check my schedule every morning at 8", OrbitIconKind.CLOCK),
+                OrbitStarterPromptCard("Cross-app tasks", "Organize today\u2019s important to-dos and messages for me", OrbitIconKind.LAYERS),
             )
             else -> listOf(
-                OrbitStarterPromptCard("实时资讯", "联网查今天最新的 AI 科技动态", OrbitIconKind.SEARCH),
-                OrbitStarterPromptCard("高效写作", "帮我起草一份简洁的本周工作周报", OrbitIconKind.EDIT),
-                OrbitStarterPromptCard("深度思考", "总结一下高效管理时间的核心方法", OrbitIconKind.BRAIN),
-                OrbitStarterPromptCard("灵感规划", "为我规划一个轻松充实的周末行程", OrbitIconKind.CLOCK),
+                OrbitStarterPromptCard("Live news", "Look up today\u2019s latest AI tech news online", OrbitIconKind.SEARCH),
+                OrbitStarterPromptCard("Efficient writing", "Draft a concise weekly report for this week", OrbitIconKind.EDIT),
+                OrbitStarterPromptCard("Deep thinking", "Summarize the key methods of effective time management", OrbitIconKind.BRAIN),
+                OrbitStarterPromptCard("Weekend planning", "Plan a relaxed, fulfilling weekend for me", OrbitIconKind.CLOCK),
             )
         }
     }
@@ -822,49 +725,16 @@ private fun OrbitCenteredIdleStage(
             SolOrbitLogoMark(size = logoSize)
         }
 
-        // Compact living companion pill right beneath the brand mark when Star Pet is active
-        if (starPetState != null && !imeOpen) {
-            Spacer(Modifier.height(6.dp))
-            Surface(
-                onClick = onOpenStarPet,
-                shape = SolShapes.Pill,
-                color = palette.surface.copy(alpha = if (palette.isDark) 0.88f else 0.94f),
-                border = BorderStroke(0.5.dp, hairlineColor),
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 6.dp, end = 11.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    ai.sol.next.pet.SolStarPetAvatar(
-                        state = starPetState,
-                        size = 22.dp,
-                        onClick = onOpenStarPet,
-                    )
-                    val streakSuffix = if (starPetState.streakDays > 0) " · 第${starPetState.streakDays}天" else ""
-                    val waterSuffix = if (starPetState.waterCupsToday > 0) " · 喝水${starPetState.waterCupsToday}/8" else ""
-                    Text(
-                        text = "${starPetState.name} · ${starPetState.mood.labelZh}$streakSuffix$waterSuffix",
-                        style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
-                        color = palette.ink2,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    OrbitIcon(OrbitIconKind.CHEVRON_RIGHT, palette.ink3, 12.dp)
-                }
-            }
-        }
-
         Spacer(Modifier.height(if (imeOpen) 8.dp else 16.dp))
 
         if (isTaskMode && !imeOpen) {
             val isVdReadyOrActive = virtualScreen.active || virtualScreen.ready
             val cleanApp = virtualScreen.appName.takeIf { it.isNotBlank() && !it.contains("虚拟") }
             val pillLabel = when {
-                virtualScreen.active && cleanApp != null -> "独立虚拟屏运行中 · $cleanApp · 点击预览"
-                virtualScreen.active -> "独立虚拟屏运行中 · 点击预览"
-                virtualScreen.ready -> "独立虚拟屏就绪 · 输入法隔离 · 点击打开"
-                else -> "主屏无障碍模式 · 点击开启独立虚拟屏"
+                virtualScreen.active && cleanApp != null -> "Background virtual screen running \u00b7 $cleanApp \u00b7 tap to preview"
+                virtualScreen.active -> "Background virtual screen running \u00b7 tap to preview"
+                virtualScreen.ready -> "Background virtual screen ready \u00b7 isolated input \u00b7 tap to open"
+                else -> "Main screen accessibility mode \u00b7 tap to enable the background virtual screen"
             }
             Surface(
                 onClick = onOpenVirtualScreen,
@@ -901,17 +771,17 @@ private fun OrbitCenteredIdleStage(
         val warmGreeting = remember {
             val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
             when (h) {
-                in 5..10 -> "早安，今天想先搞定哪件事？"
-                in 11..13 -> "午安，需要我顺手办点什么？"
-                in 14..17 -> "下午好，一起推进今天的目标"
-                in 18..22 -> "晚上好，想聊点什么或做份复盘？"
-                else -> "夜深了，交给我来帮你快速收尾"
+                in 5..10 -> "Good morning \u2014 what should we tackle first today?"
+                in 11..13 -> "Good afternoon \u2014 anything I can take care of?"
+                in 14..17 -> "Good afternoon \u2014 let\u2019s push today\u2019s goals forward"
+                in 18..22 -> "Good evening \u2014 fancy a chat or a review of the day?"
+                else -> "It\u2019s late \u2014 let me wrap things up for you"
             }
         }
         Text(
             text = when {
-                activeAgent != null -> "「${activeAgent.name}」已就绪"
-                isTaskMode -> "告诉我，我来帮你直接办妥"
+                activeAgent != null -> "\u201c${activeAgent.name}\u201d is ready"
+                isTaskMode -> "Tell me and I\u2019ll handle it directly"
                 else -> warmGreeting
             },
             style = SolType.Title.copy(
@@ -927,8 +797,8 @@ private fun OrbitCenteredIdleStage(
         Text(
             text = when {
                 activeAgent != null -> activeAgent.subtitle
-                isTaskMode -> "独立虚拟屏静默执行，主屏随时对话无打扰"
-                else -> "写作、深度研究、实时语音与跨应用智能代办"
+                isTaskMode -> "Runs silently on the background virtual screen \u2014 chat anytime on the main screen"
+                else -> "Writing, deep research, real-time voice and cross-app task agents"
             },
             style = SolType.Micro.copy(fontSize = 13.sp, lineHeight = 19.sp),
             color = palette.ink3,
@@ -1016,40 +886,27 @@ private fun OrbitCenteredIdleStage(
                 ) {
                     OrbitHomeStudioChip(
                         palette = palette,
-                        icon = OrbitIconKind.GEM,
-                        label = "效率工坊",
-                        accent = true,
-                        onClick = onOpenSuperHub,
-                    )
-                    OrbitHomeStudioChip(
-                        palette = palette,
                         icon = OrbitIconKind.LAYERS,
-                        label = if (runningParallelCount > 0) "并发任务 ($runningParallelCount)" else "并发任务",
+                        label = if (runningParallelCount > 0) "Parallel tasks ($runningParallelCount)" else "Parallel tasks",
                         accent = runningParallelCount > 0,
                         onClick = onOpenParallelTasks,
                     )
                     OrbitHomeStudioChip(
                         palette = palette,
                         icon = OrbitIconKind.VIRTUAL_PHONE,
-                        label = "远程编程",
+                        label = "Remote coding",
                         onClick = onOpenDesktopCli,
                     )
                     OrbitHomeStudioChip(
                         palette = palette,
                         icon = OrbitIconKind.GRID_LIBRARY,
-                        label = "知识库",
+                        label = "Knowledge base",
                         onClick = onOpenKnowledgeVault,
                     )
                     OrbitHomeStudioChip(
                         palette = palette,
-                        icon = OrbitIconKind.TOOLS,
-                        label = "主题工坊",
-                        onClick = onOpenThemeStudio,
-                    )
-                    OrbitHomeStudioChip(
-                        palette = palette,
                         icon = if (showSystemApps) OrbitIconKind.CHEVRON_UP else OrbitIconKind.CHEVRON_DOWN,
-                        label = if (showSystemApps) "收起工具" else "内置应用",
+                        label = if (showSystemApps) "Hide tools" else "Built-in apps",
                         onClick = { showSystemApps = !showSystemApps },
                     )
                 }
@@ -1065,18 +922,14 @@ private fun OrbitCenteredIdleStage(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val builtInApps = listOf(
-                            Triple(OrbitIconKind.PHONE_CALL, "拨号", { onOpenEssentialApp("dialer") }),
-                            Triple(OrbitIconKind.FILE, "文档/WPS", onOpenOfficeWps),
-                            Triple(OrbitIconKind.MIC, "车载投屏", onOpenCarDriving),
-                            Triple(OrbitIconKind.SPEAKER, "蓝牙耳机", onOpenBluetoothHeadset),
-                            Triple(OrbitIconKind.BRAIN, "电池健康", onOpenBatteryHealth),
-                            Triple(OrbitIconKind.PLAY, "Hi-Res 音乐", onOpenMusicPlayer),
-                            Triple(OrbitIconKind.PLAY, "影音播放", onOpenVideoPlayer),
-                            Triple(OrbitIconKind.SEARCH, "离线地图", onOpenMapNav),
-                            Triple(OrbitIconKind.SEARCH, "轻浏览器", { onOpenEssentialApp("browser") }),
-                            Triple(OrbitIconKind.TOOLS, "计算器", { onOpenEssentialApp("calculator") }),
-                            Triple(OrbitIconKind.CLOCK, "时钟日历", { onOpenEssentialApp("clock") }),
-                            Triple(OrbitIconKind.MIC, "录音手电", { onOpenEssentialApp("recorder") }),
+                            Triple(OrbitIconKind.PHONE_CALL, "Dialer", { onOpenEssentialApp("dialer") }),
+                            Triple(OrbitIconKind.MIC, "Car projection", onOpenCarDriving),
+                            Triple(OrbitIconKind.SPEAKER, "Bluetooth headset", onOpenBluetoothHeadset),
+                            Triple(OrbitIconKind.BRAIN, "Battery health", onOpenBatteryHealth),
+                            Triple(OrbitIconKind.SEARCH, "Light browser", { onOpenEssentialApp("browser") }),
+                            Triple(OrbitIconKind.TOOLS, "Calculator", { onOpenEssentialApp("calculator") }),
+                            Triple(OrbitIconKind.CLOCK, "Clock & calendar", { onOpenEssentialApp("clock") }),
+                            Triple(OrbitIconKind.MIC, "Recorder & flashlight", { onOpenEssentialApp("recorder") }),
                         )
                         builtInApps.forEach { (icon, label, action) ->
                             OrbitHomeStudioChip(
@@ -1159,7 +1012,7 @@ private fun OrbitParallelTasksPill(
         ) {
             OrbitIcon(OrbitIconKind.LAYERS, palette.onBlueContainer, 14.dp)
             Text(
-                text = "$runningCount 个任务正在并发运行 · 点击集中管理",
+                text = "$runningCount tasks running in parallel \u00b7 tap to manage",
                 style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                 color = palette.onBlueContainer,
                 maxLines = 1,
@@ -1167,47 +1020,6 @@ private fun OrbitParallelTasksPill(
                 modifier = Modifier.weight(1f),
             )
             OrbitIcon(OrbitIconKind.CHEVRON_RIGHT, palette.onBlueContainer, 14.dp)
-        }
-    }
-}
-
-@Composable
-private fun OrbitOtaPill(
-    palette: OrbitPalette,
-    version: String,
-    onClick: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(SolShapes.Pill)
-            .background(palette.blueContainer.copy(alpha = 0.85f))
-            .border(0.5.dp, palette.blue.copy(alpha = 0.22f), SolShapes.Pill)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        OrbitSparkleMark(size = 14.dp)
-        Text(
-            text = "新版本 v$version 已就绪 · 点击极速更新",
-            style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-            color = palette.onBlueContainer,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onDismiss)
-                .semantics { contentDescription = "关闭更新提示" },
-            contentAlignment = Alignment.Center,
-        ) {
-            OrbitIcon(OrbitIconKind.CLOSE, palette.onBlueContainer, 13.dp)
         }
     }
 }
@@ -1334,7 +1146,7 @@ private fun OrbitConversationTurn(
                     }
                     isRunning -> {
                         Text(
-                            text = if (isTaskTurn) "正在规划步骤并同步虚拟屏状态…" else "正在思考…",
+                            text = if (isTaskTurn) "Planning steps and syncing the virtual screen\u2026" else "Thinking\u2026",
                             style = SolType.Body.copy(fontSize = 15.sp, lineHeight = 22.sp),
                             color = palette.ink3,
                         )
@@ -1354,7 +1166,7 @@ private fun OrbitConversationTurn(
                                 color = palette.red,
                             )
                             Text(
-                                text = "重新发送",
+                                text = "Resend",
                                 style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
                                 color = palette.onBlueContainer,
                                 modifier = Modifier
@@ -1385,7 +1197,7 @@ private fun OrbitConversationTurn(
                     ) {
                         if (isStopped) {
                             Text(
-                                text = "重新执行",
+                                text = "Run again",
                                 style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                 color = palette.onBlueContainer,
                                 modifier = Modifier
@@ -1398,38 +1210,38 @@ private fun OrbitConversationTurn(
                         OrbitToolbarIcon(
                             kind = OrbitIconKind.THUMB_UP,
                             tint = if (feedbackVote == 1) palette.blue else palette.ink2,
-                            label = "赞",
+                            label = "Like",
                             onClick = onThumbUp,
                         )
                         OrbitToolbarIcon(
                             kind = OrbitIconKind.THUMB_DOWN,
                             tint = if (feedbackVote == -1) palette.red else palette.ink2,
-                            label = "踩",
+                            label = "Dislike",
                             onClick = onThumbDown,
                         )
                         OrbitToolbarIcon(
                             kind = OrbitIconKind.SPEAKER,
                             tint = palette.ink2,
-                            label = "朗读",
+                            label = "Read aloud",
                             onClick = onSpeak,
                         )
                         OrbitToolbarIcon(
                             kind = OrbitIconKind.COPY,
                             tint = palette.ink2,
-                            label = "复制",
+                            label = "Copy",
                             onClick = onCopy,
                         )
                         OrbitToolbarIcon(
                             kind = OrbitIconKind.REFRESH,
                             tint = palette.ink2,
-                            label = "重新生成",
+                            label = "Regenerate",
                             onClick = onRegenerate,
                         )
                         Box {
                             OrbitToolbarIcon(
                                 kind = OrbitIconKind.MORE_VERT,
                                 tint = palette.ink2,
-                                label = "更多操作",
+                                label = "More actions",
                                 onClick = { moreMenuOpen = true },
                             )
                             DropdownMenu(
@@ -1438,24 +1250,24 @@ private fun OrbitConversationTurn(
                                 containerColor = palette.menuBg,
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("推送到飞书", fontSize = 13.5.sp, color = palette.ink) },
+                                    text = { Text("Send to Feishu", fontSize = 13.5.sp, color = palette.ink) },
                                     onClick = { moreMenuOpen = false; onPushToFeishu() },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("推送到微信 / 企微", fontSize = 13.5.sp, color = palette.ink) },
+                                    text = { Text("Send to WeChat / WeCom", fontSize = 13.5.sp, color = palette.ink) },
                                     onClick = { moreMenuOpen = false; onPushToWechat() },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("导出 / 分享文档", fontSize = 13.5.sp, color = palette.ink) },
+                                    text = { Text("Export / share document", fontSize = 13.5.sp, color = palette.ink) },
                                     onClick = { moreMenuOpen = false; onExportReport() },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("设为每日定时任务", fontSize = 13.5.sp, color = palette.ink) },
+                                    text = { Text("Set as a daily scheduled task", fontSize = 13.5.sp, color = palette.ink) },
                                     onClick = { moreMenuOpen = false; onSaveRoutine() },
                                 )
                                 if (logs.isNotEmpty()) {
                                     DropdownMenuItem(
-                                        text = { Text("保存为可复用技能", fontSize = 13.5.sp, color = palette.blue) },
+                                        text = { Text("Save as a reusable skill", fontSize = 13.5.sp, color = palette.blue) },
                                         onClick = { moreMenuOpen = false; onSaveSkill() },
                                     )
                                 }
@@ -1582,7 +1394,7 @@ private fun OrbitExecutionAccordion(
     }
     val liveStatusHeadline = remember(statusHint, parsedLogs) {
         val raw = statusHint.ifBlank { parsedLogs.lastOrNull()?.text.orEmpty() }
-        if (raw.isBlank()) "正在为你规划最优执行方案…"
+        if (raw.isBlank()) "Planning the best way to run this for you\u2026"
         else ai.sol.next.core.hyper.SolHumanStepNarrator.humanize(raw).headline
     }
     val hasParallelSteps = remember(humanLogs) { humanLogs.any { it.second.isParallel } }
@@ -1616,18 +1428,18 @@ private fun OrbitExecutionAccordion(
     }
 
     val statusTitle = when {
-        replaying && replayIndex in humanLogs.indices -> "回放第 ${replayIndex + 1}/${humanLogs.size} 步"
-        !replaying && replayIndex in 0 until humanLogs.lastIndex -> "已暂停 · 第 ${replayIndex + 1}/${humanLogs.size} 步"
-        isRunning -> "执行中 · 第 $stepCount 步"
-        isStopped -> "已暂停 · 完成 ${humanLogs.size} 步"
-        else -> "已完成 ${stepCount.coerceAtLeast(1)} 步"
+        replaying && replayIndex in humanLogs.indices -> "Replaying step ${replayIndex + 1}/${humanLogs.size}"
+        !replaying && replayIndex in 0 until humanLogs.lastIndex -> "Paused \u00b7 step ${replayIndex + 1}/${humanLogs.size}"
+        isRunning -> "Running \u00b7 step $stepCount"
+        isStopped -> "Paused \u00b7 ${humanLogs.size} steps done"
+        else -> "${stepCount.coerceAtLeast(1)} steps done"
     }
 
     val headerLabel = when {
         replaySessionActive && replayIndex in humanLogs.indices -> humanLogs[replayIndex].second.headline
         isRunning -> liveStatusHeadline
-        isStopped -> humanLogs.lastOrNull()?.second?.headline ?: "已暂停本次执行，可展开查看过程"
-        else -> humanLogs.lastOrNull()?.second?.headline ?: "点此展开查看全部执行过程"
+        isStopped -> humanLogs.lastOrNull()?.second?.headline ?: "This run is paused \u2014 expand to see the process"
+        else -> humanLogs.lastOrNull()?.second?.headline ?: "Tap to expand the full run"
     }
 
     Column(
@@ -1698,7 +1510,7 @@ private fun OrbitExecutionAccordion(
                 )
                 if (isRunning) {
                     Text(
-                        text = "停止",
+                        text = "Stop",
                         style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
                         color = palette.red,
                         maxLines = 1,
@@ -1711,7 +1523,7 @@ private fun OrbitExecutionAccordion(
                     )
                 } else if (humanLogs.size >= 2) {
                     Text(
-                        text = if (replaying) "暂停" else "▶ 回放",
+                        text = if (replaying) "Pause" else "\u25b6 Replay",
                         style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
                         color = palette.onBlueContainer,
                         maxLines = 1,
@@ -1763,10 +1575,10 @@ private fun OrbitExecutionAccordion(
             val isVd = virtualScreen.active || virtualScreen.ready
             val cleanApp = virtualScreen.appName.takeIf { it.isNotBlank() && !it.contains("虚拟") }
             val surfaceLabel = when {
-                virtualScreen.active && cleanApp != null -> "独立虚拟屏 · $cleanApp"
-                virtualScreen.active -> "独立虚拟屏运行中"
-                virtualScreen.ready -> "独立虚拟屏就绪"
-                else -> "主屏无障碍模式"
+                virtualScreen.active && cleanApp != null -> "Background virtual screen \u00b7 $cleanApp"
+                virtualScreen.active -> "Background virtual screen running"
+                virtualScreen.ready -> "Background virtual screen ready"
+                else -> "Main screen accessibility mode"
             }
             Row(
                 modifier = Modifier
@@ -1799,7 +1611,7 @@ private fun OrbitExecutionAccordion(
                             softWrap = false,
                         )
                         Text(
-                            text = if (virtualScreen.active) "预览 ›" else "打开 ›",
+                            text = if (virtualScreen.active) "Preview \u203a" else "Open \u203a",
                             style = SolType.Micro.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
                             color = if (isVd) palette.green else palette.blue,
                             maxLines = 1,
@@ -1810,7 +1622,7 @@ private fun OrbitExecutionAccordion(
 
                 if (hasParallelSteps) {
                     Text(
-                        text = if (isRunning) "⚡ 多分身并发中" else "⚡ 多分身并行完成",
+                        text = if (isRunning) "\u26a1 Running in parallel" else "\u26a1 Parallel run complete",
                         style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
                         color = palette.onBlueContainer,
                         maxLines = 1,
@@ -1824,7 +1636,7 @@ private fun OrbitExecutionAccordion(
 
                 if (steerCount > 0) {
                     Text(
-                        text = "已实时调整 $steerCount 次",
+                        text = "Adjusted live $steerCount times",
                         style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
                         color = palette.onBlueContainer,
                         maxLines = 1,
@@ -1862,9 +1674,9 @@ private fun OrbitExecutionAccordion(
                         ) {
                             Text(
                                 text = when {
-                                    replaying -> "过程回放中 · ${(replayIndex + 1).coerceAtLeast(1)}/${humanLogs.size}"
-                                    replayIndex in 0 until humanLogs.lastIndex -> "回放已暂停 · ${(replayIndex + 1)}/${humanLogs.size}"
-                                    else -> "回放完成 · ${humanLogs.size} 步全览"
+                                    replaying -> "Replaying process \u00b7 ${(replayIndex + 1).coerceAtLeast(1)}/${humanLogs.size}"
+                                    replayIndex in 0 until humanLogs.lastIndex -> "Replay paused \u00b7 ${(replayIndex + 1)}/${humanLogs.size}"
+                                    else -> "Replay done \u00b7 all ${humanLogs.size} steps"
                                 },
                                 style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
                                 color = palette.onBlueContainer,
@@ -1874,7 +1686,7 @@ private fun OrbitExecutionAccordion(
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = if (replayFast) "2x 速" else "1x 速",
+                                    text = if (replayFast) "2x speed" else "1x speed",
                                     style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
                                     color = palette.ink2,
                                     maxLines = 1,
@@ -1886,7 +1698,7 @@ private fun OrbitExecutionAccordion(
                                         .padding(horizontal = 7.dp, vertical = 2.dp),
                                 )
                                 Text(
-                                    text = "重播",
+                                    text = "Replay",
                                     style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
                                     color = palette.blue,
                                     maxLines = 1,
@@ -1902,7 +1714,7 @@ private fun OrbitExecutionAccordion(
                                         .padding(horizontal = 7.dp, vertical = 2.dp),
                                 )
                                 Text(
-                                    text = "关闭",
+                                    text = "Close",
                                     style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
                                     color = palette.ink2,
                                     maxLines = 1,
@@ -1933,7 +1745,7 @@ private fun OrbitExecutionAccordion(
                 val hiddenCount = if (showAllSteps || replaySessionActive) 0 else (parsedLogs.size - windowSize).coerceAtLeast(0)
                 if (hiddenCount > 0) {
                     Text(
-                        text = "展开更早的 $hiddenCount 步记录 ▴",
+                        text = "Show $hiddenCount earlier steps \u25b4",
                         style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
                         color = palette.blue,
                         modifier = Modifier
@@ -1943,7 +1755,7 @@ private fun OrbitExecutionAccordion(
                     )
                 } else if (showAllSteps && !replaySessionActive && parsedLogs.size > windowSize) {
                     Text(
-                        text = "收起较早步骤 ▾",
+                        text = "Hide earlier steps \u25be",
                         style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
                         color = palette.ink3,
                         modifier = Modifier
@@ -1968,7 +1780,7 @@ private fun OrbitExecutionAccordion(
                             Box(Modifier.size(5.dp).clip(CircleShape).background(palette.blue))
                         }
                         Text(
-                            text = "正在分析当前界面与任务目标…",
+                            text = "Analyzing the current screen and task goal\u2026",
                             style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 17.sp),
                             color = palette.ink,
                         )
@@ -2042,7 +1854,7 @@ private fun OrbitExecutionAccordion(
                                             .padding(horizontal = 6.dp, vertical = 1.dp),
                                     )
                                     Text(
-                                        text = "第 $stepNum 步",
+                                        text = "Step $stepNum",
                                         style = SolType.Micro.copy(fontSize = 10.5.sp),
                                         color = palette.ink3,
                                     )
@@ -2448,13 +2260,13 @@ private fun OrbitCodeBlockCard(
                     .clip(SolShapes.Pill)
                     .clickable { onCopyCode(code) }
                     .padding(horizontal = 8.dp, vertical = 2.dp)
-                    .semantics { contentDescription = "复制代码" },
+                    .semantics { contentDescription = "Copy code" },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 OrbitIcon(OrbitIconKind.COPY, palette.ink2, 12.dp)
                 Text(
-                    text = "复制",
+                    text = "Copy",
                     style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
                     color = palette.ink2,
                     maxLines = 1,
@@ -2602,21 +2414,21 @@ internal fun OrbitInlineVirtualScreenCard(
             Box(Modifier.size(8.dp).clip(CircleShape).background(if (isTaskRunning) palette.blue else palette.green))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = if (appName.isBlank() || appName.contains("虚拟")) "后台独立虚拟屏 · 实时就绪" else "后台独立虚拟屏 · $appName",
+                    text = if (appName.isBlank() || appName.contains("虚拟")) "Background virtual screen \u00b7 ready live" else "Background virtual screen \u00b7 $appName",
                     style = SolType.BodyStrong.copy(fontSize = 13.5.sp),
                     color = palette.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "已开启输入法隔离 · 不影响主屏打字与语音",
+                    text = "Input isolation on \u00b7 won\u2019t affect typing or voice on the main screen",
                     style = SolType.Micro.copy(fontSize = 11.sp),
                     color = palette.ink3,
                     maxLines = 1,
                 )
             }
             Text(
-                text = if (isTaskRunning) "执行中" else "实时",
+                text = if (isTaskRunning) "Running" else "Live",
                 style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
                 color = if (isTaskRunning) palette.onBlueContainer else palette.green,
                 modifier = Modifier
@@ -2638,7 +2450,7 @@ internal fun OrbitInlineVirtualScreenCard(
             if (safeImage != null && safeBmp != null) {
                 Image(
                     bitmap = safeImage,
-                    contentDescription = "后台虚拟屏实时画面",
+                    contentDescription = "Background virtual screen live view",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .heightIn(max = 256.dp)
@@ -2653,7 +2465,7 @@ internal fun OrbitInlineVirtualScreenCard(
                 ) {
                     SolOrbitLogoMark(size = 26.dp)
                     Text(
-                        text = "正在连接后台虚拟屏画面…",
+                        text = "Connecting to the background virtual screen\u2026",
                         style = SolType.Micro.copy(fontSize = 12.sp),
                         color = palette.ink2,
                     )
@@ -2668,7 +2480,7 @@ internal fun OrbitInlineVirtualScreenCard(
             OrbitInlineActionPill(
                 palette = palette,
                 icon = OrbitIconKind.EXPAND,
-                label = "放大操控",
+                label = "Enlarge controls",
                 highlighted = true,
                 onClick = onExpandInteractive,
                 modifier = Modifier.weight(1.2f),
@@ -2676,7 +2488,7 @@ internal fun OrbitInlineVirtualScreenCard(
             OrbitInlineActionPill(
                 palette = palette,
                 icon = OrbitIconKind.POP_OUT,
-                label = "切到主屏",
+                label = "Switch to main screen",
                 highlighted = false,
                 onClick = onBringToMain,
                 modifier = Modifier.weight(1f),
@@ -2684,7 +2496,7 @@ internal fun OrbitInlineVirtualScreenCard(
             OrbitInlineActionPill(
                 palette = palette,
                 icon = OrbitIconKind.CLOSE,
-                label = if (isTaskRunning) "停止" else "关闭",
+                label = if (isTaskRunning) "Stop" else "Close",
                 highlighted = false,
                 danger = true,
                 onClick = onStopOrClose,
@@ -2745,7 +2557,7 @@ private fun OrbitGenUiCard(
 ) {
     val cleanBadge = remember(spec.badge) {
         val b = spec.badge.trim()
-        if (b.isBlank() || b.equals("Generative UI", ignoreCase = true)) "智能卡片" else b
+        if (b.isBlank() || b.equals("Generative UI", ignoreCase = true)) "Smart card" else b
     }
 
     Column(
@@ -2763,7 +2575,7 @@ private fun OrbitGenUiCard(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = spec.title.ifBlank { "智能交互卡片" },
+                text = spec.title.ifBlank { "Smart interactive card" },
                 style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
                 color = palette.ink,
                 maxLines = 1,

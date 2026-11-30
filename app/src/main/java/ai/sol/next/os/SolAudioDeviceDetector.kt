@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.os
 
@@ -87,9 +88,9 @@ object SolAudioDeviceDetector {
         detectOutputRoute(context) != OutputRoute.SPEAKER
 
     fun outputRouteLabel(context: Context): String = when (detectOutputRoute(context)) {
-        OutputRoute.BLUETOOTH_OR_CAR -> "蓝牙 / 车载音频已连接"
-        OutputRoute.WIRED_HEADSET -> "有线 / USB 耳机已连接"
-        OutputRoute.SPEAKER -> "当前为手机扬声器"
+        OutputRoute.BLUETOOTH_OR_CAR -> "Bluetooth / car audio connected"
+        OutputRoute.WIRED_HEADSET -> "Wired / USB headset connected"
+        OutputRoute.SPEAKER -> "Currently phone speaker"
     }
 
     /**

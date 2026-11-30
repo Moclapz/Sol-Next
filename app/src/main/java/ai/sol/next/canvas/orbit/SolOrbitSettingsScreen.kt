@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.canvas.orbit
 
@@ -14,7 +15,6 @@ import ai.sol.next.canvas.v8.SolAuthorContactDialog
 import ai.sol.next.canvas.v8.SolOrbitLogoMark
 import ai.sol.next.kernel.SolHardwareComputeRouter
 import ai.sol.next.os.SolPermissionBootstrap
-import ai.sol.next.pet.SolDynamicIslandPrefs
 import ai.sol.next.settings.SolSettingsStore
 import ai.sol.next.ui.graphics.Sol3DFloatingPill
 import ai.sol.next.ui.graphics.Sol3DSculptedIconBadge
@@ -165,9 +165,7 @@ fun SolOrbitSettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val palette = rememberOrbitPalette(isDark)
-    val scope = rememberCoroutineScope()
 
-    val userAccount by app.auth.account.collectAsState()
     val activeProfileId by app.settings.activeModelProfileId.collectAsState()
     val customProfiles by app.settings.customModelProfiles.collectAsState()
     val deepseekEffort by app.settings.deepseekEffort.collectAsState()
@@ -182,27 +180,18 @@ fun SolOrbitSettingsScreen(
     val bgConnected by app.bgHelper.connected.collectAsState()
     val themeMode by app.settings.themeMode.collectAsState()
     val appLanguage by app.settings.appLanguage.collectAsState()
-    val otaState by app.otaManager.state.collectAsState()
     val routines by app.routineStore.routines.collectAsState()
     val archivedReports by app.reportArchive.reports.collectAsState()
-    val callState by app.calls.state.collectAsState()
     val rtVoiceCfg by app.realtimeVoicePrefs.state.collectAsState()
-    val starPetState by app.starPet.state.collectAsState()
-    remember(app) {
-        SolDynamicIslandPrefs.hydrate(app)
-        true
-    }
     LaunchedEffect(app) {
         withContext(Dispatchers.IO) {
             SolSenseVoiceModelManager.refreshStatus(app)
         }
     }
-    val dynamicIslandEnabled by SolDynamicIslandPrefs.enabledFlow.collectAsState()
     val senseVoiceStatus by SolSenseVoiceModelManager.status.collectAsState()
     val tokenStats by app.tokenSaver.stats.collectAsState()
     val sub2State by app.sub2Gateway.state.collectAsState()
     val desktopState by app.desktopBridge.state.collectAsState()
-    val githubState by app.githubHub.state.collectAsState()
     val compiledSkills by app.knowledgeCompiler.skills.collectAsState()
     val assistAction by app.defaultAssistant.preferredAction.collectAsState()
     val isDefaultAssistant = remember(permissionRefreshTick) { app.defaultAssistant.isSystemDefaultAssistant() }
@@ -216,31 +205,31 @@ fun SolOrbitSettingsScreen(
         val audit = SolPermissionBootstrap.audit(app)
         val a11yOk = audit.specialItems.firstOrNull { it.id == "a11y" }?.granted == true
         when {
-            bgConnected && a11yOk -> "无线调试与无障碍已就绪 · 支持后台独立虚拟屏与输入法隔离"
-            a11yOk -> "无障碍操控已开启 · 配对无线调试即可解锁后台独立虚拟屏"
-            else -> "统一管理麦克风、无障碍操控、通知读取与无线调试配对"
+            bgConnected && a11yOk -> "Wireless debugging and accessibility ready · background virtual display and input-method isolation supported"
+            a11yOk -> "Accessibility control on · pair wireless debugging to unlock the background virtual display"
+            else -> "Manage microphone, accessibility control, notification reading and wireless debugging pairing in one place"
         }
     }
     val permReadyBadge = remember(permissionRefreshTick, bgConnected) {
         val audit = SolPermissionBootstrap.audit(app)
         val a11yOk = audit.specialItems.firstOrNull { it.id == "a11y" }?.granted == true
         when {
-            bgConnected && a11yOk -> "满血就绪" to true
-            a11yOk -> "基础就绪" to true
-            else -> "待授权" to false
+            bgConnected && a11yOk -> "Fully ready" to true
+            a11yOk -> "Basic ready" to true
+            else -> "Waiting for permission" to false
         }
     }
 
     val taskVoiceLabel = when (taskVoiceMode) {
-        SolSettingsStore.TASK_VOICE_OFF -> "已关闭"
-        SolSettingsStore.TASK_VOICE_ALWAYS -> "始终播报"
-        else -> "仅耳机/车载蓝牙"
+        SolSettingsStore.TASK_VOICE_OFF -> "Off"
+        SolSettingsStore.TASK_VOICE_ALWAYS -> "Always broadcast"
+        else -> "Headset / car Bluetooth only"
     }
     val zeroAnimRowSummary = when {
-        zeroAnimTurbo && zeroAnimActive -> "已生效 (0x)"
-        zeroAnimTurbo && bgConnected -> "已就绪（执行自动 0x）"
-        zeroAnimTurbo -> "待连接无线调试"
-        else -> "已关闭"
+        zeroAnimTurbo && zeroAnimActive -> "Active (0x)"
+        zeroAnimTurbo && bgConnected -> "Ready (tasks run at 0x automatically)"
+        zeroAnimTurbo -> "Waiting for wireless debugging"
+        else -> "Off"
     }
 
     var activeSheet by remember { mutableStateOf<String?>(null) }
@@ -262,22 +251,16 @@ fun SolOrbitSettingsScreen(
     }
 
     val themeLabel = when (themeMode) {
-        "dark" -> "深色"
-        "light" -> "浅色"
-        else -> "跟随系统"
+        "dark" -> "Dark"
+        "light" -> "Light"
+        else -> "Follow system"
     }
     val langLabel = when (appLanguage) {
-        "zh-CN" -> "简体中文"
+        "zh-CN" -> "Simplified Chinese"
         "en" -> "English"
         "ja" -> "日本語"
         "ko" -> "한국어"
-        else -> "跟随系统"
-    }
-    val directSavingsCount = tokenStats.zeroTokenHits + tokenStats.cacheHits
-    val superHubBadge = when {
-        directSavingsCount > 0L -> "省流直达 $directSavingsCount 次"
-        tokenStats.estimatedTokensSaved > 0L -> "智能省流中"
-        else -> "效率加速"
+        else -> "Follow system"
     }
 
     Column(
@@ -288,7 +271,7 @@ fun SolOrbitSettingsScreen(
             .navigationBarsPadding()
             .testTag("sol-orbit-settings"),
     ) {
-        OrbitSubPageTopBar(palette = palette, title = "设置", onBack = onBack)
+        OrbitSubPageTopBar(palette = palette, title = "Settings", onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -299,100 +282,22 @@ fun SolOrbitSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // ── Zone 1: 账号与模型服务 ──────────────────────────────────────
-            OrbitSettingsSectionHeader(palette = palette, title = "账号与模型服务")
+            OrbitSettingsSectionHeader(palette = palette, title = "Models & services")
             OrbitSettingsSectionCard(palette = palette) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenLogin)
-                        .padding(horizontal = 18.dp, vertical = 16.dp)
-                        .testTag("orbit-settings-account"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    if (userAccount != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(palette.blueContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = userAccount!!.avatarInitial.take(2),
-                                style = SolType.Title.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
-                                color = palette.onBlueContainer,
-                            )
-                        }
-                    } else {
-                        SolOrbitLogoMark(size = 46.dp)
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = userAccount?.displayName ?: "登录 / 注册 Sol Next",
-                            style = SolType.Title.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-                            color = palette.ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = userAccount?.let { "${it.provider.label} · ${it.email.ifBlank { it.phoneMasked }}" }
-                                ?: "支持手机验证码 · 邮箱密码 · 微信 / QQ / 飞书 / Google",
-                            style = SolType.Micro.copy(fontSize = 12.5.sp),
-                            color = palette.ink3,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        val accountModelBadge = when {
-                            activeCustomProfile != null -> "✓ 当前已启用 $activeModelName"
-                            userAccount != null -> "✓ 免费内置 $activeModelName 已激活"
-                            else -> "登录后免配密钥畅享免费内置模型"
-                        }
-                        val badgeActive = activeCustomProfile != null || userAccount != null
-                        Text(
-                            text = accountModelBadge,
-                            style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                            color = if (badgeActive) palette.green else palette.onBlueContainer,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .clip(SolShapes.Pill)
-                                .background(if (badgeActive) palette.greenSoft else palette.blueContainer)
-                                .padding(horizontal = 9.dp, vertical = 3.dp),
-                        )
-                    }
-                    Sol3DFloatingPill(
-                        onClick = onOpenLogin,
-                        containerColor = if (userAccount != null) palette.surfaceHigh else palette.blue,
-                        contentColor = if (userAccount != null) palette.ink else palette.onBlue,
-                        isDark = palette.isDark,
-                        extruded = userAccount == null,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    ) {
-                        Text(
-                            text = if (userAccount != null) "账号中心" else "登录",
-                            style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
-                HorizontalDivider(thickness = 0.5.dp, color = palette.hairline, modifier = Modifier.padding(horizontal = 18.dp))
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.LAYERS,
-                    title = "模型与 Sub2 聚合网关",
+                    title = "Models & Sub2 gateway",
                     subtitle = when {
                         activeCustomProfile != null ->
-                            "${activeCustomProfile.displayName} (${activeCustomProfile.modelId}) · 支持只换模型名与一键导入"
+                            "${activeCustomProfile.displayName} (${activeCustomProfile.modelId}) · swap just the model name, one-tap import"
                         sub2State.provisioned ->
-                            "$activeModelName · Sub2 聚合网关已就绪（${sub2State.quotaLabel.ifBlank { sub2State.activeModel }}）"
+                            "$activeModelName · Sub2 gateway ready (${sub2State.quotaLabel.ifBlank { sub2State.activeModel }})"
                         else ->
-                            "$activeModelName · 内置 Sub2API 聚合网关、自定义服务商与账号订阅接入"
+                            "$activeModelName · Built-in Sub2API gateway and custom providers"
                     },
                     badgeText = activeCustomProfile?.let { profileBadgeLabel(it) }
-                        ?: if (sub2State.provisioned) "Sub2 就绪" else "免费内置",
+                        ?: if (sub2State.provisioned) "Sub2 ready" else "Free built-in",
                     badgePositive = activeCustomProfile == null || sub2State.provisioned,
                     onClick = { activeSheet = "model" },
                     tag = "orbit-settings-model-row",
@@ -401,31 +306,31 @@ fun SolOrbitSettingsScreen(
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.TOOLS,
-                    title = "扩展连接与工具",
-                    subtitle = "管理飞书 / 微信推送机器人、外部工具连接与前沿实验能力",
+                    title = "Extensions & tools",
+                    subtitle = "Manage Feishu / WeChat push bots, external tool connections and experimental features",
                     onClick = onOpenConnectorPlugins,
                 )
             }
 
             // ── Zone 2: 开发者与效率扩展 ────────────────────────────────────
-            OrbitSettingsSectionHeader(palette = palette, title = "开发者与效率扩展")
+            OrbitSettingsSectionHeader(palette = palette, title = "Developer & efficiency")
             OrbitSettingsSectionCard(palette = palette) {
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.VIRTUAL_PHONE,
-                    title = "电脑远程编程中枢",
+                    title = "Remote coding hub",
                     subtitle = when {
                         desktopState.activeMachine != null && desktopState.online ->
-                            "已连接「${desktopState.activeMachine!!.machineName}」· ${desktopState.transportLabel} · 手机随时指挥电脑写代码"
+                            "Connected to 「${desktopState.activeMachine!!.machineName}」· ${desktopState.transportLabel} · command your computer's code from your phone any time"
                         desktopState.activeMachine != null ->
-                            "已配对「${desktopState.activeMachine!!.machineName}」（共 ${desktopState.pairedMachines.size} 台）· 点击进入远程终端"
+                            "Paired with 「${desktopState.activeMachine!!.machineName}」 (${desktopState.pairedMachines.size} machines) · tap to open the remote terminal"
                         else ->
-                            "端到端加密连接你的电脑，手机随时远程指挥代码与开发终端"
+                            "End-to-end encrypted link to your computer — command code and the dev terminal from your phone any time"
                     },
                     badgeText = when {
-                        desktopState.activeMachine != null && desktopState.online -> "在线 ✓"
-                        desktopState.activeMachine != null -> "已配对"
-                        else -> "去配对"
+                        desktopState.activeMachine != null && desktopState.online -> "Online ✓"
+                        desktopState.activeMachine != null -> "Paired"
+                        else -> "Pair now"
                     },
                     badgePositive = desktopState.activeMachine != null && desktopState.online,
                     onClick = onOpenDesktopCli,
@@ -434,48 +339,22 @@ fun SolOrbitSettingsScreen(
                 HorizontalDivider(thickness = 0.5.dp, color = palette.hairline, modifier = Modifier.padding(horizontal = 18.dp))
                 OrbitSettingsRow(
                     palette = palette,
-                    icon = OrbitIconKind.GRID_LIBRARY,
-                    title = "GitHub 仓库协作",
-                    subtitle = if (githubState.connected && githubState.username.isNotBlank()) {
-                        "已关联 @${githubState.username} · 随时浏览仓库、Issues / PR 并转交电脑修复"
-                    } else {
-                        "关联 GitHub 账号，查仓库进度、提 Issue 并联动远程编程"
-                    },
-                    badgeText = if (githubState.connected && githubState.username.isNotBlank()) "@${githubState.username}" else "未关联",
-                    badgePositive = githubState.connected && githubState.username.isNotBlank(),
-                    onClick = onOpenGitHub,
-                    tag = "orbit-settings-github-row",
-                )
-                HorizontalDivider(thickness = 0.5.dp, color = palette.hairline, modifier = Modifier.padding(horizontal = 18.dp))
-                OrbitSettingsRow(
-                    palette = palette,
                     icon = OrbitIconKind.BRAIN,
-                    title = "个人知识库与技能",
+                    title = "Personal knowledge & skills",
                     subtitle = if (compiledSkills.isNotEmpty()) {
-                        "已提炼 ${compiledSkills.size} 项个人技能（${enabledSkillCount} 项生效）· 命中才触发，不拖慢对话"
+                        "Distilled ${compiledSkills.size} personal skills (${enabledSkillCount} active) · triggered only on match, never slows chat"
                     } else {
-                        "录入工作规范、常用模板与经验，自动提炼为轻量技能按需激活"
+                        "Add work rules, templates and experience — distilled into lightweight skills, activated on demand"
                     },
-                    badgeText = if (compiledSkills.isNotEmpty()) "${compiledSkills.size} 项技能" else "按需激活",
+                    badgeText = if (compiledSkills.isNotEmpty()) "${compiledSkills.size} skills" else "On demand",
                     badgePositive = compiledSkills.isNotEmpty(),
                     onClick = onOpenKnowledgeVault,
                     tag = "orbit-settings-knowledge-row",
                 )
-                HorizontalDivider(thickness = 0.5.dp, color = palette.hairline, modifier = Modifier.padding(horizontal = 18.dp))
-                OrbitSettingsRow(
-                    palette = palette,
-                    icon = OrbitIconKind.GEM,
-                    title = "Sol 效率工坊",
-                    subtitle = "12 项一键行动场景 · 离线灵感闪念盒 · 长期目标追踪 · 智能剪贴板",
-                    badgeText = superHubBadge,
-                    badgePositive = true,
-                    onClick = onOpenSuperHub,
-                    tag = "orbit-settings-superhub-row",
-                )
             }
 
             // ── Zone 3: 语音识别与实时语音 ──────────────────────────────────
-            OrbitSettingsSectionHeader(palette = palette, title = "语音识别与实时语音")
+            OrbitSettingsSectionHeader(palette = palette, title = "Speech recognition & realtime voice")
             OrbitNeuralVoiceTimbreCard(
                 palette = palette,
                 selectedSid = neuralVoiceSid,
@@ -495,26 +374,26 @@ fun SolOrbitSettingsScreen(
             )
             OrbitSettingsSectionCard(palette = palette) {
                 val svSummary = when (senseVoiceStatus) {
-                    is SenseVoiceModelStatus.READY -> "端侧 SenseVoice Pro 已就绪"
-                    is SenseVoiceModelStatus.DOWNLOADING -> "端侧模型下载中"
-                    is SenseVoiceModelStatus.VERIFYING -> "端侧模型校验中"
-                    else -> "端侧 SenseVoice Pro 待下载"
+                    is SenseVoiceModelStatus.READY -> "On-device SenseVoice Pro ready"
+                    is SenseVoiceModelStatus.DOWNLOADING -> "On-device model downloading"
+                    is SenseVoiceModelStatus.VERIFYING -> "On-device model verifying"
+                    else -> "On-device SenseVoice Pro not downloaded"
                 }
                 val cloudAsrSummary = if (rtVoiceCfg.hasCloudAsrConfigured) {
-                    "云端 ${rtVoiceCfg.asrProvider.labelZh}"
+                    "Cloud ${rtVoiceCfg.asrProvider.labelZh}"
                 } else {
-                    "系统识别自动兜底"
+                    "System recognition as fallback"
                 }
-                val ttsSummary = if (rtVoiceCfg.cloudTtsEnabled) "云端 BYOK TTS" else "手机内置自然 TTS"
+                val ttsSummary = if (rtVoiceCfg.cloudTtsEnabled) "Cloud BYOK TTS" else "Built-in natural phone TTS"
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.MIC,
-                    title = "语音识别与实时语音工坊",
+                    title = "Speech & realtime voice workshop",
                     subtitle = "$svSummary · $cloudAsrSummary · $ttsSummary",
                     badgeText = when {
-                        senseVoiceStatus is SenseVoiceModelStatus.READY -> "端侧就绪"
-                        senseVoiceStatus is SenseVoiceModelStatus.DOWNLOADING -> "下载中"
-                        rtVoiceCfg.hasCloudAsrConfigured -> "云端已配"
+                        senseVoiceStatus is SenseVoiceModelStatus.READY -> "On-device ready"
+                        senseVoiceStatus is SenseVoiceModelStatus.DOWNLOADING -> "Downloading"
+                        rtVoiceCfg.hasCloudAsrConfigured -> "Cloud configured"
                         else -> "SenseVoice Pro"
                     },
                     badgePositive = senseVoiceStatus is SenseVoiceModelStatus.READY || rtVoiceCfg.hasCloudAsrConfigured,
@@ -525,9 +404,9 @@ fun SolOrbitSettingsScreen(
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.PHONE_CALL,
-                    title = "任务播报与 AI 智能电话",
-                    subtitle = "任务播报：$taskVoiceLabel · 边思考边自然发声，随时打断与 AI 代接电话",
-                    badgeText = if (callState.config.enabled && callState.config.autoAnswer) "代接开启" else "流畅播报",
+                    title = "Task broadcast",
+                    subtitle = "Task broadcast: $taskVoiceLabel · speaks naturally while thinking, interrupt any time",
+                    badgeText = "Smooth broadcast",
                     badgePositive = true,
                     onClick = { activeSheet = "voice" },
                 )
@@ -535,8 +414,8 @@ fun SolOrbitSettingsScreen(
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.SPEAKER,
-                    title = "通知语音朗读",
-                    subtitle = if (notifyReadout) "已开启 · 摇晃手机 / 挥手 / 音量键秒停，自动隐藏验证码" else "开车、运动或忙碌时自动语音朗读重要消息通知",
+                    title = "Notification voice readout",
+                    subtitle = if (notifyReadout) "On · shake phone / wave / volume key stops instantly, codes auto-hidden" else "Reads important notifications aloud while driving, working out or busy",
                     trailing = {
                         Switch(
                             checked = notifyReadout,
@@ -560,92 +439,28 @@ fun SolOrbitSettingsScreen(
             }
 
             // ── Zone 4: 3D 活体伴生伙伴与默认助手 ──────────────────────────────
-            OrbitSettingsSectionHeader(palette = palette, title = "3D 活体伴生伙伴与默认助手")
+            OrbitSettingsSectionHeader(palette = palette, title = "Default assistant")
             OrbitSettingsSectionCard(palette = palette) {
-                val liveMoodLabel = starPetState.todayMoodLabel.ifBlank { starPetState.mood.labelZh }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenStarPet() }
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    ai.sol.next.pet.SolStarPetAvatar(
-                        state = starPetState,
-                        size = 46.dp,
-                    )
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            text = "3D 活体伙伴「${starPetState.name}」",
-                            style = SolType.BodyStrong.copy(fontSize = 15.5.sp),
-                            color = palette.ink,
-                        )
-                        Text(
-                            text = "${starPetState.skin.labelZh} · $liveMoodLabel · 今日专注 ${starPetState.focusMinutesToday} 分钟",
-                            style = SolType.Micro.copy(fontSize = 12.5.sp),
-                            color = palette.ink3,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Text(
-                        text = "互动与装扮 ›",
-                        style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
-                        color = palette.blue,
-                    )
-                }
-                HorizontalDivider(thickness = 0.5.dp, color = palette.hairline, modifier = Modifier.padding(horizontal = 18.dp))
-                OrbitSettingsRow(
-                    palette = palette,
-                    icon = OrbitIconKind.EXPAND,
-                    title = "顶部 3D 灵动岛（宠物来回踱步）",
-                    subtitle = "在屏幕顶部灵动岛展示 3D 灵宠踱步、语音情绪互动与实时任务动态",
-                    trailing = {
-                        Switch(
-                            checked = dynamicIslandEnabled,
-                            onCheckedChange = { SolDynamicIslandPrefs.setEnabled(app, it) },
-                        )
-                    },
-                    onClick = { SolDynamicIslandPrefs.setEnabled(app, !dynamicIslandEnabled) },
-                    tag = "orbit-settings-dynamic-island-toggle",
-                )
-                HorizontalDivider(thickness = 0.5.dp, color = palette.hairline, modifier = Modifier.padding(horizontal = 18.dp))
-                OrbitSettingsRow(
-                    palette = palette,
-                    icon = OrbitIconKind.POP_OUT,
-                    title = "全局 3D 宠物悬浮窗（可随时关闭）",
-                    subtitle = "跨应用悬浮伴生宠物，关闭后立即收起且零后台占用",
-                    trailing = {
-                        Switch(
-                            checked = starPetState.floatingPetEnabled,
-                            onCheckedChange = { app.starPet.setFloatingPetEnabled(it) },
-                        )
-                    },
-                    onClick = { app.starPet.setFloatingPetEnabled(!starPetState.floatingPetEnabled) },
-                    tag = "orbit-settings-floating-pet-toggle",
-                )
-                HorizontalDivider(thickness = 0.5.dp, color = palette.hairline, modifier = Modifier.padding(horizontal = 18.dp))
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.GEM,
-                    title = "系统默认数字助手设置",
-                    subtitle = "唤起动作：${assistAction.labelZh} · 支持长按电源键 / 屏幕底角上滑全局秒唤",
-                    badgeText = if (isDefaultAssistant) "已设为默认 ✓" else "自选设置",
+                    title = "System default assistant",
+                    subtitle = "Wake action: ${assistAction.labelZh} · long-press the power button or swipe up from the bottom corner to wake anywhere",
+                    badgeText = if (isDefaultAssistant) "Set as default ✓" else "Choose your own",
                     badgePositive = isDefaultAssistant,
                     onClick = { activeSheet = "default_assistant" },
                 )
             }
 
             // ── Zone 5: 自动化、记忆隐私与通用设置 ──────────────────────────
-            OrbitSettingsSectionHeader(palette = palette, title = "自动化、记忆隐私与通用设置")
+            OrbitSettingsSectionHeader(palette = palette, title = "Automation, memory privacy & general")
             OrbitSettingsSectionCard(palette = palette) {
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.VIRTUAL_PHONE,
-                    title = "虚拟屏与执行加速",
-                    subtitle = "后台虚拟屏：${if (bgVDisplay) "已开启（主屏输入法零抢占）" else "已关闭"} · 系统零动画：$zeroAnimRowSummary",
-                    badgeText = if (bgVDisplay) "输入法隔离" else "关闭",
+                    title = "Virtual display & faster execution",
+                    subtitle = "Background virtual display: ${if (bgVDisplay) "On (main-screen input never interrupted)" else "Off"} · zero system animation: $zeroAnimRowSummary",
+                    badgeText = if (bgVDisplay) "Input isolation" else "Off",
                     badgePositive = bgVDisplay,
                     onClick = { activeSheet = "execution" },
                 )
@@ -653,13 +468,13 @@ fun SolOrbitSettingsScreen(
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.CLOCK,
-                    title = "定时自动化与长期 Goal 模式",
+                    title = "Scheduled automation & long-term Goal mode",
                     subtitle = if (enabledRoutineCount > 0) {
-                        "已启用 $enabledRoutineCount 条自动化例程 · 到点静默执行并汇总推送"
+                        "$enabledRoutineCount scheduled routines enabled · run silently on time and summarized by push"
                     } else {
-                        "设置每日早报、定时打卡、价格监控与跨天长期目标执行"
+                        "Set daily briefings, check-ins, price alerts and multi-day goal runs"
                     },
-                    badgeText = if (enabledRoutineCount > 0) "${enabledRoutineCount} 条启用" else null,
+                    badgeText = if (enabledRoutineCount > 0) "$enabledRoutineCount enabled" else null,
                     badgePositive = enabledRoutineCount > 0,
                     onClick = onOpenRoutines,
                 )
@@ -667,7 +482,7 @@ fun SolOrbitSettingsScreen(
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.HISTORY,
-                    title = "系统权限与无线调试",
+                    title = "System permissions & wireless debugging",
                     subtitle = permSummary,
                     badgeText = permReadyBadge.first,
                     badgePositive = permReadyBadge.second,
@@ -677,17 +492,17 @@ fun SolOrbitSettingsScreen(
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.BRAIN,
-                    title = "个人记忆与知识图谱",
-                    subtitle = "查看、编辑或清空 Sol Next 记住的个人习惯与长期偏好",
+                    title = "Personal memory & knowledge graph",
+                    subtitle = "View, edit or clear the personal habits and long-term preferences Sol Next remembers",
                     onClick = onOpenMemory,
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = palette.hairline, modifier = Modifier.padding(horizontal = 18.dp))
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.CHECK,
-                    title = "隐私防火墙与支付护盾",
-                    subtitle = "本机加密保护 · 敏感信息外发自动脱敏，支付操作由你二次确认",
-                    badgeText = "端侧加密",
+                    title = "Privacy firewall & payment shield",
+                    subtitle = "On-device encryption · sensitive info auto-redacted before leaving the phone, payments need your second confirmation",
+                    badgeText = "On-device encryption",
                     badgePositive = true,
                     onClick = { activeSheet = "privacy" },
                 )
@@ -695,32 +510,22 @@ fun SolOrbitSettingsScreen(
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.GRID_LIBRARY,
-                    title = "对话与任务报告归档",
+                    title = "Chats & task report archive",
                     subtitle = if (archivedReports.isNotEmpty()) {
-                        "已永久归档 ${archivedReports.size} 份任务报告 · 支持 Markdown / HTML 导出"
+                        "${archivedReports.size} task reports archived permanently · Markdown / HTML export"
                     } else {
-                        "集中管理历史研究报告、长文汇总与多格式导出分享"
+                        "Manage past research reports, long-form summaries and multi-format exports in one place"
                     },
-                    badgeText = if (archivedReports.isNotEmpty()) "${archivedReports.size} 份" else null,
+                    badgeText = if (archivedReports.isNotEmpty()) "${archivedReports.size} reports" else null,
                     onClick = onOpenReportArchive,
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = palette.hairline, modifier = Modifier.padding(horizontal = 18.dp))
                 OrbitSettingsRow(
                     palette = palette,
-                    icon = OrbitIconKind.GEM,
-                    title = "美学与光学主题工坊",
-                    subtitle = "12 套 Sol 原创 OKLCH 光学主题 × 4 种质感 · APCA 对比度校准与护眼色温",
-                    badgeText = ai.sol.next.ui.theme.SolThemePreset.fromId(app.settings.uiThemePreset.collectAsState().value).displayNameZh,
-                    badgePositive = true,
-                    onClick = onOpenThemeStudio,
-                )
-                HorizontalDivider(thickness = 0.5.dp, color = palette.hairline, modifier = Modifier.padding(horizontal = 18.dp))
-                OrbitSettingsRow(
-                    palette = palette,
                     icon = OrbitIconKind.MIC,
-                    title = "多协议车机投屏与驾驶舱",
-                    subtitle = "支持 Android Auto · 无线局域网车机 · 有线双 Type-C 副屏 · 多协议互联",
-                    badgeText = "车机",
+                    title = "Multi-protocol car casting & cockpit",
+                    subtitle = "Android Auto · wireless LAN car unit · wired dual Type-C second screen · multi-protocol link",
+                    badgeText = "Car",
                     badgePositive = true,
                     onClick = onOpenCarDriving,
                 )
@@ -728,8 +533,8 @@ fun SolOrbitSettingsScreen(
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.SPEAKER,
-                    title = "蓝牙耳机中心（Hi-Res 编码与调音）",
-                    subtitle = "LDAC / LHDC / aptX 真编码监测 · 续航预测 · 硬件均衡器 · 寻物",
+                    title = "Bluetooth headset center (Hi-Res codec & tuning)",
+                    subtitle = "LDAC / LHDC / aptX real codec monitoring · battery forecast · hardware EQ · find my earbuds",
                     badgeText = "Hi-Res",
                     badgePositive = true,
                     onClick = onOpenBluetoothHeadset,
@@ -738,9 +543,9 @@ fun SolOrbitSettingsScreen(
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.BRAIN,
-                    title = "电池健康与充放电诊断",
-                    subtitle = "卡尔曼滤波等效内阻 · 实时功率温度曲线 · 焦耳热损耗 · 延寿充电提醒",
-                    badgeText = "电池",
+                    title = "Battery health & charge diagnostics",
+                    subtitle = "Kalman-filter equivalent resistance · live power/temperature curves · Joule heat loss · battery-life charging reminders",
+                    badgeText = "Battery",
                     badgePositive = true,
                     onClick = onOpenBatteryHealth,
                 )
@@ -748,16 +553,10 @@ fun SolOrbitSettingsScreen(
                 OrbitSettingsRow(
                     palette = palette,
                     icon = OrbitIconKind.SETTINGS,
-                    title = "外观、多语言与关于",
-                    subtitle = "主题：$themeLabel · 语言：$langLabel · 当前版本 v${BuildConfig.VERSION_NAME}",
-                    badgeText = when {
-                        otaState.hasAvailableUpdate && otaState.info != null -> "新版本 v${otaState.info!!.latestVersion}"
-                        otaState.checking -> "检查更新中"
-                        else -> null
-                    },
-                    badgePositive = otaState.hasAvailableUpdate,
+                    title = "Appearance, languages & about",
+                    subtitle = "Theme: $themeLabel · Language: $langLabel · Version v${BuildConfig.VERSION_NAME}",
                     onClick = { activeSheet = "appearance" },
-                    tag = "orbit-settings-ota-row",
+                    tag = "orbit-settings-appearance-row",
                 )
             }
         }
@@ -778,7 +577,6 @@ fun SolOrbitSettingsScreen(
                 onEditCustomProfile(profile)
             },
             onOpenConnectors = { activeSheet = null; onOpenConnectorPlugins() },
-            onOpenFrontier = { activeSheet = null; onOpenFrontierHub() },
         )
         "realtime_voice" -> OrbitSettingsRealtimeVoiceSheet(
             palette = palette,
@@ -795,7 +593,6 @@ fun SolOrbitSettingsScreen(
             palette = palette,
             app = app,
             onDismiss = { activeSheet = null },
-            onOpenCallCenter = { activeSheet = null; onOpenCallCenter() },
         )
         "notifications" -> OrbitSettingsNotifyReadoutSheet(
             palette = palette,
@@ -821,7 +618,6 @@ fun SolOrbitSettingsScreen(
             palette = palette,
             app = app,
             onDismiss = { activeSheet = null },
-            onOpenThemeStudio = { activeSheet = null; onOpenThemeStudio() },
             onOpenAbout = { activeSheet = "about" },
         )
         "about" -> AlertDialog(
@@ -830,41 +626,27 @@ fun SolOrbitSettingsScreen(
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SolOrbitLogoMark(size = 28.dp)
-                    Text("关于 Sol Next v${BuildConfig.VERSION_NAME}", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink)
+                    Text("About Sol Next v${BuildConfig.VERSION_NAME}", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink)
                 }
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "• 全自研 Sol Next 光学美学与 20 国语言（12 套 OKLCH 原创主题 × APCA 护眼校准）\n" +
-                            "• Rust 64-bit Hi-Res 音频引擎 · 纯原生矢量离线地图 · DAG 拓扑办公套件 · 零依赖二维码\n" +
-                            "• Muse 级自主灵宠「灵狐 · 朔」· 无上限多智能体并发 · 端到端加密远程电脑终端\n" +
-                            "• 顶配云端 BYOK 语音识别（系统识别兜底）+ 手机内置自然播报 + 自研声学 VAD 随时打断\n" +
-                            "• 创作者：重阳 (Chongyang) · 邮箱 chongyangzhang92@gmail.com\n" +
-                            "• GitHub：github.com/chongyangzhang92-hub · 微信 / 小红书 871348474",
+                        text = "• Fully self-built Sol Next optical design and 20 languages (12 original OKLCH themes × APCA eye-care calibration)\n" +
+                            "• Rust 64-bit Hi-Res audio engine · zero-dependency QR codes\n" +
+                            "• Unlimited multi-agent concurrency · end-to-end encrypted remote computer terminal\n" +
+                            "• Top cloud BYOK speech recognition (system recognition as fallback) + built-in natural phone broadcast + our own acoustic VAD to interrupt any time\n" +
+                            "• Creator: 重阳 (Chongyang) · chongyangzhang92@gmail.com\n" +
+                            "• GitHub: github.com/chongyangzhang92-hub · WeChat / Xiaohongshu 871348474",
                         style = SolType.Body.copy(fontSize = 13.sp, lineHeight = 19.5.sp),
                         color = palette.ink2,
                     )
                     TextButton(onClick = { activeSheet = null; authorQrOpen = true }) {
-                        Text("全球联系作者（Email · GitHub · 微信/小红书）›", color = palette.blue)
+                        Text("Contact the author worldwide (Email · GitHub · WeChat / Xiaohongshu) ›", color = palette.blue)
                     }
                 }
             },
-            dismissButton = { TextButton(onClick = { activeSheet = null }) { Text("关闭") } },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        activeSheet = null
-                        if (otaState.hasAvailableUpdate) {
-                            app.otaManager.reopenUpdatePopup()
-                        } else {
-                            scope.launch { app.otaManager.checkForUpdates(manual = true) }
-                        }
-                    },
-                ) {
-                    Text(if (otaState.hasAvailableUpdate && otaState.info != null) "立即更新 v${otaState.info!!.latestVersion}" else "检查更新")
-                }
-            },
+            dismissButton = { TextButton(onClick = { activeSheet = null }) { Text("Close") } },
         )
     }
 
@@ -948,14 +730,14 @@ private fun OrbitNeuralVoiceTimbreCard(
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(
-                            text = "自然语音音色",
+                            text = "Natural voice timbre",
                             style = SolType.BodyStrong.copy(fontSize = 15.5.sp),
                             color = palette.ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "系统内置 · 0 体积",
+                            text = "Built into the system · 0 MB",
                             style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
                             color = palette.onBlueContainer,
                             maxLines = 1,
@@ -983,7 +765,7 @@ private fun OrbitNeuralVoiceTimbreCard(
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
-                        text = if (isPreviewPlaying) "播报中" else "试听",
+                        text = if (isPreviewPlaying) "Playing" else "Preview",
                         style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                         maxLines = 1,
                         softWrap = false,
@@ -992,7 +774,7 @@ private fun OrbitNeuralVoiceTimbreCard(
             }
 
             Text(
-                text = "默认启用手机内置自然 TTS（零延迟）· 实时对话、任务播报、通知朗读与 AI 电话全局同步生效",
+                text = "Built-in natural phone TTS on by default (zero latency) · live chat, task broadcast and notification readout all use it",
                 style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
                 color = palette.ink3,
             )
@@ -1070,13 +852,13 @@ private fun OrbitHardwareComputeEngineCard(
     val cpuTitle = remember(profile) {
         val isa = profile?.cpuIsa
         when {
-            isa == null -> "正在探测指令集…"
-            isa.sve2 -> "ARMv9 SVE2 + I8MM 汇编"
-            isa.i8mm -> "ARM64 I8MM + DotProd 汇编"
-            isa.dotprod -> "ARM64 DotProd + NEON 汇编"
-            isa.neon -> "ARM64 NEON 向量汇编"
-            profile?.nativeLoaded == true -> "原生 SIMD 向量加速"
-            else -> "多核并行计算引擎"
+            isa == null -> "Detecting instruction set…"
+            isa.sve2 -> "ARMv9 SVE2 + I8MM assembly"
+            isa.i8mm -> "ARM64 I8MM + DotProd assembly"
+            isa.dotprod -> "ARM64 DotProd + NEON assembly"
+            isa.neon -> "ARM64 NEON vector assembly"
+            profile?.nativeLoaded == true -> "Native SIMD vector acceleration"
+            else -> "Multi-core parallel compute engine"
         }
     }
 
@@ -1084,20 +866,20 @@ private fun OrbitHardwareComputeEngineCard(
         val vk = profile?.vulkan
         val cl = profile?.opencl
         when {
-            vk == null -> "正在探测图形管线…"
+            vk == null -> "Detecting graphics pipeline…"
             vk.available && vk.isHardwareGpu -> {
                 val cleanName = vk.deviceName
                     .replace("(TM)", "")
                     .replace("(R)", "")
                     .trim()
-                    .ifBlank { "硬件 GPU" }
+                    .ifBlank { "Hardware GPU" }
                 "Vulkan · $cleanName"
             }
             cl?.available == true -> {
                 val cleanCl = cl.deviceName.trim().ifBlank { "OpenCL GPU" }
                 "OpenCL · $cleanCl"
             }
-            else -> "智能调度至 ARM64 汇编"
+            else -> "Smart dispatch to ARM64 assembly"
         }
     }
 
@@ -1105,20 +887,20 @@ private fun OrbitHardwareComputeEngineCard(
         val qnn = profile?.qnn
         val nn = profile?.nnapi
         when {
-            profile == null -> "正在探测神经单元…"
-            qnn?.htpAvailable == true -> "高通 Hexagon HTP NPU"
+            profile == null -> "Detecting neural unit…"
+            qnn?.htpAvailable == true -> "Qualcomm Hexagon HTP NPU"
             nn?.npuReady == true -> {
-                if (nn.npuSelfTestUs > 0L) "NNAPI 硬件 NPU (${nn.npuSelfTestUs}µs)"
-                else "NNAPI 硬件 NPU 已就绪"
+                if (nn.npuSelfTestUs > 0L) "NNAPI hardware NPU (${nn.npuSelfTestUs}µs)"
+                else "NNAPI hardware NPU ready"
             }
-            else -> "XNNPACK 多核推理加速"
+            else -> "XNNPACK multi-core inference acceleration"
         }
     }
 
     val voiceTitle = if (voicePipelineReady) {
-        "流式语音识别与多音色高清合成"
+        "Streaming speech recognition and multi-voice HD synthesis"
     } else {
-        "端侧实时语音引擎就绪"
+        "On-device realtime voice engine ready"
     }
 
     Sol3DSpatialCard(
@@ -1147,14 +929,14 @@ private fun OrbitHardwareComputeEngineCard(
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(
-                        text = "端侧硬件算力引擎",
+                        text = "On-device hardware compute engine",
                         style = SolType.BodyStrong.copy(fontSize = 15.sp),
                         color = palette.ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = if (profile?.nativeLoaded == true) "端侧原生 ✓" else "端侧就绪",
+                        text = if (profile?.nativeLoaded == true) "On-device native ✓" else "On-device ready",
                         style = SolType.Micro.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
                         color = palette.green,
                         maxLines = 1,
@@ -1177,7 +959,7 @@ private fun OrbitHardwareComputeEngineCard(
                                     val raw = SolHardwareComputeRouter.runOnDeviceBenchmarkJson()
                                     val (parsedEntries, headerNote) = parseBenchmarkEntries(raw)
                                     Triple(p, parsedEntries, headerNote)
-                                }.getOrElse { Triple(profile, emptyList(), "端侧算子自检完成") }
+                                }.getOrElse { Triple(profile, emptyList(), "On-device operator self-check done") }
                             }
                             if (refreshed != null) profile = refreshed
                             benchResults = entries
@@ -1191,7 +973,7 @@ private fun OrbitHardwareComputeEngineCard(
                     modifier = Modifier.testTag("orbit-hardware-benchmark-btn"),
                 ) {
                     Text(
-                        text = if (benchRunning) "测速中…" else "端侧测速",
+                        text = if (benchRunning) "Benchmarking…" else "On-device benchmark",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -1204,14 +986,14 @@ private fun OrbitHardwareComputeEngineCard(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HardwareCapabilityTile(
                     palette = palette,
-                    category = "CPU 向量指令",
+                    category = "CPU vector instructions",
                     value = cpuTitle,
                     highlightGreen = profile?.cpuIsa?.neon == true || profile?.nativeLoaded == true,
                     modifier = Modifier.weight(1f),
                 )
                 HardwareCapabilityTile(
                     palette = palette,
-                    category = "GPU 异构管线",
+                    category = "GPU heterogeneous pipeline",
                     value = gpuTitle,
                     highlightGreen = profile?.vulkan?.isHardwareGpu == true || profile?.opencl?.available == true,
                     modifier = Modifier.weight(1f),
@@ -1220,14 +1002,14 @@ private fun OrbitHardwareComputeEngineCard(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HardwareCapabilityTile(
                     palette = palette,
-                    category = "神经网络加速",
+                    category = "Neural network acceleration",
                     value = npuTitle,
                     highlightGreen = profile?.qnn?.htpAvailable == true || profile?.nnapi?.npuReady == true,
                     modifier = Modifier.weight(1f),
                 )
                 HardwareCapabilityTile(
                     palette = palette,
-                    category = "端侧语音管线",
+                    category = "On-device voice pipeline",
                     value = voiceTitle,
                     highlightGreen = voicePipelineReady,
                     modifier = Modifier.weight(1f),
@@ -1357,15 +1139,15 @@ private fun HardwareCapabilityTile(
 
 private fun parseBenchmarkEntries(rawJson: String): Pair<List<HardwareBenchmarkEntry>, String> {
     val root = runCatching { settingsBenchJson.parseToJsonElement(rawJson).jsonObject }.getOrNull()
-        ?: return emptyList<HardwareBenchmarkEntry>() to "端侧原生算子已就绪"
+        ?: return emptyList<HardwareBenchmarkEntry>() to "On-device native operators ready"
     val benchObj = runCatching { root["benchmarks"]?.jsonObject }.getOrNull()
-        ?: return emptyList<HardwareBenchmarkEntry>() to "端侧原生算子已就绪"
+        ?: return emptyList<HardwareBenchmarkEntry>() to "On-device native operators ready"
 
     val specs = listOf(
-        "frameStats720p" to "720p 屏幕视觉感知统计",
-        "frameDiff720p" to "720p 帧间零拷贝差分",
-        "q8Gemv512" to "INT8 量化矩阵向量推理",
-        "cosineF32Dim1536" to "1536 维记忆向量相似度",
+        "frameStats720p" to "720p screen visual perception stats",
+        "frameDiff720p" to "720p inter-frame zero-copy diff",
+        "q8Gemv512" to "INT8 quantized matrix-vector inference",
+        "cosineF32Dim1536" to "1536-dim memory vector similarity",
     )
     val parsed = buildList {
         for ((key, title) in specs) {
@@ -1379,9 +1161,9 @@ private fun parseBenchmarkEntries(rawJson: String): Pair<List<HardwareBenchmarkE
     }
     val avgSpeedup = if (parsed.isNotEmpty()) parsed.map { it.speedup }.average() else 1.0
     val header = if (parsed.isNotEmpty() && avgSpeedup > 1.05) {
-        String.format(Locale.US, "实测微秒级硬件加速生效 · 平均提速 %.2f×", avgSpeedup)
+        String.format(Locale.US, "Measured microsecond-level hardware acceleration active · average speedup %.2fx", avgSpeedup)
     } else {
-        "实测端侧原生算子延迟报告"
+        "Measured on-device native operator latency report"
     }
     return parsed to header
 }
@@ -1403,7 +1185,7 @@ internal fun OrbitSubPageTopBar(
             onClick = onBack,
             modifier = Modifier
                 .size(44.dp)
-                .semantics { contentDescription = "返回" },
+                .semantics { contentDescription = "Back" },
         ) {
             OrbitBackArrow(palette.ink, 22.dp)
         }
@@ -1589,13 +1371,11 @@ private fun OrbitSettingsModelSheet(
     onRequestAddCustomModel: () -> Unit,
     onEditCustomProfile: (SolSettingsStore.CustomModelProfile) -> Unit = {},
     onOpenConnectors: () -> Unit,
-    onOpenFrontier: () -> Unit,
 ) {
     val activeId by app.settings.activeModelProfileId.collectAsState()
     val customProfiles by app.settings.customModelProfiles.collectAsState()
     val effort by app.settings.deepseekEffort.collectAsState()
     val sub2State by app.sub2Gateway.state.collectAsState()
-    val account by app.auth.account.collectAsState()
     val scope = rememberCoroutineScope()
     var quickSwitchTarget by remember { mutableStateOf<SolSettingsStore.CustomModelProfile?>(null) }
     var sub2Expanded by remember { mutableStateOf(false) }
@@ -1621,9 +1401,9 @@ private fun OrbitSettingsModelSheet(
                 .testTag("orbit-settings-model-sheet"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("模型与 Sub2 聚合网关", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold), color = palette.ink)
+            Text("Models & Sub2 gateway", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold), color = palette.ink)
             Text(
-                "登录后即享免费内置高速模型，同时深度适配内置 Sub2API 聚合网关、New API、深度链接导入与账号订阅，支持保留接口「只换模型名」。",
+                "Free built-in fast model, deeply adapted to the built-in Sub2API gateway, New API and deep-link import — keep the endpoint and swap just the model name.",
                 style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 17.5.sp),
                 color = palette.ink3,
             )
@@ -1655,7 +1435,7 @@ private fun OrbitSettingsModelSheet(
                             modifier = Modifier.weight(1f),
                         ) {
                             Text(
-                                text = "内置 Sub2API 聚合网关",
+                                text = "Built-in Sub2API gateway",
                                 style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
                                 color = if (sub2State.provisioned) palette.onBlueContainer else palette.ink,
                                 maxLines = 1,
@@ -1663,9 +1443,9 @@ private fun OrbitSettingsModelSheet(
                             )
                             Text(
                                 text = when {
-                                    sub2State.syncing -> "同步中…"
-                                    sub2State.provisioned -> "已就绪 ✓"
-                                    else -> "已预置"
+                                    sub2State.syncing -> "Syncing…"
+                                    sub2State.provisioned -> "Ready ✓"
+                                    else -> "Pre-configured"
                                 },
                                 style = SolType.Micro.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
                                 color = if (sub2State.provisioned) palette.green else palette.onBlueContainer,
@@ -1682,7 +1462,7 @@ private fun OrbitSettingsModelSheet(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         ) {
                             Text(
-                                text = if (sub2Expanded) "收起" else if (sub2State.provisioned) "更换绑定" else "一键绑定",
+                                text = if (sub2Expanded) "Collapse" else if (sub2State.provisioned) "Change binding" else "Bind in one tap",
                                 fontSize = 12.sp,
                                 color = palette.blue,
                             )
@@ -1704,7 +1484,7 @@ private fun OrbitSettingsModelSheet(
                             OutlinedTextField(
                                 value = sub2UrlDraft,
                                 onValueChange = { sub2UrlDraft = it },
-                                label = { Text("Sub2API 网关地址 (https://...)") },
+                                label = { Text("Sub2API gateway URL (https://...)") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth(),
@@ -1712,12 +1492,12 @@ private fun OrbitSettingsModelSheet(
                             OutlinedTextField(
                                 value = sub2KeyDraft,
                                 onValueChange = { sub2KeyDraft = it },
-                                label = { Text("Sub2API 密钥") },
+                                label = { Text("Sub2API key") },
                                 singleLine = true,
                                 visualTransformation = if (sub2ShowKey) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
                                     TextButton(onClick = { sub2ShowKey = !sub2ShowKey }) {
-                                        Text(if (sub2ShowKey) "隐藏" else "显示", fontSize = 11.5.sp)
+                                        Text(if (sub2ShowKey) "Hide" else "Show", fontSize = 11.5.sp)
                                     }
                                 },
                                 shape = RoundedCornerShape(12.dp),
@@ -1726,7 +1506,7 @@ private fun OrbitSettingsModelSheet(
                             OutlinedTextField(
                                 value = sub2ModelDraft,
                                 onValueChange = { sub2ModelDraft = it },
-                                label = { Text("默认模型名（留空自动发现）") },
+                                label = { Text("Default model name (blank = auto-discover)") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth(),
@@ -1746,12 +1526,12 @@ private fun OrbitSettingsModelSheet(
                                             )
                                             res.onSuccess { st ->
                                                 sub2FeedbackErr = false
-                                                sub2Feedback = "✓ 已绑定 Sub2 网关并启用 ${st.activeModel}"
+                                                sub2Feedback = "✓ Sub2 gateway bound, ${st.activeModel} enabled"
                                                 sub2KeyDraft = ""
                                                 sub2Expanded = false
                                             }.onFailure { err ->
                                                 sub2FeedbackErr = true
-                                                sub2Feedback = err.message ?: "请检查地址与密钥格式"
+                                                sub2Feedback = err.message ?: "Check the URL and key format"
                                             }
                                         }
                                     },
@@ -1759,22 +1539,7 @@ private fun OrbitSettingsModelSheet(
                                     shape = SolShapes.Pill,
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    Text(if (sub2State.syncing) "同步中…" else "绑定并启用", fontSize = 12.5.sp)
-                                }
-                                if (account != null && account!!.sessionToken.isNotBlank()) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            scope.launch {
-                                                val ok = app.sub2Gateway.syncAccountEntitlement(account!!.sessionToken)
-                                                sub2FeedbackErr = !ok
-                                                sub2Feedback = if (ok) "✓ 已从账号同步官方 Sub2 权益" else "当前账号暂无自动下发的 Sub2 权益，可直接手动绑定"
-                                            }
-                                        },
-                                        enabled = !sub2State.syncing,
-                                        shape = SolShapes.Pill,
-                                    ) {
-                                        Text("同步账号", fontSize = 12.sp, maxLines = 1, softWrap = false)
-                                    }
+                                    Text(if (sub2State.syncing) "Syncing…" else "Bind & enable", fontSize = 12.5.sp)
                                 }
                             }
                         }
@@ -1793,7 +1558,7 @@ private fun OrbitSettingsModelSheet(
                 FilterChip(
                     selected = activeId == SolSettingsStore.BUILTIN_DEEPSEEK_FLASH,
                     onClick = { app.settings.selectModelProfile(SolSettingsStore.BUILTIN_DEEPSEEK_FLASH) },
-                    label = { Text("DeepSeek Flash · 免费", maxLines = 1, softWrap = false) },
+                    label = { Text("DeepSeek Flash · Free", maxLines = 1, softWrap = false) },
                 )
                 FilterChip(
                     selected = activeId == SolSettingsStore.BUILTIN_DEEPSEEK_PRO,
@@ -1803,7 +1568,7 @@ private fun OrbitSettingsModelSheet(
             }
 
             if (customProfiles.isNotEmpty()) {
-                Text("已配置服务商（${customProfiles.size}）", style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium), color = palette.ink3)
+                Text("Configured providers (${customProfiles.size})", style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium), color = palette.ink3)
                 customProfiles.forEach { p ->
                     val isActive = activeId == p.id
                     Surface(
@@ -1861,20 +1626,20 @@ private fun OrbitSettingsModelSheet(
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    Text("只换模型名", fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+                                    Text("Swap model name only", fontSize = 11.5.sp, maxLines = 1, softWrap = false)
                                 }
                                 OutlinedButton(
                                     onClick = { onEditCustomProfile(p) },
                                     shape = SolShapes.Pill,
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 ) {
-                                    Text("编辑", fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+                                    Text("Edit", fontSize = 11.5.sp, maxLines = 1, softWrap = false)
                                 }
                                 IconButton(
                                     onClick = { app.settings.deleteCustomModelProfile(p.id) },
                                     modifier = Modifier
                                         .size(32.dp)
-                                        .semantics { contentDescription = "删除模型 ${p.displayName}" },
+                                        .semantics { contentDescription = "Delete model ${p.displayName}" },
                                 ) {
                                     OrbitIcon(OrbitIconKind.TRASH, palette.ink3, 15.dp)
                                 }
@@ -1885,9 +1650,9 @@ private fun OrbitSettingsModelSheet(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("默认思考等级：", style = SolType.Micro.copy(fontSize = 13.sp), color = palette.ink2, maxLines = 1, softWrap = false)
-                FilterChip(selected = effort != "high", onClick = { app.settings.setDeepseekEffort("low") }, label = { Text("最低（极速）", maxLines = 1, softWrap = false) })
-                FilterChip(selected = effort == "high", onClick = { app.settings.setDeepseekEffort("high") }, label = { Text("深度思考", maxLines = 1, softWrap = false) })
+                Text("Default thinking level:", style = SolType.Micro.copy(fontSize = 13.sp), color = palette.ink2, maxLines = 1, softWrap = false)
+                FilterChip(selected = effort != "high", onClick = { app.settings.setDeepseekEffort("low") }, label = { Text("Lowest (fastest)", maxLines = 1, softWrap = false) })
+                FilterChip(selected = effort == "high", onClick = { app.settings.setDeepseekEffort("high") }, label = { Text("Deep thinking", maxLines = 1, softWrap = false) })
             }
 
             Surface(
@@ -1899,7 +1664,7 @@ private fun OrbitSettingsModelSheet(
                     .testTag("orbit-settings-add-model-btn"),
             ) {
                 Text(
-                    text = "+ 添加服务商（Sub2API / New API / 深度链接导入）",
+                    text = "+ Add provider (Sub2API / New API / deep-link import)",
                     style = SolType.BodyStrong.copy(fontSize = 13.5.sp),
                     color = palette.onBlue,
                     textAlign = TextAlign.Center,
@@ -1917,15 +1682,7 @@ private fun OrbitSettingsModelSheet(
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("飞书 / 微信连接", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                }
-                OutlinedButton(
-                    onClick = onOpenFrontier,
-                    shape = SolShapes.Pill,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("MCP / 前沿中心", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    Text("Feishu / WeChat connection", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -1951,7 +1708,6 @@ private fun OrbitSettingsVoiceSheet(
     palette: OrbitPalette,
     app: SolNextApp,
     onDismiss: () -> Unit,
-    onOpenCallCenter: () -> Unit,
 ) {
     val autoSpeak by app.settings.voiceAutoSpeak.collectAsState()
     val taskVoiceMode by app.settings.taskVoiceBroadcastMode.collectAsState()
@@ -1975,7 +1731,7 @@ private fun OrbitSettingsVoiceSheet(
                 .testTag("orbit-voice-settings-sheet"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("语音播报与 AI 智能电话", style = SolType.Title.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold), color = palette.ink)
+            Text("Voice broadcast", style = SolType.Title.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold), color = palette.ink)
             Sol3DSpatialCard(
                 shape = RoundedCornerShape(18.dp),
                 containerColor = palette.blueContainer.copy(alpha = 0.65f),
@@ -1987,7 +1743,7 @@ private fun OrbitSettingsVoiceSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "默认启用手机内置自然语音播报（0 体积 · 零延迟）与自研声学 VAD 随时打断；在「语音识别与实时语音工坊」中还可一键下载端侧 SenseVoice-Small Pro 或接入云端 BYOK 语音引擎。",
+                    text = "Built-in natural phone voice broadcast on by default (0 MB · zero latency) with our own acoustic VAD to interrupt any time; in the Speech & realtime voice workshop you can also download the on-device SenseVoice-Small Pro or connect a cloud BYOK voice engine.",
                     style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 18.5.sp),
                     color = palette.onBlueContainer,
                 )
@@ -2026,25 +1782,11 @@ private fun OrbitSettingsVoiceSheet(
 
             OrbitSwitchRow(
                 palette = palette,
-                title = "纯对话回复自动朗读",
-                subtitle = "仅影响「对话」模式文字回复；关闭后仍可点击消息下方喇叭手动朗读",
+                title = "Auto-read plain chat replies",
+                subtitle = "Only affects text replies in Chat mode; when off, tap the speaker under a message to read it aloud",
                 checked = autoSpeak,
                 onCheckedChange = { app.settings.setVoiceAutoSpeak(it) },
             )
-            Surface(
-                onClick = onOpenCallCenter,
-                shape = SolShapes.Pill,
-                color = palette.blue,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = "进入 AI 智能接打电话控制台 ›",
-                    style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
-                    color = palette.onBlue,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(vertical = 13.dp),
-                )
-            }
             Spacer(Modifier.height(10.dp))
         }
     }
@@ -2071,20 +1813,20 @@ private fun TaskVoiceBroadcastSelectorCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = "任务执行自动语音播报",
+                text = "Automatic voice broadcast during task runs",
                 style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
                 color = palette.ink,
             )
             Text(
-                text = "控制执行手机任务时的自动播报：可完全关闭，或设为仅连接耳机 / 车载蓝牙时自动开启。",
+                text = "Controls automatic broadcast while phone tasks run: turn it fully off, or only on with headset / car Bluetooth.",
                 style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 16.sp),
                 color = palette.ink3,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
-                    SolSettingsStore.TASK_VOICE_OFF to "关闭",
-                    SolSettingsStore.TASK_VOICE_HEADSET_BT to "仅耳机/车载",
-                    SolSettingsStore.TASK_VOICE_ALWAYS to "始终开启",
+                    SolSettingsStore.TASK_VOICE_OFF to "Off",
+                    SolSettingsStore.TASK_VOICE_HEADSET_BT to "Headset / car only",
+                    SolSettingsStore.TASK_VOICE_ALWAYS to "Always on",
                 ).forEach { (code, label) ->
                     FilterChip(
                         selected = mode == code,
@@ -2106,7 +1848,7 @@ private fun TaskVoiceBroadcastSelectorCard(
                 }
             }
             Text(
-                text = "$audioRouteLabel · ${if (willSpeakNow) "当前将自动播报任务结果" else "当前任务执行保持静音"}",
+                text = "$audioRouteLabel · ${if (willSpeakNow) "task results will be broadcast automatically" else "task runs stay silent"}",
                 style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
                 color = if (willSpeakNow) palette.green else palette.ink3,
             )
@@ -2141,7 +1883,6 @@ private fun OrbitSettingsNotifyReadoutSheet(
     val blockedKeywords by app.settings.notificationReadoutBlockedKeywords.collectAsState()
     var blockedKeywordsInput by remember(blockedKeywords) { mutableStateOf(blockedKeywords) }
     val proactive by app.settings.personalProactiveNotifications.collectAsState()
-    val autoOta by app.settings.autoOtaUpdate.collectAsState()
     val listenerGranted = remember(noticeReadout, permissionRefreshTick) { app.notificationReader.isNotificationAccessEnabled() }
 
     ModalBottomSheet(
@@ -2160,11 +1901,11 @@ private fun OrbitSettingsNotifyReadoutSheet(
                 .testTag("orbit-notify-readout-sheet"),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("通知语音朗读（开车 · 休息免看屏）", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium), color = palette.ink)
+            Text("Notification voice readout (driving · hands-free)", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium), color = palette.ink)
             OrbitSwitchRow(
                 palette = palette,
-                title = "开启通知语音朗读",
-                subtitle = if (listenerGranted) "端侧离线语音播报 · 通知读取权限已就绪 ✓" else "开启后自动播报微信/短信/重要通知（自动压低音乐）",
+                title = "Enable notification voice readout",
+                subtitle = if (listenerGranted) "On-device offline voice broadcast · notification-reading permission ready ✓" else "After enabling, WeChat / SMS / important notifications are read aloud automatically (music ducks automatically)",
                 checked = noticeReadout,
                 onCheckedChange = { enabled ->
                     app.settings.setNotificationVoiceReadout(enabled)
@@ -2180,9 +1921,9 @@ private fun OrbitSettingsNotifyReadoutSheet(
                 },
             )
 
-            Text("朗读范围", style = SolType.Micro.copy(fontSize = 12.5.sp), color = palette.ink3)
+            Text("Readout scope", style = SolType.Micro.copy(fontSize = 12.5.sp), color = palette.ink3)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("important" to "重要消息", "messaging" to "仅通讯", "all" to "全部通知").forEach { (code, lbl) ->
+                listOf("important" to "Important only", "messaging" to "Messaging only", "all" to "All notifications").forEach { (code, lbl) ->
                     FilterChip(
                         selected = scope == code,
                         onClick = { app.settings.setNotificationReadoutScope(code) },
@@ -2202,17 +1943,17 @@ private fun OrbitSettingsNotifyReadoutSheet(
                 }
             }
 
-            Text("快捷停止手势（播报中随时静音）", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = palette.ink3)
+            Text("Quick stop gestures (mute any time while reading)", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = palette.ink3)
             OrbitSwitchRow(
                 palette = palette,
-                title = "摇晃手机立即停止",
-                subtitle = "仅在播报时启用加速计，平时零耗电；防颠簸误触",
+                title = "Shake phone to stop instantly",
+                subtitle = "Accelerometer only active while reading, zero drain otherwise; bump-proof",
                 checked = shakeStop,
                 onCheckedChange = { app.settings.setNotificationReadoutShakeStop(it) },
             )
             if (shakeStop) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(1 to "轻柔灵敏", 2 to "标准推荐", 3 to "车载防误触").forEach { (lvl, lbl) ->
+                    listOf(1 to "Gentle", 2 to "Standard", 3 to "Car-safe").forEach { (lvl, lbl) ->
                         FilterChip(
                             selected = shakeSensitivity == lvl,
                             onClick = { app.settings.setNotificationReadoutShakeSensitivity(lvl) },
@@ -2234,47 +1975,47 @@ private fun OrbitSettingsNotifyReadoutSheet(
             }
             OrbitSwitchRow(
                 palette = palette,
-                title = "挥手遮挡听筒停止",
-                subtitle = "桌面或支架上挥手即停；放口袋时自动防误触",
+                title = "Wave over the earpiece to stop",
+                subtitle = "Wave to stop on a desk or stand; pocket-safe automatically",
                 checked = waveStop,
                 onCheckedChange = { app.settings.setNotificationReadoutWaveStop(it) },
             )
             OrbitSwitchRow(
                 palette = palette,
-                title = "按音量键全局停止",
-                subtitle = "锁屏、前台或后台按音量上/下键或耳机键立即静音",
+                title = "Volume key stops everything",
+                subtitle = "Press volume up/down or a headset key on the lock screen, foreground or background to mute instantly",
                 checked = volumeStop,
                 onCheckedChange = { app.settings.setNotificationReadoutVolumeStop(it) },
             )
 
             HorizontalDivider(color = palette.border)
-            Text("播报场景与音乐策略", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = palette.ink3)
+            Text("Readout scenes & music policy", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = palette.ink3)
             OrbitSwitchRow(
                 palette = palette,
-                title = "仅息屏或锁屏时朗读",
-                subtitle = "亮屏操作手机时不打扰，锁屏或放支架上自动播报",
+                title = "Read only when screen off / locked",
+                subtitle = "No interruptions while you use the phone lit; reads aloud when locked or on a stand",
                 checked = screenOffOnly,
                 onCheckedChange = { app.settings.setNotificationReadoutScreenOffOnly(it) },
             )
             OrbitSwitchRow(
                 palette = palette,
-                title = "仅耳机 / 车载蓝牙连接时朗读",
-                subtitle = "关闭时直接外放，开启后仅蓝牙车载或耳机已连时播报",
+                title = "Read only with headset / car Bluetooth connected",
+                subtitle = "Off: speaker out loud. On: only when car Bluetooth or headset is connected",
                 checked = headsetOnly,
                 onCheckedChange = { app.settings.setNotificationReadoutHeadsetOnly(it) },
             )
             OrbitSwitchRow(
                 palette = palette,
-                title = "遵循系统勿扰与静音模式",
-                subtitle = "手机开启勿扰或静音时自动保持安静",
+                title = "Follow system Do Not Disturb & silent mode",
+                subtitle = "Stays quiet automatically when DND or silent mode is on",
                 checked = respectDnd,
                 onCheckedChange = { app.settings.setNotificationReadoutRespectDnd(it) },
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
-                    ai.sol.next.settings.SolSettingsStore.MEDIA_MODE_DUCK to "压低音乐",
-                    ai.sol.next.settings.SolSettingsStore.MEDIA_MODE_PAUSE to "暂停音乐",
-                    ai.sol.next.settings.SolSettingsStore.MEDIA_MODE_SKIP to "听歌跳过",
+                    ai.sol.next.settings.SolSettingsStore.MEDIA_MODE_DUCK to "Duck music",
+                    ai.sol.next.settings.SolSettingsStore.MEDIA_MODE_PAUSE to "Pause music",
+                    ai.sol.next.settings.SolSettingsStore.MEDIA_MODE_SKIP to "Skip track",
                 ).forEach { (code, lbl) ->
                     FilterChip(
                         selected = mediaMode == code,
@@ -2296,24 +2037,24 @@ private fun OrbitSettingsNotifyReadoutSheet(
             }
 
             HorizontalDivider(color = palette.border)
-            Text("隐私保护、语速与内容上限", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = palette.ink3)
+            Text("Privacy, speed & content limits", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = palette.ink3)
             OrbitSwitchRow(
                 palette = palette,
-                title = "隐私模式（仅报应用与发件人）",
-                subtitle = "身旁有人时只念「微信收到张三的新消息」，不念具体内容",
+                title = "Privacy mode (app & sender only)",
+                subtitle = "When people are nearby it only reads 'WeChat got a new message from Zhang San', never the content",
                 checked = privateMode,
                 onCheckedChange = { app.settings.setNotificationReadoutPrivateMode(it) },
             )
             OrbitSwitchRow(
                 palette = palette,
-                title = "朗读时隐藏验证码与隐私数字",
-                subtitle = "自动隐藏短信验证码、银行卡与身份证数字",
+                title = "Hide codes & private numbers while reading",
+                subtitle = "Auto-hides SMS codes, bank card and ID numbers",
                 checked = hideOtp,
                 onCheckedChange = { app.settings.setNotificationReadoutHideOtp(it) },
             )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("播报语速", style = SolType.Micro.copy(fontSize = 12.5.sp), color = palette.ink2)
+                    Text("Readout speed", style = SolType.Micro.copy(fontSize = 12.5.sp), color = palette.ink2)
                     Text("${"%.2f".format(readoutSpeed)}×", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = palette.blue)
                 }
                 Slider(
@@ -2324,7 +2065,7 @@ private fun OrbitSettingsNotifyReadoutSheet(
                 )
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(45 to "简短 45字", 90 to "标准 90字", 180 to "完整 180字").forEach { (cap, lbl) ->
+                listOf(45 to "Short · 45 chars", 90 to "Standard · 90 chars", 180 to "Full · 180 chars").forEach { (cap, lbl) ->
                     FilterChip(
                         selected = maxChars == cap,
                         onClick = { app.settings.setNotificationReadoutMaxChars(cap) },
@@ -2349,8 +2090,8 @@ private fun OrbitSettingsNotifyReadoutSheet(
                     blockedKeywordsInput = it
                     app.settings.setNotificationReadoutBlockedKeywords(it)
                 },
-                label = { Text("屏蔽关键词（命中自动跳过）") },
-                placeholder = { Text("如：广告, 推广, 抽奖, 群公告") },
+                label = { Text("Blocked keywords (auto-skipped on match)") },
+                placeholder = { Text("e.g. ads, promos, lotteries, group notices") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
@@ -2367,7 +2108,7 @@ private fun OrbitSettingsNotifyReadoutSheet(
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(
-                        if (noticeSpeaking) "停止播报" else "试听语音播报",
+                        if (noticeSpeaking) "Stop readout" else "Preview voice readout",
                         style = SolType.BodyStrong.copy(fontSize = 13.5.sp),
                         color = if (noticeSpeaking) palette.red else palette.onBlue,
                         textAlign = TextAlign.Center,
@@ -2382,15 +2123,14 @@ private fun OrbitSettingsNotifyReadoutSheet(
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(if (listenerGranted) "权限已开 ✓" else "授权通知读取", fontSize = 13.5.sp, maxLines = 1, softWrap = false)
+                    Text(if (listenerGranted) "Permission granted ✓" else "Grant notification reading", fontSize = 13.5.sp, maxLines = 1, softWrap = false)
                 }
             }
 
             HorizontalDivider(color = palette.hairline)
-            OrbitSwitchRow(palette, "主动智能提醒推送", "任务完成与定时结果及时通知", proactive) { app.settings.setPersonalProactiveNotifications(it) }
-            OrbitSwitchRow(palette, "自动检测新版本更新", "发现新版本时自动弹窗提醒并流畅升级", autoOta) { app.settings.setAutoOtaUpdate(it) }
+            OrbitSwitchRow(palette, "Proactive smart reminders", "Task completions and scheduled results notified promptly", proactive) { app.settings.setPersonalProactiveNotifications(it) }
             TextButton(onClick = onOpenPermissionsHub, modifier = Modifier.align(Alignment.End)) {
-                Text("系统权限中心 ›")
+                Text("System permission center ›")
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -2434,17 +2174,17 @@ private fun OrbitSettingsExecutionSheet(
                 .testTag("orbit-execution-settings-sheet"),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("虚拟屏与任务自动化", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium), color = palette.ink)
-            OrbitSwitchRow(palette, "后台独立虚拟屏执行", "独立副屏执行 + 输入法隔离，绝不打断主屏打字", bgVDisplay) { app.settings.setBackgroundVirtualDisplay(it) }
+            Text("Virtual display & task automation", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium), color = palette.ink)
+            OrbitSwitchRow(palette, "Background virtual display execution", "Separate second screen + input isolation, never interrupts main-screen typing", bgVDisplay) { app.settings.setBackgroundVirtualDisplay(it) }
             OrbitSwitchRow(
                 palette = palette,
-                title = "系统零动画极速模式",
+                title = "Zero-animation turbo mode",
                 subtitle = when {
                     zeroAnimHint != null -> zeroAnimHint!!
-                    zeroAnimTurbo && zeroAnimActive -> "已生效（系统过渡缩放 0x · 关闭将自动恢复你手机原始动画）"
-                    zeroAnimTurbo && bgConnected -> "已开启 · 无线调试已就绪（执行任务时自动切换 0x 极速；关闭恢复原动画）"
-                    zeroAnimTurbo && !bgConnected -> "已开启（连接无线调试助手后自动生效；关闭则保持系统原动画）"
-                    else -> "已关闭 · 保留手机系统原有过渡与窗口动画"
+                    zeroAnimTurbo && zeroAnimActive -> "Active (system transition scale 0x · turning off restores your phone's original animation)"
+                    zeroAnimTurbo && bgConnected -> "On · wireless debugging ready (switches to 0x turbo during tasks; restores original animation when off)"
+                    zeroAnimTurbo && !bgConnected -> "On (takes effect once the wireless debugging helper connects; keeps system animation when off)"
+                    else -> "Off · keeps your phone's original transition and window animations"
                 },
                 checked = zeroAnimTurbo,
                 onCheckedChange = { enabled ->
@@ -2468,10 +2208,10 @@ private fun OrbitSettingsExecutionSheet(
                     }
                 },
             )
-            OrbitSwitchRow(palette, "全局悬浮胶囊", "其他应用内随时一键唤起 Sol Next", capsule) { app.session.setCapsuleEnabled(it) }
-            OrbitSwitchRow(palette, "任务期间屏幕常亮", "长链路任务不息屏不中断", keepOn) { app.settings.setKeepScreenOnDuringTask(it) }
-            OrbitSwitchRow(palette, "主屏防误触护盾", "防止执行期间误触打断步骤", touchGuard) { app.settings.setTouchGuardDuringTask(it) }
-            OrbitSwitchRow(palette, "全自动极客模式", "跳过中低风险弹窗拦截，极速连续推进", autopilot) { app.settings.setFullAutopilotMode(it) }
+            OrbitSwitchRow(palette, "Floating capsule everywhere", "Wake Sol Next with one tap inside any app", capsule) { app.session.setCapsuleEnabled(it) }
+            OrbitSwitchRow(palette, "Keep screen on during tasks", "Long task chains never sleep or break", keepOn) { app.settings.setKeepScreenOnDuringTask(it) }
+            OrbitSwitchRow(palette, "Main-screen touch guard", "Stops accidental touches breaking a run", touchGuard) { app.settings.setTouchGuardDuringTask(it) }
+            OrbitSwitchRow(palette, "Full autopilot geek mode", "Skips low/medium-risk pop-up blocks, pushes ahead fast", autopilot) { app.settings.setFullAutopilotMode(it) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
                     onClick = onOpenRoutines,
@@ -2479,7 +2219,7 @@ private fun OrbitSettingsExecutionSheet(
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("管理已安排任务", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    Text("Manage scheduled tasks", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(
                     onClick = onOpenPermissionsHub,
@@ -2487,7 +2227,7 @@ private fun OrbitSettingsExecutionSheet(
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("权限与无线调试", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    Text("Permissions & wireless debugging", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -2517,18 +2257,18 @@ private fun OrbitSettingsPrivacySheet(
             modifier = Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("已保存的信息与隐私安全", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium), color = palette.ink)
-            OrbitSwitchRow(palette, "端侧隐私脱敏防火墙", "发往云端前自动本地脱敏身份证、银行卡与密钥", fw) { app.settings.setPrivacyFirewall(it) }
-            OrbitSwitchRow(palette, "允许自动执行微信操作", "关闭时每次操作微信先向你确认", wechat) { app.settings.setAllowSensitiveWechat(it) }
-            OrbitSwitchRow(palette, "允许自动执行系统敏感设置", "关闭时系统敏感修改前先询问", sys) { app.settings.setAllowSensitiveSystemOps(it) }
-            OrbitSwitchRow(palette, "允许自动执行支付相关操作", "强烈建议关闭，支付由你亲手确认", pay) { app.settings.setAllowSensitivePayment(it) }
+            Text("Saved info & privacy safety", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium), color = palette.ink)
+            OrbitSwitchRow(palette, "On-device privacy redaction firewall", "Auto-redacts ID, bank card and key data locally before anything leaves the phone", fw) { app.settings.setPrivacyFirewall(it) }
+            OrbitSwitchRow(palette, "Allow automatic WeChat actions", "When off, every WeChat action asks you first", wechat) { app.settings.setAllowSensitiveWechat(it) }
+            OrbitSwitchRow(palette, "Allow automatic sensitive system changes", "When off, sensitive system changes ask first", sys) { app.settings.setAllowSensitiveSystemOps(it) }
+            OrbitSwitchRow(palette, "Allow automatic payment actions", "Strongly recommended off — payments confirmed by your own hand", pay) { app.settings.setAllowSensitivePayment(it) }
             Surface(
                 onClick = onOpenMemory,
                 shape = SolShapes.Pill,
                 color = palette.blue,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("管理已保存的信息与记忆库 ›", style = SolType.BodyStrong.copy(fontSize = 14.5.sp), color = palette.onBlue, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 12.dp))
+                Text("Manage saved info & memory ›", style = SolType.BodyStrong.copy(fontSize = 14.5.sp), color = palette.onBlue, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 12.dp))
             }
             Spacer(Modifier.height(10.dp))
         }
@@ -2541,15 +2281,12 @@ private fun OrbitSettingsAppearanceSheet(
     palette: OrbitPalette,
     app: SolNextApp,
     onDismiss: () -> Unit,
-    onOpenThemeStudio: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
 ) {
     val themeMode by app.settings.themeMode.collectAsState()
     val uiThemePresetId by app.settings.uiThemePreset.collectAsState()
     val uiVisualStyleId by app.settings.uiVisualStyle.collectAsState()
     val lang by app.settings.appLanguage.collectAsState()
-    val otaState by app.otaManager.state.collectAsState()
-    val scope = rememberCoroutineScope()
     var showHardwareCard by remember { mutableStateOf(false) }
     val activePreset = remember(uiThemePresetId) { ai.sol.next.ui.theme.SolThemePreset.fromId(uiThemePresetId) }
     val activeStyle = remember(uiVisualStyleId) { ai.sol.next.ui.theme.SolUiStyle.fromId(uiVisualStyleId) }
@@ -2567,37 +2304,10 @@ private fun OrbitSettingsAppearanceSheet(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("外观、多语言与关于", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium), color = palette.ink)
-            Surface(
-                onClick = onOpenThemeStudio,
-                shape = RoundedCornerShape(16.dp),
-                color = palette.blueContainer,
-                border = BorderStroke(0.75.dp, palette.blue.copy(alpha = 0.30f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "光学主题与界面风格工坊",
-                            style = SolType.BodyStrong.copy(fontSize = 14.sp),
-                            color = palette.onBlueContainer,
-                        )
-                        Text(
-                            text = "当前：${activePreset.displayNameZh} · ${activeStyle.displayNameZh}（12 套 OKLCH 原创光学主题）",
-                            style = SolType.Micro.copy(fontSize = 11.5.sp),
-                            color = palette.onBlueContainer.copy(alpha = 0.85f),
-                        )
-                    }
-                    Text("去挑选 ›", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = palette.onBlueContainer)
-                }
-            }
-            Text("外观主题", style = SolType.Micro.copy(fontSize = 12.5.sp), color = palette.ink3)
+            Text("Appearance, languages & about", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium), color = palette.ink)
+            Text("Appearance theme", style = SolType.Micro.copy(fontSize = 12.5.sp), color = palette.ink3)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("light" to "浅色", "dark" to "深色", "system" to "跟随系统").forEach { (code, lbl) ->
+                listOf("light" to "Light", "dark" to "Dark", "system" to "Follow system").forEach { (code, lbl) ->
                     FilterChip(
                         selected = themeMode == code,
                         onClick = { app.settings.setThemeMode(code) },
@@ -2606,7 +2316,7 @@ private fun OrbitSettingsAppearanceSheet(
                     )
                 }
             }
-            Text("应用与回复语言", style = SolType.Micro.copy(fontSize = 12.5.sp), color = palette.ink3)
+            Text("App & reply language", style = SolType.Micro.copy(fontSize = 12.5.sp), color = palette.ink3)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2614,8 +2324,8 @@ private fun OrbitSettingsAppearanceSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 listOf(
-                    "auto" to "跟随系统",
-                    "zh-CN" to "简体中文",
+                    "auto" to "Follow system",
+                    "zh-CN" to "Simplified Chinese",
                     "en" to "English",
                     "ja" to "日本語",
                     "ko" to "한국어",
@@ -2637,43 +2347,13 @@ private fun OrbitSettingsAppearanceSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("版本与软件更新", style = SolType.BodyStrong.copy(fontSize = 14.sp), color = palette.ink)
-                            Text(
-                                text = when {
-                                    otaState.hasAvailableUpdate && otaState.info != null ->
-                                        "发现新版本 v${otaState.info!!.latestVersion} · 点击查看更新内容"
-                                    otaState.checking -> "正在检查最新版本…"
-                                    else -> "当前版本 v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
-                                },
-                                style = SolType.Micro.copy(fontSize = 12.sp),
-                                color = palette.ink3,
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                if (otaState.hasAvailableUpdate) {
-                                    onDismiss()
-                                    app.otaManager.reopenUpdatePopup()
-                                } else {
-                                    scope.launch { app.otaManager.checkForUpdates(manual = true) }
-                                }
-                            },
-                            shape = SolShapes.Pill,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                text = if (otaState.hasAvailableUpdate) "立即更新" else if (otaState.checking) "检查中…" else "检查更新",
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Version", style = SolType.BodyStrong.copy(fontSize = 14.sp), color = palette.ink)
+                        Text(
+                            text = "Current version v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                            style = SolType.Micro.copy(fontSize = 12.sp),
+                            color = palette.ink3,
+                        )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2684,14 +2364,14 @@ private fun OrbitSettingsAppearanceSheet(
                             shape = SolShapes.Pill,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("关于与联系作者", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
+                            Text("About & contact the author", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
                         }
                         OutlinedButton(
                             onClick = { showHardwareCard = !showHardwareCard },
                             shape = SolShapes.Pill,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text(if (showHardwareCard) "收起本机自检" else "本机加速自检", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
+                            Text(if (showHardwareCard) "Hide device self-check" else "Device acceleration self-check", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -2711,11 +2391,11 @@ private fun OrbitSettingsAppearanceSheet(
 private fun asrProviderShortLabel(provider: SolAsrProvider): String = when (provider) {
     SolAsrProvider.GROQ_WHISPER_TURBO -> "Groq Whisper v3 Turbo"
     SolAsrProvider.OPENAI_GPT4O_TRANSCRIBE -> "OpenAI gpt-4o-transcribe"
-    SolAsrProvider.ALIYUN_FUNASR -> "阿里云 Fun-ASR"
+    SolAsrProvider.ALIYUN_FUNASR -> "Alibaba Cloud Fun-ASR"
     SolAsrProvider.DEEPGRAM_NOVA3 -> "Deepgram Nova-3"
-    SolAsrProvider.DOUBAO_STREAMING -> "豆包流式"
-    SolAsrProvider.CUSTOM_OPENAI_COMPAT -> "自定义兼容"
-    SolAsrProvider.SYSTEM_NATIVE -> "手机系统识别"
+    SolAsrProvider.DOUBAO_STREAMING -> "Doubao streaming"
+    SolAsrProvider.CUSTOM_OPENAI_COMPAT -> "Custom compatible"
+    SolAsrProvider.SYSTEM_NATIVE -> "Phone system recognition"
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -2726,7 +2406,6 @@ private fun OrbitSettingsRealtimeVoiceSheet(
     onDismiss: () -> Unit,
 ) {
     LaunchedEffect(app) {
-        SolDynamicIslandPrefs.hydrate(app)
         withContext(Dispatchers.IO) {
             SolSenseVoiceModelManager.refreshStatus(app)
         }
@@ -2734,8 +2413,6 @@ private fun OrbitSettingsRealtimeVoiceSheet(
 
     val svStatus by SolSenseVoiceModelManager.status.collectAsState()
     val cfg by app.realtimeVoicePrefs.state.collectAsState()
-    val petState by app.starPet.state.collectAsState()
-    val dynamicIslandEnabled by SolDynamicIslandPrefs.enabledFlow.collectAsState()
 
     var customHotwords by remember { mutableStateOf(SolAsrHotwordCorrector.getHotwords(app)) }
     var hotwordDraft by remember { mutableStateOf("") }
@@ -2795,12 +2472,12 @@ private fun OrbitSettingsRealtimeVoiceSheet(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "语音识别与实时语音工坊",
+                    text = "Speech & realtime voice workshop",
                     style = SolType.Title.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
                     color = palette.ink,
                 )
                 Text(
-                    text = "端侧 SenseVoice-Small Pro · 云端顶配 BYOK ASR · 手机内置自然 TTS · 3D 伴生联动",
+                    text = "On-device SenseVoice-Small Pro · top cloud BYOK ASR · built-in natural phone TTS",
                     style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
                     color = palette.ink3,
                 )
@@ -2860,14 +2537,14 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "SenseVoice Pro 端侧识别",
+                                text = "SenseVoice Pro on-device recognition",
                                 style = SolType.BodyStrong.copy(fontSize = 15.5.sp),
                                 color = palette.ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "Rust 自研声学前端 · 零三方壳",
+                                text = "Rust in-house acoustic frontend · no third-party shell",
                                 style = SolType.Micro.copy(fontSize = 12.sp),
                                 color = palette.ink3,
                                 maxLines = 1,
@@ -2875,15 +2552,15 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                             )
                         }
                         val (svBadgeText, svBadgeFg, svBadgeBg) = when (val st = svStatus) {
-                            is SenseVoiceModelStatus.READY -> Triple("已就绪 · Rust 前端", palette.green, palette.greenSoft)
+                            is SenseVoiceModelStatus.READY -> Triple("Ready · Rust frontend", palette.green, palette.greenSoft)
                             is SenseVoiceModelStatus.DOWNLOADING -> Triple(
-                                "下载中 ${(st.progress * 100f).toInt().coerceIn(0, 100)}%",
+                                "Downloading ${(st.progress * 100f).toInt().coerceIn(0, 100)}%",
                                 palette.onBlueContainer,
                                 palette.blueContainer,
                             )
-                            is SenseVoiceModelStatus.VERIFYING -> Triple("SHA-256 校验中", palette.amber, palette.amberSoft)
-                            is SenseVoiceModelStatus.ERROR -> Triple("下载中断", palette.red, palette.redSoft)
-                            else -> Triple("未下载 · 228MB", palette.ink2, palette.surfaceHigh)
+                            is SenseVoiceModelStatus.VERIFYING -> Triple("SHA-256 verifying", palette.amber, palette.amberSoft)
+                            is SenseVoiceModelStatus.ERROR -> Triple("Download interrupted", palette.red, palette.redSoft)
+                            else -> Triple("Not downloaded · 228MB", palette.ink2, palette.surfaceHigh)
                         }
                         Text(
                             text = svBadgeText,
@@ -2899,7 +2576,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                     }
 
                     Text(
-                        text = "Rust 1.49ms Fbank + 降噪 AGC + 伪流式 + 热词纠偏 + 情绪联动 3D 宠",
+                        text = "Rust 1.49ms Fbank + noise-reduction AGC + pseudo-streaming + hotword correction",
                         style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
                         color = palette.ink2,
                     )
@@ -2964,7 +2641,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                     onClick = {
                                         SolSenseVoiceModelManager.cancelDownload()
                                         statusTipIsError = false
-                                        statusTip = "已暂停下载（保留断点缓存，下次点击可续传）"
+                                        statusTip = "Download paused (resume point kept — tap to resume next time)"
                                     },
                                     containerColor = palette.surfaceHigh,
                                     contentColor = palette.ink,
@@ -2976,7 +2653,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                         .testTag("orbit-sensevoice-cancel-btn"),
                                 ) {
                                     Text(
-                                        text = "取消下载（保留断点）",
+                                        text = "Cancel download (keep resume point)",
                                         style = SolType.BodyStrong.copy(fontSize = 13.5.sp),
                                     )
                                 }
@@ -2994,7 +2671,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                         .clip(SolShapes.Pill),
                                 )
                                 Text(
-                                    text = "正在执行 SHA-256 模型完整性校验，请稍候…",
+                                    text = "Running SHA-256 model integrity check, please wait…",
                                     style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                                     color = palette.ink2,
                                 )
@@ -3008,7 +2685,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    text = "✓ 已本地部署（228.5 MB）· 断网可秒级识别",
+                                    text = "✓ Deployed locally (228.5 MB) · instant recognition offline",
                                     style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                                     color = palette.green,
                                     modifier = Modifier.weight(1f),
@@ -3017,7 +2694,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                     onClick = {
                                         SolSenseVoiceModelManager.deleteModel(app)
                                         statusTipIsError = false
-                                        statusTip = "已删除端侧 SenseVoice 模型并释放约 228.5 MB 存储空间"
+                                        statusTip = "On-device SenseVoice model deleted, about 228.5 MB freed"
                                     },
                                     containerColor = palette.redSoft,
                                     contentColor = palette.red,
@@ -3027,7 +2704,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                     modifier = Modifier.testTag("orbit-sensevoice-delete-btn"),
                                 ) {
                                     Text(
-                                        text = "删除释放空间",
+                                        text = "Delete to free space",
                                         style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                         maxLines = 1,
                                         softWrap = false,
@@ -3039,7 +2716,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                         else -> {
                             if (svError != null) {
                                 Text(
-                                    text = "上次下载异常：${svError.message}（点击下方可从断点续传）",
+                                    text = "Last download failed: ${svError.message} (tap below to resume from the breakpoint)",
                                     style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 17.sp),
                                     color = palette.red,
                                 )
@@ -3061,7 +2738,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                     .testTag("orbit-sensevoice-download-btn"),
                             ) {
                                 Text(
-                                    text = if (svError != null) "断点续传端侧强识别模型（国内高速）" else "下载端侧强识别模型（国内高速）",
+                                    text = if (svError != null) "Resume the on-device recognition model (fast local servers)" else "Download the on-device recognition model (fast local servers)",
                                     style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -3075,12 +2752,12 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                     // 自定义识别热词
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "自定义识别热词",
+                            text = "Custom recognition hotwords",
                             style = SolType.BodyStrong.copy(fontSize = 14.sp),
                             color = palette.ink,
                         )
                         Text(
-                            text = "支持专有名词、同事人名或「标准词=常见误识」格式，端侧识别后自动实时纠偏。",
+                            text = "Supports proper nouns, colleagues' names, or the “standard word = common mishearing” format — auto-corrected live after on-device recognition.",
                             style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 17.sp),
                             color = palette.ink3,
                         )
@@ -3096,7 +2773,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                             SolAsrHotwordCorrector.removeHotword(app, hw)
                                             customHotwords = SolAsrHotwordCorrector.getHotwords(app)
                                             statusTipIsError = false
-                                            statusTip = "已移除识别热词「$hw」"
+                                            statusTip = "Removed recognition hotword “$hw”"
                                         },
                                         shape = SolShapes.Pill,
                                         color = palette.blueContainer.copy(alpha = 0.65f),
@@ -3121,7 +2798,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                             }
                         } else {
                             Text(
-                                text = "已内置 Sol Next、灵狐朔、云豚悠、DeepSeek 等领域热词，可随时追加你的专属词汇。",
+                                text = "Built-in hotwords cover Sol Next, 灵狐朔, 云豚悠, DeepSeek and more — add your own any time.",
                                 style = SolType.Micro.copy(fontSize = 12.sp),
                                 color = palette.ink3,
                             )
@@ -3134,7 +2811,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                             OutlinedTextField(
                                 value = hotwordDraft,
                                 onValueChange = { hotwordDraft = it.take(64) },
-                                placeholder = { Text("输入人名或专有名词", fontSize = 13.sp) },
+                                placeholder = { Text("Enter a name or proper noun", fontSize = 13.sp) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
@@ -3148,7 +2825,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                         customHotwords = SolAsrHotwordCorrector.getHotwords(app)
                                         hotwordDraft = ""
                                         statusTipIsError = false
-                                        statusTip = "✓ 已添加识别热词「$clean」"
+                                        statusTip = "✓ Added recognition hotword “$clean”"
                                     }
                                 },
                                 enabled = hotwordDraft.isNotBlank(),
@@ -3160,7 +2837,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                 modifier = Modifier.testTag("orbit-asr-hotword-add-btn"),
                             ) {
                                 Text(
-                                    text = "+ 添加热词",
+                                    text = "+ Add hotword",
                                     style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
                                     maxLines = 1,
                                     softWrap = false,
@@ -3200,18 +2877,18 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "云端顶配 BYOK ASR",
+                                text = "Top cloud BYOK ASR",
                                 style = SolType.BodyStrong.copy(fontSize = 15.5.sp),
                                 color = palette.ink,
                             )
                             Text(
-                                text = "可选接入 · 无密钥或弱网时系统识别自动兜底",
+                                text = "Optional · system recognition steps in with no key or weak network",
                                 style = SolType.Micro.copy(fontSize = 12.sp),
                                 color = palette.ink3,
                             )
                         }
                         Text(
-                            text = if (cfg.hasCloudAsrConfigured) "已配置 ✓" else "系统兜底",
+                            text = if (cfg.hasCloudAsrConfigured) "Configured ✓" else "System fallback",
                             style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                             color = if (cfg.hasCloudAsrConfigured) palette.green else palette.ink2,
                             maxLines = 1,
@@ -3289,7 +2966,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                     )
                                     asrKeyDraft = ""
                                     statusTipIsError = false
-                                    statusTip = "✓ 已切回手机系统内置语音识别（免 API Key）"
+                                    statusTip = "✓ Switched back to the phone's built-in speech recognition (no API key)"
                                 },
                                 containerColor = palette.blueContainer,
                                 contentColor = palette.onBlueContainer,
@@ -3298,11 +2975,11 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text("切换为手机系统识别（免 Key）", style = SolType.BodyStrong.copy(fontSize = 13.5.sp))
+                                Text("Switch to phone system recognition (no key)", style = SolType.BodyStrong.copy(fontSize = 13.5.sp))
                             }
                         } else {
                             Text(
-                                text = "✓ 当前默认使用手机系统内置识别，无需任何云端密钥",
+                                text = "✓ Currently using the phone's built-in recognition by default — no cloud key needed",
                                 style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                                 color = palette.green,
                             )
@@ -3311,12 +2988,12 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                         OutlinedTextField(
                             value = asrKeyDraft,
                             onValueChange = { asrKeyDraft = it },
-                            label = { Text("API Key（Android Keystore 硬件加密）") },
+                            label = { Text("API Key (Android Keystore hardware encryption)") },
                             singleLine = true,
                             visualTransformation = if (showAsrKey) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
                                 TextButton(onClick = { showAsrKey = !showAsrKey }) {
-                                    Text(if (showAsrKey) "隐藏" else "显示", fontSize = 12.sp, color = palette.blue)
+                                    Text(if (showAsrKey) "Hide" else "Show", fontSize = 12.sp, color = palette.blue)
                                 }
                             },
                             shape = RoundedCornerShape(14.dp),
@@ -3325,7 +3002,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                         OutlinedTextField(
                             value = asrUrlDraft,
                             onValueChange = { asrUrlDraft = it },
-                            label = { Text("Base URL / 转写接口地址") },
+                            label = { Text("Base URL / transcription endpoint") },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
@@ -3333,7 +3010,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                         OutlinedTextField(
                             value = asrModelDraft,
                             onValueChange = { asrModelDraft = it },
-                            label = { Text("ASR 模型 ID") },
+                            label = { Text("ASR model ID") },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
@@ -3352,9 +3029,9 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                     )
                                     statusTipIsError = !ok
                                     statusTip = if (ok) {
-                                        "✓ 已硬件加密保存云端 ASR：${asrProviderShortLabel(selectedAsrProvider)}"
+                                        "✓ Cloud ASR saved with hardware encryption: ${asrProviderShortLabel(selectedAsrProvider)}"
                                     } else {
-                                        "请填写有效的接口地址与 API Key"
+                                        "Enter a valid endpoint and API Key"
                                     }
                                 },
                                 containerColor = palette.blue,
@@ -3366,7 +3043,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                     .weight(1f)
                                     .testTag("orbit-cloud-asr-save-btn"),
                             ) {
-                                Text("保存云端 ASR", style = SolType.BodyStrong.copy(fontSize = 14.sp))
+                                Text("Save cloud ASR", style = SolType.BodyStrong.copy(fontSize = 14.sp))
                             }
                             if (cfg.hasCloudAsrConfigured) {
                                 Sol3DFloatingPill(
@@ -3375,7 +3052,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                         selectedAsrProvider = SolAsrProvider.SYSTEM_NATIVE
                                         asrKeyDraft = ""
                                         statusTipIsError = false
-                                        statusTip = "已清除云端 ASR 密钥，自动使用端侧与系统识别"
+                                        statusTip = "Cloud ASR key cleared — on-device and system recognition take over"
                                     },
                                     containerColor = palette.surfaceHigh,
                                     contentColor = palette.ink2,
@@ -3383,7 +3060,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                     extruded = false,
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                                 ) {
-                                    Text("清除", style = SolType.Micro.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
+                                    Text("Clear", style = SolType.Micro.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
                                 }
                             }
                         }
@@ -3420,12 +3097,12 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "语音播报 TTS",
+                                text = "Voice broadcast TTS",
                                 style = SolType.BodyStrong.copy(fontSize = 15.5.sp),
                                 color = palette.ink,
                             )
                             Text(
-                                text = "默认：手机内置系统自然 TTS（0 体积 · 零延迟）",
+                                text = "Default: built-in system natural phone TTS (0 MB · zero latency)",
                                 style = SolType.Micro.copy(fontSize = 12.sp),
                                 color = palette.green,
                             )
@@ -3438,7 +3115,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("播报语速", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = palette.ink2)
+                            Text("Readout speed", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = palette.ink2)
                             Text(
                                 text = String.format(Locale.US, "%.2f×", cfg.ttsSpeechRate),
                                 style = SolType.Micro.copy(
@@ -3461,16 +3138,16 @@ private fun OrbitSettingsRealtimeVoiceSheet(
 
                     OrbitSwitchRow(
                         palette = palette,
-                        title = "启用云端拟真 BYOK TTS",
-                        subtitle = "可选开启 OpenAI / CosyVoice / 豆包云端高拟真合成；断网自动回退手机内置 TTS",
+                        title = "Enable cloud lifelike BYOK TTS",
+                        subtitle = "Optionally enable OpenAI / CosyVoice / Doubao high-fidelity cloud synthesis; falls back to built-in phone TTS offline",
                         checked = cfg.cloudTtsEnabled,
                         onCheckedChange = { enabled ->
                             app.realtimeVoicePrefs.setCloudTtsEnabled(enabled)
                             statusTipIsError = false
                             statusTip = if (enabled) {
-                                "已展开云端拟真 BYOK TTS 配置（填写并保存后立即生效）"
+                                "Cloud lifelike BYOK TTS settings open (takes effect as soon as you fill in and save)"
                             } else {
-                                "已切回手机内置系统自然 TTS（0 体积 · 零延迟）"
+                                "Switched back to built-in system natural phone TTS (0 MB · zero latency)"
                             }
                         },
                     )
@@ -3482,8 +3159,8 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 listOf(
-                                    SolTtsProvider.OPENAI_COMPAT_TTS to "OpenAI / CosyVoice 兼容",
-                                    SolTtsProvider.DOUBAO_TTS to "豆包 / 火山 TTS",
+                                    SolTtsProvider.OPENAI_COMPAT_TTS to "OpenAI / CosyVoice compatible",
+                                    SolTtsProvider.DOUBAO_TTS to "Doubao / Volcano TTS",
                                 ).forEach { (prov, label) ->
                                     val selected = selectedTtsProvider == prov
                                     Surface(
@@ -3522,12 +3199,12 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                             OutlinedTextField(
                                 value = ttsKeyDraft,
                                 onValueChange = { ttsKeyDraft = it },
-                                label = { Text("API Key（本地硬件加密）") },
+                                label = { Text("API Key (local hardware encryption)") },
                                 singleLine = true,
                                 visualTransformation = if (showTtsKey) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
                                     TextButton(onClick = { showTtsKey = !showTtsKey }) {
-                                        Text(if (showTtsKey) "隐藏" else "显示", fontSize = 12.sp, color = palette.blue)
+                                        Text(if (showTtsKey) "Hide" else "Show", fontSize = 12.sp, color = palette.blue)
                                     }
                                 },
                                 shape = RoundedCornerShape(14.dp),
@@ -3548,7 +3225,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                 OutlinedTextField(
                                     value = ttsVoiceDraft,
                                     onValueChange = { ttsVoiceDraft = it },
-                                    label = { Text("Voice 音色") },
+                                    label = { Text("Voice") },
                                     singleLine = true,
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.weight(1f),
@@ -3569,7 +3246,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                             enabled = true,
                                         )
                                         statusTipIsError = !ok
-                                        statusTip = if (ok) "✓ 已加密保存并启用云端拟真 BYOK TTS" else "请填写有效的 Base URL 与 API Key"
+                                        statusTip = if (ok) "✓ Saved encrypted and enabled cloud lifelike BYOK TTS" else "Enter a valid Base URL and API Key"
                                     },
                                     containerColor = palette.blue,
                                     contentColor = palette.onBlue,
@@ -3580,14 +3257,14 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                         .weight(1f)
                                         .testTag("orbit-cloud-tts-save-btn"),
                                 ) {
-                                    Text("保存云端 TTS", style = SolType.BodyStrong.copy(fontSize = 14.sp))
+                                    Text("Save cloud TTS", style = SolType.BodyStrong.copy(fontSize = 14.sp))
                                 }
                                 Sol3DFloatingPill(
                                     onClick = {
                                         app.realtimeVoicePrefs.clearCloudTts()
                                         ttsKeyDraft = ""
                                         statusTipIsError = false
-                                        statusTip = "已恢复手机内置自然 TTS"
+                                        statusTip = "Restored built-in natural phone TTS"
                                     },
                                     containerColor = palette.surfaceHigh,
                                     contentColor = palette.ink2,
@@ -3595,80 +3272,11 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                     extruded = false,
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                                 ) {
-                                    Text("恢复默认", style = SolType.Micro.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
+                                    Text("Restore default", style = SolType.Micro.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
                                 }
                             }
                         }
                     }
-                }
-            }
-
-            // ── Card 4: 3D 活体宠物 · 灵动岛与悬浮窗控制 ─────────────────────────────
-            Sol3DSpatialCard(
-                shape = RoundedCornerShape(22.dp),
-                containerColor = palette.surface,
-                borderColor = palette.border,
-                isDark = palette.isDark,
-                accentTint = Color(petState.skin.accentHex),
-                elevation = if (palette.isDark) 5.dp else 8.dp,
-                contentPadding = PaddingValues(18.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("orbit-3d-pet-controls-card"),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Sol3DSculptedIconBadge(
-                            size = 38.dp,
-                            tint = Color(petState.skin.accentHex),
-                            isDark = palette.isDark,
-                            cornerRadius = 12.dp,
-                        ) {
-                            OrbitIcon(OrbitIconKind.GEM, Color(petState.skin.accentHex), 19.dp)
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "3D 活体宠物 · 灵动岛与悬浮窗控制",
-                                style = SolType.BodyStrong.copy(fontSize = 15.5.sp),
-                                color = palette.ink,
-                            )
-                            Text(
-                                text = "当前陪伴：${petState.skin.labelZh} · 语音情绪实时同步动作",
-                                style = SolType.Micro.copy(fontSize = 12.sp),
-                                color = palette.ink3,
-                            )
-                        }
-                    }
-
-                    OrbitSwitchRow(
-                        palette = palette,
-                        title = "顶部 3D 灵动岛（宠物来回踱步）",
-                        subtitle = "顶部胶囊展示 3D 宠物来回踱步、语音情绪互动与任务实时动态",
-                        checked = dynamicIslandEnabled,
-                        onCheckedChange = { enabled ->
-                            SolDynamicIslandPrefs.setEnabled(app, enabled)
-                            statusTipIsError = false
-                            statusTip = if (enabled) "✓ 已开启顶部 3D 灵动岛" else "已关闭顶部 3D 灵动岛"
-                        },
-                    )
-
-                    HorizontalDivider(thickness = 0.5.dp, color = palette.hairline)
-
-                    OrbitSwitchRow(
-                        palette = palette,
-                        title = "全局 3D 宠物悬浮窗（可随时关闭）",
-                        subtitle = "跨应用悬浮伴生宠物，关闭后立即隐藏且不占后台资源",
-                        checked = petState.floatingPetEnabled,
-                        onCheckedChange = { enabled ->
-                            app.starPet.setFloatingPetEnabled(enabled)
-                            statusTipIsError = false
-                            statusTip = if (enabled) "✓ 已开启全局 3D 宠物悬浮窗" else "已关闭全局 3D 宠物悬浮窗"
-                        },
-                    )
                 }
             }
 
@@ -3692,15 +3300,15 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "全双工实时语音 WebSocket（高级可选）",
+                                text = "Full-duplex realtime voice WebSocket (advanced, optional)",
                                 style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
                                 color = palette.ink,
                             )
                             Text(
                                 text = if (cfg.customRealtimeConfigured) {
-                                    "已配置直连通道（${cfg.model}）· 点击展开管理"
+                                    "Direct channel configured (${cfg.model}) · tap to manage"
                                 } else {
-                                    "可选直连 OpenAI Realtime / 通义千问 Omni / 豆包全双工"
+                                    "Optionally connect directly to OpenAI Realtime / Qwen Omni / Doubao duplex"
                                 },
                                 style = SolType.Micro.copy(fontSize = 12.sp),
                                 color = palette.ink3,
@@ -3748,16 +3356,16 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                             OutlinedTextField(
                                 value = endpointDraft,
                                 onValueChange = { endpointDraft = it },
-                                label = { Text("WebSocket 端点 (wss://...)") },
+                                label = { Text("WebSocket endpoint (wss://...)") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            if (selectedProto == ai.sol.next.calls.CallVoiceProtocol.VOLC_DUPLEX) {
+                            if (selectedProto == ai.sol.next.voice.SolRealtimeVoiceProtocol.VOLC_DUPLEX) {
                                 OutlinedTextField(
                                     value = appIdDraft,
                                     onValueChange = { appIdDraft = it },
-                                    label = { Text("火山引擎 AppID") },
+                                    label = { Text("Volcano Engine AppID") },
                                     singleLine = true,
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.fillMaxWidth(),
@@ -3768,7 +3376,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                 onValueChange = { apiKeyDraft = it },
                                 label = {
                                     Text(
-                                        if (selectedProto == ai.sol.next.calls.CallVoiceProtocol.VOLC_DUPLEX) {
+                                        if (selectedProto == ai.sol.next.voice.SolRealtimeVoiceProtocol.VOLC_DUPLEX) {
                                             "Access Key"
                                         } else {
                                             "API Key (sk-...)"
@@ -3779,7 +3387,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                 visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
                                     TextButton(onClick = { showApiKey = !showApiKey }) {
-                                        Text(if (showApiKey) "隐藏" else "显示", fontSize = 12.sp, color = palette.blue)
+                                        Text(if (showApiKey) "Hide" else "Show", fontSize = 12.sp, color = palette.blue)
                                     }
                                 },
                                 shape = RoundedCornerShape(14.dp),
@@ -3789,7 +3397,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                 OutlinedTextField(
                                     value = modelDraft,
                                     onValueChange = { modelDraft = it },
-                                    label = { Text("实时模型名") },
+                                    label = { Text("Realtime model name") },
                                     singleLine = true,
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.weight(1f),
@@ -3797,7 +3405,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                 OutlinedTextField(
                                     value = voiceDraft,
                                     onValueChange = { voiceDraft = it },
-                                    label = { Text("音色 / Speaker") },
+                                    label = { Text("Voice / Speaker") },
                                     singleLine = true,
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.weight(1f),
@@ -3816,7 +3424,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                             activateCustomMode = true,
                                         )
                                         statusTipIsError = !ok
-                                        statusTip = if (ok) "✓ 已加密保存并启用全双工实时语音服务" else "请检查 wss:// 地址与密钥格式后再保存"
+                                        statusTip = if (ok) "✓ Saved encrypted and enabled full-duplex realtime voice" else "Check the wss:// address and key format, then save"
                                     },
                                     containerColor = palette.blue,
                                     contentColor = palette.onBlue,
@@ -3825,7 +3433,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    Text("保存并启用", style = SolType.BodyStrong.copy(fontSize = 14.sp))
+                                    Text("Save & enable", style = SolType.BodyStrong.copy(fontSize = 14.sp))
                                 }
                                 if (cfg.customRealtimeConfigured) {
                                     Sol3DFloatingPill(
@@ -3833,7 +3441,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                             app.realtimeVoicePrefs.clearCustomRealtimeApi()
                                             apiKeyDraft = ""
                                             statusTipIsError = false
-                                            statusTip = "已清除全双工实时语音配置，切回智能优选"
+                                            statusTip = "Full-duplex realtime voice config cleared — back to smart pick"
                                         },
                                         containerColor = palette.surfaceHigh,
                                         contentColor = palette.ink2,
@@ -3841,7 +3449,7 @@ private fun OrbitSettingsRealtimeVoiceSheet(
                                         extruded = false,
                                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                                     ) {
-                                        Text("清除", style = SolType.Micro.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
+                                        Text("Clear", style = SolType.Micro.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
                                     }
                                 }
                             }
@@ -3893,7 +3501,7 @@ private fun OrbitSettingsDefaultAssistantSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "系统默认数字助手设置",
+                text = "System default assistant",
                 style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium),
                 color = palette.ink,
             )
@@ -3905,12 +3513,12 @@ private fun OrbitSettingsDefaultAssistantSheet(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = if (localDefaultHeld) "✓ Sol Next 已是系统默认数字助手" else "将 Sol Next 设为系统默认数字助手",
+                        text = if (localDefaultHeld) "✓ Sol Next is already the system default assistant" else "Set Sol Next as the system default assistant",
                         style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
                         color = if (localDefaultHeld) palette.green else palette.ink,
                     )
                     Text(
-                        text = "设置后，在任意界面长按电源键、从屏幕底角上滑或按耳机语音键，都能全局秒唤 Sol Next 与 3D 活体伴生伙伴。",
+                        text = "Once set, long-press the power button, swipe up from the bottom corner, or press your headset voice key anywhere to instantly wake Sol Next.",
                         style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
                         color = palette.ink2,
                     )
@@ -3931,12 +3539,12 @@ private fun OrbitSettingsDefaultAssistantSheet(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(if (localDefaultHeld) "前往系统更改默认助手" else "一键设为系统默认助手")
+                        Text(if (localDefaultHeld) "Go to system settings to change the default assistant" else "Set as system default assistant in one tap")
                     }
                 }
             }
 
-            Text("自选默认助手唤起动作", style = SolType.BodyStrong.copy(fontSize = 13.5.sp), color = palette.ink)
+            Text("Choose your own default-assistant wake action", style = SolType.BodyStrong.copy(fontSize = 13.5.sp), color = palette.ink)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ai.sol.next.os.SolDefaultAssistAction.entries.forEach { act ->
                     val active = selectedAction == act

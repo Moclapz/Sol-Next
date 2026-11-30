@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.plugins
 
@@ -148,7 +149,7 @@ class SolConnectorPluginStore(
     fun applyScannedConfigQr(rawText: String): Pair<Boolean, String> {
         val parsed = ai.sol.next.core.plugins.SolQrConnectorAuthClient.parseScannedConfigQr(rawText)
         if (parsed.isEmpty()) {
-            return false to "未识别到有效的飞书/企业微信配置二维码，请使用上方「生成二维码扫码连接」或核对二维码图片。"
+            return false to "No valid Lark / WeCom configuration QR code recognised — please use "Generate QR code to scan and connect" above, or check the QR image."
         }
         val channel = parsed["channel"].orEmpty()
         val feishuHook = parsed["webhook_url"] ?: parsed["feishu_webhook"].orEmpty()
@@ -171,7 +172,7 @@ class SolConnectorPluginStore(
                         receiveIdType = if (!parsed["open_id"].isNullOrBlank()) "open_id" else prev.receiveIdType,
                     )
                 }
-                true to "✓ 已从相册二维码导入飞书配置并加密保存！"
+                true to "✓ Lark configuration imported from the album QR code and saved encrypted!"
             }
             channel == "wechat" || channel == "wecom" || wecomHook.isNotBlank() -> {
                 updateWechat { prev ->
@@ -180,9 +181,9 @@ class SolConnectorPluginStore(
                         wecomWebhookUrl = wecomHook.ifBlank { prev.wecomWebhookUrl },
                     )
                 }
-                true to "✓ 已从相册二维码导入企业微信配置并加密保存！"
+                true to "✓ WeCom configuration imported from the album QR code and saved encrypted!"
             }
-            else -> false to "二维码内容不含已知的飞书或微信配置字段。"
+            else -> false to "The QR code content has no known Lark or WeChat configuration fields."
         }
     }
 
@@ -191,15 +192,15 @@ class SolConnectorPluginStore(
         val parts = mutableListOf<String>()
         if (cfg.wechatConnected) {
             parts += when {
-                cfg.wechatIlinkConnected -> "微信已扫码"
-                cfg.wecomConnected -> "企微已连"
-                else -> "微信已开"
+                cfg.wechatIlinkConnected -> "WeChat scanned"
+                cfg.wecomConnected -> "WeCom connected"
+                else -> "WeChat on"
             }
         }
         if (cfg.feishuConnected) {
-            parts += if (cfg.feishuQrConnected) "飞书已扫码" else "飞书已连"
+            parts += if (cfg.feishuQrConnected) "Lark scanned" else "Lark connected"
         }
-        return if (parts.isEmpty()) "未连接" else parts.joinToString(" · ")
+        return if (parts.isEmpty()) "Not connected" else parts.joinToString(" · ")
     }
 
     suspend fun pushToWechatIlink(title: String, content: String): SolConnectorPluginClient.PushResult {
@@ -208,7 +209,7 @@ class SolConnectorPluginStore(
             return SolConnectorPluginClient.PushResult(
                 ok = false,
                 channel = "wechat_ilink",
-                message = "尚未通过微信扫码连接，请先在「连接插件 › 连接微信」扫码完成授权。",
+                message = "Not connected via WeChat scan yet — please scan in "Connector plugins › Connect WeChat" to authorise first.",
             )
         }
         val body = buildString {
@@ -233,14 +234,14 @@ class SolConnectorPluginStore(
             return SolConnectorPluginClient.PushResult(
                 ok = false,
                 channel = "wecom",
-                message = "微信插件尚未开启，请在「设置 › 连接插件（微信 · 飞书）」开启。",
+                message = "The WeChat plugin is not on yet — please enable it in "Settings › Connector plugins (WeChat · Lark)".",
             )
         }
         if (!wc.hasWecomWebhook) {
             return SolConnectorPluginClient.PushResult(
                 ok = false,
                 channel = "wecom",
-                message = "尚未填写企业微信机器人 Webhook（如需直接发给个人微信联系人「${wc.defaultContact.ifBlank { "文件传输助手" }}」，可使用微信操作任务）。",
+                message = "No WeCom bot webhook entered yet (to send directly to personal WeChat contact "${wc.defaultContact.ifBlank { "File Transfer" }}", use a WeChat action task).",
             )
         }
         return client.sendWecomWebhook(
@@ -254,8 +255,8 @@ class SolConnectorPluginStore(
         val cfg = _config.value.feishu.copy(enabled = true)
         return client.pushFeishu(
             config = cfg,
-            title = "Sol Next 飞书插件连接成功",
-            markdownContent = "你好！这是来自 **Sol Next 9.0.5** 的连接测试卡片。\n\n- 凭据已通过本机 **Android KeyStore AES-256-GCM** 硬件加密存储\n- 后续可一键或自动把复杂任务报告推送到此飞书会话。",
+            title = "Sol Next Lark plugin connected",
+            markdownContent = "Hello! This is a connection test card from **Sol Next 9.0.5**.\n\n- Credentials are stored encrypted on this device with **Android KeyStore AES-256-GCM**\n- Complex task reports can later be pushed to this Lark session with one tap or automatically.",
         )
     }
 
@@ -263,8 +264,8 @@ class SolConnectorPluginStore(
         val url = _config.value.wechat.wecomWebhookUrl
         return client.sendWecomWebhook(
             webhookUrl = url,
-            title = "Sol Next 微信/企微插件连接成功",
-            markdownContent = "你好！这是来自 **Sol Next 9.0.5** 的企业微信机器人测试消息。\n\n- Webhook 已通过本机 **AES-256-GCM** 加密存储\n- 支持自动分段推送超长任务报告，永不丢字。",
+            title = "Sol Next WeChat / WeCom plugin connected",
+            markdownContent = "Hello! This is a WeCom bot test message from **Sol Next 9.0.5**.\n\n- The webhook is stored encrypted on this device with **AES-256-GCM**\n- Extra-long task reports are auto-split when pushed, so nothing is ever cut off.",
         )
     }
 
@@ -303,60 +304,60 @@ class SolConnectorPluginStore(
         val cfg = _config.value
         if (ch == "status" || act == "status") {
             return buildString {
-                appendLine("✓ 插件连接状态：")
-                appendLine("- 飞书插件：${if (cfg.feishuConnected) "已连接（${if (cfg.feishu.hasWebhook) "群机器人 Webhook" else "开放平台自建应用"}，自动推送=${if (cfg.feishu.autoPushReports) "开" else "关"}）" else "未配置"}")
-                appendLine("- 微信插件：${if (cfg.wechatConnected) "已开启（企微机器人=${if (cfg.wecomConnected) "已连接" else "未配置"}，默认微信联系人=${cfg.wechat.defaultContact.ifBlank { "文件传输助手" }}）" else "未配置"}")
+                appendLine("✓ Plugin connection status:")
+                appendLine("- Lark plugin: ${if (cfg.feishuConnected) \"Connected (${if (cfg.feishu.hasWebhook) \"group bot webhook\" else \"open-platform self-built app\"}, auto-push=${if (cfg.feishu.autoPushReports) \"on\" else \"off\"})\" else \"Not configured\"}")
+                appendLine("- WeChat plugin: ${if (cfg.wechatConnected) "On (WeCom bot=${if (cfg.wecomConnected) "connected" else "not configured"}, default WeChat contact=${cfg.wechat.defaultContact.ifBlank { "File Transfer" }})" else "Not configured"}")
             }.trim()
         }
         return when (ch) {
             "feishu", "lark", "飞书" -> {
                 val res = pushToFeishu(
-                    title = title.ifBlank { "Sol Next 任务报告" },
+                    title = title.ifBlank { "Sol Next task report" },
                     content = content,
                 )
                 res.message
             }
             "wecom", "qywx", "企业微信", "企微" -> {
                 val res = pushToWecom(
-                    title = title.ifBlank { "Sol Next 任务报告" },
+                    title = title.ifBlank { "Sol Next task report" },
                     content = content,
                 )
                 res.message
             }
             "wechat", "wx", "微信" -> {
                 if (cfg.wechatIlinkConnected && cfg.wechat.ilinkUserId.isNotBlank() && target.isBlank()) {
-                    val ilinkRes = pushToWechatIlink(title = title.ifBlank { "Sol Next 任务报告" }, content = content)
+                    val ilinkRes = pushToWechatIlink(title = title.ifBlank { "Sol Next task report" }, content = content)
                     if (ilinkRes.ok) return ilinkRes.message
                 }
                 if (cfg.wecomConnected && target.isBlank()) {
                     pushToWecom(
-                        title = title.ifBlank { "Sol Next 任务报告" },
+                        title = title.ifBlank { "Sol Next task report" },
                         content = content,
                     ).message
                 } else {
-                    val contact = target.ifBlank { cfg.wechat.defaultContact.ifBlank { "文件传输助手" } }
+                    val contact = target.ifBlank { cfg.wechat.defaultContact.ifBlank { "File Transfer" } }
                     if (cfg.wecomConnected) {
-                        val res = pushToWecom(title = title.ifBlank { "Sol Next 任务报告" }, content = content)
+                        val res = pushToWecom(title = title.ifBlank { "Sol Next task report" }, content = content)
                         if (res.ok) return res.message
                     }
-                    "微信插件提示：未配置企业微信 Webhook 或尚未在微信里与已扫码绑定的机器人发消息激活会话；若需直接发送到个人微信联系人「$contact」，请使用 app_open(app=\"微信\") 进入「$contact」并发送内容（将遵循安全确认设置）。"
+                    "WeChat plugin tip: no WeCom webhook configured, or you haven't messaged the scanned-and-bound bot in WeChat to activate the session; to send directly to personal WeChat contact "$contact", use app_open(app=\"WeChat\") to open "$contact" and send the content (following the security confirmation settings)."
                 }
             }
             "all", "both" -> {
                 val results = mutableListOf<String>()
                 if (cfg.feishuConnected) {
-                    results += "飞书：${pushToFeishu(title.ifBlank { "Sol Next 任务报告" }, content).message}"
+                    results += "Lark: ${pushToFeishu(title.ifBlank { "Sol Next task report" }, content).message}"
                 }
                 if (cfg.wecomConnected) {
-                    results += "企业微信：${pushToWecom(title.ifBlank { "Sol Next 任务报告" }, content).message}"
+                    results += "WeCom: ${pushToWecom(title.ifBlank { "Sol Next task report" }, content).message}"
                 }
                 if (results.isEmpty()) {
-                    "尚未配置任何已连接的飞书或企业微信推送插件，请在「设置 › 连接插件（微信 · 飞书）」配置。"
+                    "No connected Lark or WeCom push plugin is configured yet — please set one up in "Settings › Connector plugins (WeChat · Lark)"."
                 } else {
                     results.joinToString("\n")
                 }
             }
-            else -> "不支持的插件通道：$channel（支持 feishu | wechat | wecom | all | status）"
+            else -> "Unsupported plugin channel: $channel (supported: feishu | wechat | wecom | all | status)"
         }
     }
 

@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.canvas.v8
 
@@ -140,7 +141,7 @@ fun SolConnectorPluginsSheet(
         scope.launch {
             val decoded = withContext(Dispatchers.IO) { SolQrCodeUtil.decodeQrFromUri(context, uri) }
             if (decoded.isNullOrBlank()) {
-                statusBanner = false to "未在所选图片中识别到二维码，请换清晰截图重试。"
+                statusBanner = false to "No QR code found in the selected image — try a clearer screenshot."
             } else {
                 val (ok, msg) = app.connectorPlugins.applyScannedConfigQr(decoded)
                 statusBanner = ok to msg
@@ -160,7 +161,7 @@ fun SolConnectorPluginsSheet(
     fun startWechatQr() {
         wechatQrLoading = true
         wechatQrScanned = false
-        wechatQrStatusText = "正在向微信官方申请连接二维码…"
+        wechatQrStatusText = "Requesting a connection QR code from WeChat…"
         statusBanner = null
         scope.launch {
             val session = app.connectorPlugins.qrAuth.startWechatQrLogin()
@@ -176,14 +177,14 @@ fun SolConnectorPluginsSheet(
                 }
                 wechatQrSession = session
                 wechatQrBitmap = bmp
-                wechatQrStatusText = "⏳ 等待微信扫一扫…"
+                wechatQrStatusText = "⏳ Waiting for a WeChat scan…"
             }
         }
     }
 
     fun startFeishuQr() {
         feishuQrLoading = true
-        feishuQrStatusText = "正在向飞书官方申请扫码授权码…"
+        feishuQrStatusText = "Requesting a scan authorization code from Feishu…"
         statusBanner = null
         scope.launch {
             val session = app.connectorPlugins.qrAuth.beginFeishuQrRegistration(domain = feishuDomain)
@@ -199,7 +200,7 @@ fun SolConnectorPluginsSheet(
                 }
                 feishuQrSession = session
                 feishuQrBitmap = bmp
-                feishuQrStatusText = "⏳ 等待飞书扫码或本机点击授权…"
+                feishuQrStatusText = "⏳ Waiting for a Feishu scan or on-device authorization tap…"
             }
         }
     }
@@ -244,12 +245,12 @@ fun SolConnectorPluginsSheet(
             val poll = app.connectorPlugins.qrAuth.pollWechatQrStatus(sess.qrcode, sess.baseUrl)
             when (poll.state) {
                 SolQrConnectorAuthClient.WechatQrState.WAIT -> {
-                    wechatQrStatusText = "⏳ 等待微信扫一扫…"
+                    wechatQrStatusText = "⏳ Waiting for a WeChat scan…"
                     delay(800L)
                 }
                 SolQrConnectorAuthClient.WechatQrState.SCANNED -> {
                     wechatQrScanned = true
-                    wechatQrStatusText = "📱 已扫码！请在微信上点击「确认登录」…"
+                    wechatQrStatusText = "📱 Scanned! Tap “Confirm login” in WeChat…"
                     delay(800L)
                 }
                 SolQrConnectorAuthClient.WechatQrState.CONFIRMED -> {
@@ -259,11 +260,11 @@ fun SolConnectorPluginsSheet(
                     wechatQrBitmap = null
                     wechatQrScanned = false
                     wechatQrStatusText = ""
-                    statusBanner = true to "✓ 微信扫码连接成功！凭据已本机 AES-256 加密保存，实时收发通道已开启。"
+                    statusBanner = true to "✓ WeChat scan connected! Credentials saved on-device with AES-256 encryption, live send/receive channel open."
                     break
                 }
                 SolQrConnectorAuthClient.WechatQrState.EXPIRED -> {
-                    wechatQrStatusText = "⚠️ 二维码已过期，请点击「刷新二维码」"
+                    wechatQrStatusText = "⚠️ QR code expired — tap “Refresh QR code”"
                     break
                 }
                 SolQrConnectorAuthClient.WechatQrState.ERROR -> {
@@ -287,11 +288,11 @@ fun SolConnectorPluginsSheet(
             )
             when (poll.state) {
                 SolQrConnectorAuthClient.FeishuQrState.PENDING -> {
-                    feishuQrStatusText = "⏳ 等待飞书确认授权（配对码 ${sess.userCode}）…"
+                    feishuQrStatusText = "⏳ Waiting for Feishu to confirm authorization (pairing code ${sess.userCode})…"
                 }
                 SolQrConnectorAuthClient.FeishuQrState.SLOW_DOWN -> {
                     intervalMs = (intervalMs + 3_000L).coerceAtMost(20_000L)
-                    feishuQrStatusText = "⏳ 正在等待飞书授权确认…"
+                    feishuQrStatusText = "⏳ Waiting for Feishu authorization…"
                 }
                 SolQrConnectorAuthClient.FeishuQrState.AUTHORIZED -> {
                     app.connectorPlugins.applyFeishuQrLogin(poll)
@@ -302,24 +303,24 @@ fun SolConnectorPluginsSheet(
                     feishuQrSession = null
                     feishuQrBitmap = null
                     feishuQrStatusText = ""
-                    statusBanner = true to "✓ 飞书扫码连接成功！已自动签发并加密保存专属应用凭据，正在发送欢迎卡片…"
+                    statusBanner = true to "✓ Feishu scan connected! Your dedicated app credentials were issued and saved encrypted — sending a welcome card…"
                     if (poll.openId.isNotBlank()) {
                         val testRes = app.connectorPlugins.testFeishu()
                         statusBanner = testRes.ok to if (testRes.ok) {
-                            "✓ 飞书扫码连接成功，欢迎测试卡片已送达你的飞书！"
+                            "✓ Feishu scan connected — the welcome test card is in your Feishu!"
                         } else {
-                            "✓ 飞书已扫码授权成功（${testRes.message}）"
+                            "✓ Feishu scan authorized (${testRes.message})"
                         }
                     }
                     break
                 }
                 SolQrConnectorAuthClient.FeishuQrState.DENIED -> {
-                    feishuQrStatusText = "已取消飞书授权，可随时重新发起"
+                    feishuQrStatusText = "Feishu authorization cancelled — start again any time"
                     statusBanner = false to poll.message
                     break
                 }
                 SolQrConnectorAuthClient.FeishuQrState.EXPIRED -> {
-                    feishuQrStatusText = "⚠️ 飞书二维码已过期，请点击「刷新二维码」"
+                    feishuQrStatusText = "⚠️ Feishu QR code expired — tap “Refresh QR code”"
                     break
                 }
                 SolQrConnectorAuthClient.FeishuQrState.ERROR -> {
@@ -349,12 +350,12 @@ fun SolConnectorPluginsSheet(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = "扫码连接 · 微信与飞书",
+                    text = "Scan to connect · WeChat & Feishu",
                     style = SolType.Title.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
                     color = DawnTokens.Ink,
                 )
                 Text(
-                    text = "官方扫码一键直连 · 本机硬件 AES-256 加密存储",
+                    text = "Official scan-to-connect · on-device hardware AES-256 storage",
                     style = SolType.Micro.copy(fontSize = 11.5.sp),
                     color = DawnTokens.Ink3,
                 )
@@ -364,11 +365,11 @@ fun SolConnectorPluginsSheet(
                     .heightIn(min = 42.dp)
                     .clip(SolShapes.Pill)
                     .background(Color(0xFFEFF2F7))
-                    .dawnPressable(onClick = onDismiss, label = "收起", pressedScale = 0.92f)
+                    .dawnPressable(onClick = onDismiss, label = "Collapse", pressedScale = 0.92f)
                     .padding(horizontal = 14.dp, vertical = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("收起", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = DawnTokens.Ink2)
+                Text("Collapse", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = DawnTokens.Ink2)
             }
         }
 
@@ -382,7 +383,7 @@ fun SolConnectorPluginsSheet(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             PluginTabChip(
-                label = if (cfg.wechatIlinkConnected) "微信 · 已扫码" else if (cfg.wecomConnected) "微信 · 企微已连" else "微信扫码连接",
+                label = if (cfg.wechatIlinkConnected) "WeChat · scanned" else if (cfg.wecomConnected) "WeChat · WeCom connected" else "WeChat scan connect",
                 dotColor = if (cfg.wechatIlinkConnected || cfg.wecomConnected) DawnTokens.Green else Color(0xFF07C160),
                 selected = activeTab == 0,
                 modifier = Modifier.weight(1f),
@@ -392,7 +393,7 @@ fun SolConnectorPluginsSheet(
                 },
             )
             PluginTabChip(
-                label = if (cfg.feishuQrConnected) "飞书 · 已扫码" else if (cfg.feishuConnected) "飞书 · 已连" else "飞书扫码连接",
+                label = if (cfg.feishuQrConnected) "Feishu · scanned" else if (cfg.feishuConnected) "Feishu · connected" else "Feishu scan connect",
                 dotColor = if (cfg.feishuConnected) DawnTokens.Green else Color(0xFF3370FF),
                 selected = activeTab == 1,
                 modifier = Modifier.weight(1f),
@@ -444,7 +445,7 @@ fun SolConnectorPluginsSheet(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF07C160)))
                             Text(
-                                "微信已扫码连接（官方 iLink 通道）",
+                                "WeChat scan connected (official iLink channel)",
                                 style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
                                 color = DawnTokens.Green,
                                 modifier = Modifier.weight(1f),
@@ -452,16 +453,16 @@ fun SolConnectorPluginsSheet(
                         }
                         Text(
                             text = buildString {
-                                append("绑定标识：").append(cfg.wechat.ilinkBotId.ifBlank { "已授权会话" })
-                                append(" · 实时监听：").append(if (bridgeState.listening) "在线" else "待机")
-                                if (bridgeState.receivedCount > 0) append("（已收 ${bridgeState.receivedCount} 条）")
+                                append("Binding ID: ").append(cfg.wechat.ilinkBotId.ifBlank { "Authorized session" })
+                                append(" · Live listening: ").append(if (bridgeState.listening) "Online" else "Standby")
+                                if (bridgeState.receivedCount > 0) append("(${bridgeState.receivedCount} received)")
                             },
                             style = SolType.Micro.copy(fontSize = 12.sp),
                             color = DawnTokens.Ink2,
                         )
                         if (cfg.wechat.ilinkUserId.isBlank()) {
                             Text(
-                                "💡 提示：首次连接后，请在微信里向该机器人发一句「你好」，即可激活主动推送报告通道。",
+                                "💡 Tip: after connecting, send the bot a “Hello” in WeChat to activate proactive report push.",
                                 style = SolType.Micro.copy(fontSize = 11.5.sp, lineHeight = 17.sp),
                                 color = DawnTokens.Amber,
                             )
@@ -479,8 +480,8 @@ fun SolConnectorPluginsSheet(
                                             testing = true
                                             scope.launch {
                                                 val res = app.connectorPlugins.pushToWechatIlink(
-                                                    title = "Sol Next 微信扫码连接测试",
-                                                    content = "你好！这是来自 Sol Next 9.0.6 的微信直连测试消息，随时可在微信发消息操控手机或接收任务报告。",
+                                                    title = "Sol Next WeChat scan-connection test",
+                                                    content = "Hello! This is a test message from Sol Next 9.0.6's WeChat direct link — you can message here to control the phone or receive task reports any time.",
                                                 )
                                                 testing = false
                                                 statusBanner = res.ok to res.message
@@ -491,7 +492,7 @@ fun SolConnectorPluginsSheet(
                                     .padding(horizontal = 10.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(if (testing) "发送中…" else "发测试消息", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+                                Text(if (testing) "Sending…" else "Send test message", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
                             }
                             Box(
                                 Modifier
@@ -503,7 +504,7 @@ fun SolConnectorPluginsSheet(
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("重新扫码", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = DawnTokens.Ink)
+                                Text("Re-scan", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = DawnTokens.Ink)
                             }
                             Box(
                                 Modifier
@@ -514,21 +515,21 @@ fun SolConnectorPluginsSheet(
                                         onClick = {
                                             app.connectorPlugins.disconnectWechatIlink()
                                             app.wechatBridge.syncLifecycle()
-                                            statusBanner = true to "已断开微信扫码连接"
+                                            statusBanner = true to "WeChat scan connection disconnected"
                                         },
                                         pressedScale = 0.94f,
                                     )
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("断开", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Red)
+                                Text("Disconnect", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Red)
                             }
                         }
                     }
 
                     PluginSwitchRow(
-                        title = "微信发消息自动执行任务并回复",
-                        subtitle = "你在微信给绑定机器人发指令，手机 Sol Next 自动执行并把完整报告发回微信",
+                        title = "Message on WeChat to run tasks & get replies",
+                        subtitle = "Send commands to the linked bot on WeChat — Sol Next on your phone runs them and sends the full report back",
                         checked = wechatAutoExec,
                         onCheckedChange = { next ->
                             wechatAutoExec = next
@@ -536,8 +537,8 @@ fun SolConnectorPluginsSheet(
                         },
                     )
                     PluginSwitchRow(
-                        title = "手机任务完成自动推送报告到微信",
-                        subtitle = "复杂任务完成后自动发回你的个人微信（或企业微信）",
+                        title = "Finished phone tasks push reports to WeChat automatically",
+                        subtitle = "Complex tasks send their reports back to your personal WeChat (or WeCom) automatically",
                         checked = wechatAutoPush,
                         onCheckedChange = { next ->
                             wechatAutoPush = next
@@ -557,12 +558,12 @@ fun SolConnectorPluginsSheet(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            "微信扫一扫 · 一键直连 Sol Next",
+                            "WeChat scan · one-tap link to Sol Next",
                             style = SolType.BodyStrong.copy(fontSize = 15.sp),
                             color = DawnTokens.Ink,
                         )
                         Text(
-                            "基于微信官方 iLink 扫码登录协议，免手动填 Token，连上后既可把复杂任务报告秒推回微信，也可直接在微信发消息指挥手机。",
+                            "Built on WeChat's official iLink scan-login protocol — no manual token entry. Once linked, complex task reports push back to WeChat instantly, and you can command the phone by messaging on WeChat.",
                             style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 17.5.sp),
                             color = DawnTokens.Ink2,
                             textAlign = TextAlign.Center,
@@ -581,7 +582,7 @@ fun SolConnectorPluginsSheet(
                             ) {
                                 Image(
                                     bitmap = bmp.asImageBitmap(),
-                                    contentDescription = "微信扫码连接二维码",
+                                    contentDescription = "WeChat scan-connection QR code",
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.size(196.dp),
                                 )
@@ -611,9 +612,9 @@ fun SolConnectorPluginsSheet(
                                                 )
                                                 val opened = SolQrCodeUtil.launchWechatApp(context)
                                                 val hint = when {
-                                                    saved && opened -> "二维码已存相册并打开微信：点右上角「+ → 扫一扫 → 相册」选图确认即可！"
-                                                    saved -> "二维码已保存到相册，请打开微信「扫一扫 → 相册」识别确认"
-                                                    else -> "请截屏保存此二维码，用微信扫一扫识别"
+                                                    saved && opened -> "QR code saved to Gallery and WeChat opened: tap “+ → Scan → Album” at the top right and pick the image!"
+                                                    saved -> "QR code saved to Gallery — open WeChat “Scan → Album” to recognize it"
+                                                    else -> "Screenshot this QR code and scan it with WeChat"
                                                 }
                                                 runCatching { Toast.makeText(context, hint, Toast.LENGTH_LONG).show() }
                                                 statusBanner = true to hint
@@ -625,7 +626,7 @@ fun SolConnectorPluginsSheet(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        "存相册并打开微信扫码",
+                                        "Save to Gallery & open WeChat scan",
                                         style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
                                         color = Color.White,
                                     )
@@ -639,7 +640,7 @@ fun SolConnectorPluginsSheet(
                                         .padding(horizontal = 14.dp, vertical = 10.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text("刷新", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = DawnTokens.Ink2)
+                                    Text("Refresh", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = DawnTokens.Ink2)
                                 }
                             }
                         } else {
@@ -659,7 +660,7 @@ fun SolConnectorPluginsSheet(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    if (wechatQrLoading) "正在生成微信官方二维码…" else "立即生成微信连接二维码",
+                                    if (wechatQrLoading) "Generating the official WeChat QR code…" else "Generate a WeChat connection QR code now",
                                     style = SolType.BodyStrong.copy(fontSize = 14.sp),
                                     color = Color.White,
                                 )
@@ -670,7 +671,7 @@ fun SolConnectorPluginsSheet(
 
                 // Collapsible Advanced WeCom Webhook & Personal WeChat Local Bridge
                 AdvancedToggleRow(
-                    title = "高级设置：企业微信 Webhook / 个人微信联系人 / 相册导码",
+                    title = "Advanced: WeCom Webhook / personal WeChat contact / Gallery QR import",
                     expanded = wechatShowAdvanced,
                     onToggle = { wechatShowAdvanced = !wechatShowAdvanced },
                 )
@@ -690,24 +691,24 @@ fun SolConnectorPluginsSheet(
                                 .padding(horizontal = 14.dp, vertical = 9.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("📷 从相册识别企业微信 Webhook 二维码", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Green)
+                            Text("📷 Recognize a WeCom Webhook QR code from Gallery", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Green)
                         }
                         DawnTextField(
                             value = wecomWebhook,
                             onValueChange = { wecomWebhook = it },
-                            label = "企业微信机器人 Webhook（可选，0界面秒推）",
+                            label = "WeCom bot Webhook (optional, instant push with zero UI)",
                             singleLine = true,
                             password = true,
                         )
                         DawnTextField(
                             value = wechatDefaultContact,
                             onValueChange = { wechatDefaultContact = it },
-                            label = "个人微信默认发送联系人（如：文件传输助手）",
+                            label = "Default personal WeChat recipient (e.g. File Transfer Assistant)",
                             singleLine = true,
                         )
                         PluginSwitchRow(
-                            title = "微信通知远程指令触发（实验）",
-                            subtitle = "默认关闭；仅接受下方信任联系人发来的前缀指令",
+                            title = "WeChat notification remote commands (experimental)",
+                            subtitle = "Off by default; only accepts prefixed commands from the trusted contacts below",
                             checked = wechatRemoteCmd,
                             onCheckedChange = { wechatRemoteCmd = it },
                         )
@@ -715,13 +716,13 @@ fun SolConnectorPluginsSheet(
                             DawnTextField(
                                 value = wechatTrustedSender,
                                 onValueChange = { wechatTrustedSender = it },
-                                label = "信任联系人昵称（精确匹配）",
+                                label = "Trusted contact nickname (exact match)",
                                 singleLine = true,
                             )
                             DawnTextField(
                                 value = wechatCmdPrefix,
                                 onValueChange = { wechatCmdPrefix = it },
-                                label = "触发前缀（默认 #sol）",
+                                label = "Trigger prefix (default #sol)",
                                 singleLine = true,
                             )
                         }
@@ -758,7 +759,7 @@ fun SolConnectorPluginsSheet(
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(if (testing) "测试中…" else "测试企微 Webhook", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Green)
+                                Text(if (testing) "Testing…" else "Test WeCom Webhook", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Green)
                             }
                             Box(
                                 Modifier
@@ -779,14 +780,14 @@ fun SolConnectorPluginsSheet(
                                                     remoteCommandEnabled = wechatRemoteCmd,
                                                 )
                                             }
-                                            statusBanner = true to "✓ 微信/企微高级设置已加密保存"
+                                            statusBanner = true to "✓ WeChat/WeCom advanced settings saved encrypted"
                                         },
                                         pressedScale = 0.94f,
                                     )
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("保存设置", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+                                Text("Save settings", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
                             }
                         }
                     }
@@ -808,14 +809,14 @@ fun SolConnectorPluginsSheet(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.size(9.dp).clip(CircleShape).background(DawnTokens.Blue))
                             Text(
-                                "飞书已扫码授权连接",
+                                "Feishu scan authorized & connected",
                                 style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
                                 color = DawnTokens.Blue,
                                 modifier = Modifier.weight(1f),
                             )
                         }
                         Text(
-                            text = "应用 ID：${cfg.feishu.appId.take(18)} · 接收标识：${cfg.feishu.receiveId.ifBlank { "待填写" }.take(18)}",
+                            text = "App ID: ${cfg.feishu.appId.take(18)} · Receiver ID: ${cfg.feishu.receiveId.ifBlank { "Not set" }.take(18)}",
                             style = SolType.Micro.copy(fontSize = 12.sp),
                             color = DawnTokens.Ink2,
                         )
@@ -841,7 +842,7 @@ fun SolConnectorPluginsSheet(
                                     .padding(horizontal = 10.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(if (testing) "测试中…" else "发测试卡片", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+                                Text(if (testing) "Testing…" else "Send test card", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
                             }
                             Box(
                                 Modifier
@@ -853,7 +854,7 @@ fun SolConnectorPluginsSheet(
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("重新扫码", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = DawnTokens.Ink)
+                                Text("Re-scan", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = DawnTokens.Ink)
                             }
                             Box(
                                 Modifier
@@ -863,21 +864,21 @@ fun SolConnectorPluginsSheet(
                                     .dawnPressable(
                                         onClick = {
                                             app.connectorPlugins.disconnectFeishuQr()
-                                            statusBanner = true to "已断开飞书扫码授权连接"
+                                            statusBanner = true to "Feishu scan authorization disconnected"
                                         },
                                         pressedScale = 0.94f,
                                     )
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("断开", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Red)
+                                Text("Disconnect", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Red)
                             }
                         }
                     }
 
                     PluginSwitchRow(
-                        title = "任务完成自动推送报告到飞书",
-                        subtitle = "复杂任务完成后自动将完整 Markdown 卡片推送至飞书",
+                        title = "Finished tasks push reports to Feishu automatically",
+                        subtitle = "Complex tasks push a full Markdown card to Feishu when done",
                         checked = feishuAutoPush,
                         onCheckedChange = { next ->
                             feishuAutoPush = next
@@ -897,23 +898,23 @@ fun SolConnectorPluginsSheet(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            "飞书扫一扫 · 零配置自动创建并绑定机器人",
+                            "Feishu scan · zero-config auto bot creation & binding",
                             style = SolType.BodyStrong.copy(fontSize = 15.sp),
                             color = DawnTokens.Ink,
                             textAlign = TextAlign.Center,
                         )
                         Text(
-                            "基于飞书官方 OAuth 扫码注册协议：扫码或点击「本机一键打开飞书授权」点同意后，自动签发专属 App ID / Secret 与你的接收身份，全程零复制粘贴！",
+                            "Built on Feishu's official OAuth scan-registration protocol: scan or tap “Open Feishu authorization on this phone” and agree — your App ID / Secret and receiver identity are issued automatically, zero copy-paste!",
                             style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 17.5.sp),
                             color = DawnTokens.Ink2,
                             textAlign = TextAlign.Center,
                         )
 
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ModeSelectPill("国内飞书 (feishu.cn)", feishuDomain == SolQrConnectorAuthClient.DOMAIN_FEISHU, Modifier.weight(1f)) {
+                            ModeSelectPill("Feishu China (feishu.cn)", feishuDomain == SolQrConnectorAuthClient.DOMAIN_FEISHU, Modifier.weight(1f)) {
                                 feishuDomain = SolQrConnectorAuthClient.DOMAIN_FEISHU
                             }
-                            ModeSelectPill("国际版 Lark", feishuDomain == SolQrConnectorAuthClient.DOMAIN_LARK, Modifier.weight(1f)) {
+                            ModeSelectPill("Lark International", feishuDomain == SolQrConnectorAuthClient.DOMAIN_LARK, Modifier.weight(1f)) {
                                 feishuDomain = SolQrConnectorAuthClient.DOMAIN_LARK
                             }
                         }
@@ -932,14 +933,14 @@ fun SolConnectorPluginsSheet(
                             ) {
                                 Image(
                                     bitmap = bmp.asImageBitmap(),
-                                    contentDescription = "飞书扫码授权二维码",
+                                    contentDescription = "Feishu scan-authorization QR code",
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.size(196.dp),
                                 )
                             }
                             if (sess.userCode.isNotBlank()) {
                                 Text(
-                                    text = "安全配对码：${sess.userCode}",
+                                    text = "Secure pairing code: ${sess.userCode}",
                                     style = SolType.BodyStrong.copy(fontSize = 14.sp, fontFeatureSettings = "tnum"),
                                     color = DawnTokens.Blue,
                                 )
@@ -963,7 +964,7 @@ fun SolConnectorPluginsSheet(
                                         onClick = {
                                             val ok = SolQrCodeUtil.openAuthorizationUrl(context, sess.verificationUrl)
                                             if (!ok) {
-                                                statusBanner = false to "无法直接打开链接，请保存二维码到相册用飞书扫一扫"
+                                                statusBanner = false to "Can't open the link directly — save the QR code to Gallery and scan it in Feishu"
                                             }
                                         },
                                         pressedScale = 0.95f,
@@ -973,7 +974,7 @@ fun SolConnectorPluginsSheet(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    "本机一键打开飞书确认授权",
+                                    "Open Feishu on this phone to confirm",
                                     style = SolType.BodyStrong.copy(fontSize = 13.5.sp),
                                     color = Color.White,
                                 )
@@ -992,7 +993,7 @@ fun SolConnectorPluginsSheet(
                                                     bmp,
                                                     "SolNext_Feishu_Connect_QR.png",
                                                 )
-                                                val msg = if (saved) "飞书授权二维码已保存到相册，打开飞书「扫一扫 → 相册」即可确认" else "保存失败，请直接截屏"
+                                                val msg = if (saved) "Feishu authorization QR code saved to Gallery — open Feishu “Scan → Album” to confirm" else "Save failed — take a screenshot instead"
                                                 runCatching { Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
                                                 statusBanner = saved to msg
                                             },
@@ -1001,7 +1002,7 @@ fun SolConnectorPluginsSheet(
                                         .padding(horizontal = 10.dp, vertical = 9.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text("存相册给飞书扫", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Blue)
+                                    Text("Save to Gallery for Feishu to scan", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Blue)
                                 }
                                 Box(
                                     Modifier
@@ -1012,7 +1013,7 @@ fun SolConnectorPluginsSheet(
                                         .padding(horizontal = 14.dp, vertical = 9.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text("刷新", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = DawnTokens.Ink2)
+                                    Text("Refresh", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = DawnTokens.Ink2)
                                 }
                             }
                         } else {
@@ -1032,7 +1033,7 @@ fun SolConnectorPluginsSheet(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    if (feishuQrLoading) "正在生成飞书官方授权二维码…" else "立即生成飞书扫码授权码",
+                                    if (feishuQrLoading) "Generating the official Feishu authorization QR code…" else "Generate a Feishu scan authorization code now",
                                     style = SolType.BodyStrong.copy(fontSize = 14.sp),
                                     color = Color.White,
                                 )
@@ -1043,7 +1044,7 @@ fun SolConnectorPluginsSheet(
 
                 // Collapsible Advanced Feishu Webhook / Manual App / Gallery QR Import
                 AdvancedToggleRow(
-                    title = "高级设置：手动填写群机器人 Webhook / 自建应用 / 相册导码",
+                    title = "Advanced: manually enter a group bot Webhook / self-built app / Gallery QR import",
                     expanded = feishuShowAdvanced,
                     onToggle = { feishuShowAdvanced = !feishuShowAdvanced },
                 )
@@ -1063,34 +1064,34 @@ fun SolConnectorPluginsSheet(
                                 .padding(horizontal = 14.dp, vertical = 9.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("📷 从相册识别飞书 Webhook 二维码", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Blue)
+                            Text("📷 Recognize a Feishu Webhook QR code from Gallery", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Blue)
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ModeSelectPill("群机器人 Webhook", !feishuModeOpenApi, Modifier.weight(1f)) { feishuModeOpenApi = false }
-                            ModeSelectPill("开放平台自建应用", feishuModeOpenApi, Modifier.weight(1f)) { feishuModeOpenApi = true }
+                            ModeSelectPill("Group bot Webhook", !feishuModeOpenApi, Modifier.weight(1f)) { feishuModeOpenApi = false }
+                            ModeSelectPill("Open-platform self-built app", feishuModeOpenApi, Modifier.weight(1f)) { feishuModeOpenApi = true }
                         }
                         if (!feishuModeOpenApi) {
                             DawnTextField(
                                 value = feishuWebhook,
                                 onValueChange = { feishuWebhook = it },
-                                label = "飞书 Webhook 地址 (https://open.feishu.cn/...)",
+                                label = "Feishu Webhook URL (https://open.feishu.cn/...)",
                                 singleLine = true,
                             )
                             DawnTextField(
                                 value = feishuSecret,
                                 onValueChange = { feishuSecret = it },
-                                label = "签名校验密钥 Secret（可选）",
+                                label = "Signature verification Secret (optional)",
                                 singleLine = true,
                                 password = true,
                             )
                         } else {
-                            DawnTextField(value = feishuAppId, onValueChange = { feishuAppId = it }, label = "飞书 App ID (cli_xxx)", singleLine = true)
-                            DawnTextField(value = feishuAppSecret, onValueChange = { feishuAppSecret = it }, label = "飞书 App Secret", singleLine = true, password = true)
-                            DawnTextField(value = feishuReceiveId, onValueChange = { feishuReceiveId = it }, label = "接收会话 ID (open_id / chat_id)", singleLine = true)
+                            DawnTextField(value = feishuAppId, onValueChange = { feishuAppId = it }, label = "Feishu App ID (cli_xxx)", singleLine = true)
+                            DawnTextField(value = feishuAppSecret, onValueChange = { feishuAppSecret = it }, label = "Feishu App Secret", singleLine = true, password = true)
+                            DawnTextField(value = feishuReceiveId, onValueChange = { feishuReceiveId = it }, label = "Receiver session ID (open_id / chat_id)", singleLine = true)
                         }
                         PluginSwitchRow(
-                            title = "任务完成自动推送到飞书",
-                            subtitle = "复杂任务执行完毕后自动发送卡片至飞书",
+                            title = "Finished tasks push to Feishu automatically",
+                            subtitle = "Cards send to Feishu automatically when complex tasks finish",
                             checked = feishuAutoPush,
                             onCheckedChange = { feishuAutoPush = it },
                         )
@@ -1128,7 +1129,7 @@ fun SolConnectorPluginsSheet(
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(if (testing) "测试中…" else "一键测试飞书", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Blue)
+                                Text(if (testing) "Testing…" else "Test Feishu in one tap", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Blue)
                             }
                             Box(
                                 Modifier
@@ -1150,14 +1151,14 @@ fun SolConnectorPluginsSheet(
                                                     autoPushReports = feishuAutoPush,
                                                 )
                                             }
-                                            statusBanner = true to "✓ 飞书高级配置已通过 AES-256 加密保存"
+                                            statusBanner = true to "✓ Feishu advanced settings saved with AES-256 encryption"
                                         },
                                         pressedScale = 0.94f,
                                     )
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("保存设置", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+                                Text("Save settings", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
                             }
                         }
                     }
@@ -1190,7 +1191,7 @@ private fun AdvancedToggleRow(
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = if (expanded) "收起 ▴" else "展开 ▾",
+            text = if (expanded) "Collapse ▴" else "Expand ▾",
             style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
             color = DawnTokens.Blue,
         )

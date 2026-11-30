@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.os
 
@@ -53,7 +54,7 @@ import kotlin.math.sqrt
  *      and without shifting media volume!
  *    - `SolOsAccessibilityService.onKeyEvent` + `SolCanvasActivity.dispatchKeyEvent` + Compose `onPreviewKeyEvent`
  *    - Dynamic `VOLUME_CHANGED_ACTION` fallback (handles min=0 / max=15 boundary presses cleanly)
- * 4. **Status-Bar "停止播报" Quick-Stop Notification** (1-tap cancel during notification readout)
+ * 4. **Status-Bar "Stop reading" Quick-Stop Notification** (1-tap cancel during notification readout)
  */
 class SolPlaybackStopGuard(
     private val app: SolNextApp,
@@ -314,10 +315,10 @@ class SolPlaybackStopGuard(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val ch = NotificationChannel(
                     STOP_CHANNEL_ID,
-                    "通知语音播报控制",
+                    "Notification voice playback control",
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
-                    description = "播报通知时提供一键停止控制"
+                    description = "One-tap stop control while reading notifications aloud"
                     setSound(null, null)
                     enableVibration(false)
                     setShowBadge(false)
@@ -333,17 +334,17 @@ class SolPlaybackStopGuard(
                 stopIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            val snippet = previewText.trim().take(54).ifBlank { "摇晃手机、挥手遮挡听筒或按音量键可随时停止" }
+            val snippet = previewText.trim().take(54).ifBlank { "Shake the phone, wave a hand over the earpiece, or press a volume key to stop anytime" }
             val notif = NotificationCompat.Builder(app, STOP_CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
-                .setContentTitle("正在语音播报 · 摇晃 / 挥手 / 音量键可立即停止")
+                .setContentTitle("Reading aloud · shake / wave / volume key stops it at once")
                 .setContentText(snippet)
                 .setOngoing(true)
                 .setSilent(true)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setContentIntent(stopPi)
-                .addAction(android.R.drawable.ic_media_pause, "停止播报", stopPi)
+                .addAction(android.R.drawable.ic_media_pause, "Stop reading", stopPi)
                 .build()
             nm.notify(STOP_NOTIFICATION_ID, notif)
         }

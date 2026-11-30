@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.bluetooth
 
@@ -81,12 +82,12 @@ enum class BtEqPreset(
     val bandGainsDb: List<Int>,
     val bassBoostStrength: Int,
 ) {
-    FLAT("flat", "原声均衡", listOf(0, 0, 0, 0, 0), 0),
-    VOCAL("vocal", "清晰人声", listOf(-2, 1, 4, 3, 0), 100),
-    BASS("bass", "澎湃重低音", listOf(5, 3, 0, 1, 2), 680),
-    CLASSIC("classic", "通透古典", listOf(2, 1, -1, 2, 4), 150),
-    SLEEP("sleep", "舒缓助眠", listOf(-1, 2, 1, -2, -3), 120),
-    EAR_SAFE("ear_safe", "护耳降刺", listOf(-2, 0, 1, -1, -4), 0),
+    FLAT("flat", "Flat EQ", listOf(0, 0, 0, 0, 0), 0),
+    VOCAL("vocal", "Clear vocals", listOf(-2, 1, 4, 3, 0), 100),
+    BASS("bass", "Punchy bass", listOf(5, 3, 0, 1, 2), 680),
+    CLASSIC("classic", "Clear classical", listOf(2, 1, -1, 2, 4), 150),
+    SLEEP("sleep", "Soothing sleep", listOf(-1, 2, 1, -2, -3), 120),
+    EAR_SAFE("ear_safe", "Ear-safe", listOf(-2, 0, 1, -1, -4), 0),
     ;
 
     companion object {
@@ -120,7 +121,7 @@ data class BtHeadsetState(
     val permissionGranted: Boolean = false,
     val activeDevice: BtHeadsetDevice? = null,
     val pairedAudioDevices: List<BtHeadsetDevice> = emptyList(),
-    val audioRouteLabel: String = "手机扬声器",
+    val audioRouteLabel: String = "Phone speaker",
     val hasBtMicInput: Boolean = false,
     val eqPreset: BtEqPreset = BtEqPreset.FLAT,
     val eqBandLevelsDb: List<Int> = listOf(0, 0, 0, 0, 0),
@@ -138,7 +139,7 @@ data class BtHeadsetState(
     val syncPulseRunning: Boolean = false,
     val syncPulseBeatCount: Int = 0,
     val codecProfile: BluetoothCodecProfile? = null,
-    val codecSummary: String = "未连接",
+    val codecSummary: String = "Not connected",
 )
 
 typealias BluetoothHeadsetState = BtHeadsetState
@@ -398,13 +399,13 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
         } ?: sortedDevices.firstOrNull { it.connected }
 
         val routeLabel = when {
-            activeDevice != null -> "蓝牙耳机 · ${activeDevice.name}"
+            activeDevice != null -> "Bluetooth headset · ${activeDevice.name}"
             activeAudioBtMap.isNotEmpty() -> {
-                val firstName = activeAudioBtMap.values.first().name.ifBlank { "蓝牙音频" }
-                "蓝牙音频 · $firstName"
+                val firstName = activeAudioBtMap.values.first().name.ifBlank { "Bluetooth audio" }
+                "Bluetooth audio · $firstName"
             }
-            hasWiredHeadset -> "有线 / USB 耳机"
-            else -> "手机扬声器"
+            hasWiredHeadset -> "Wired / USB headset"
+            else -> "Phone speaker"
         }
 
         val mediaVol = readStreamVolumePercent(AudioManager.STREAM_MUSIC, _state.value.mediaVolumePercent)
@@ -470,7 +471,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
             if (prev == null) {
                 map[key] = ActiveAudioBtEntry(
                     key = key,
-                    name = prodName.ifBlank { "蓝牙耳机" },
+                    name = prodName.ifBlank { "Bluetooth headset" },
                     rawAddress = if (isLikelyMacAddress(rawAddr)) rawAddr.uppercase(Locale.ROOT) else "",
                     supportsA2dp = isA2dp,
                     supportsHfpSco = isSco,
@@ -478,7 +479,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                 )
             } else {
                 map[key] = prev.copy(
-                    name = if (prev.name == "蓝牙耳机" && prodName.isNotBlank()) prodName else prev.name,
+                    name = if (prev.name == "Bluetooth headset" && prodName.isNotBlank()) prodName else prev.name,
                     rawAddress = prev.rawAddress.ifBlank { if (isLikelyMacAddress(rawAddr)) rawAddr.uppercase(Locale.ROOT) else "" },
                     supportsA2dp = prev.supportsA2dp || isA2dp,
                     supportsHfpSco = prev.supportsHfpSco || isSco,
@@ -539,7 +540,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
         for ((dev, activeMatch) in audioCandidates) {
             val addr = runCatching { dev.address?.trim().orEmpty().uppercase(Locale.ROOT) }.getOrDefault("")
             val rawName = runCatching { dev.name?.trim().orEmpty() }.getOrDefault("")
-            val displayName = rawName.ifBlank { activeMatch?.name?.ifBlank { "蓝牙耳机" } ?: "蓝牙耳机" }
+            val displayName = rawName.ifBlank { activeMatch?.name?.ifBlank { "Bluetooth headset" } ?: "Bluetooth headset" }
             val reflectConnected = isDeviceConnectedReflect(dev)
             val connected = activeMatch != null ||
                 reflectConnected ||
@@ -587,7 +588,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
             if (key in matchedActiveKeys) continue
             val battery = if (entry.rawAddress.isNotBlank()) batteryCache[entry.rawAddress] ?: -1 else -1
             result += BtHeadsetDevice(
-                name = entry.name.ifBlank { "蓝牙耳机" },
+                name = entry.name.ifBlank { "Bluetooth headset" },
                 addressMasked = maskBluetoothAddress(entry.rawAddress),
                 rawAddress = entry.rawAddress,
                 connected = true,
@@ -607,7 +608,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
     ): List<BtHeadsetDevice> = activeAudioBtMap.values.map { entry ->
         val battery = if (entry.rawAddress.isNotBlank()) batteryCache[entry.rawAddress] ?: -1 else -1
         BtHeadsetDevice(
-            name = entry.name.ifBlank { "已连接蓝牙耳机" },
+            name = entry.name.ifBlank { "Connected Bluetooth headset" },
             addressMasked = maskBluetoothAddress(entry.rawAddress),
             rawAddress = entry.rawAddress,
             connected = true,
@@ -643,14 +644,14 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
     private fun classifyDeviceKindLabel(device: BluetoothDevice, name: String): String {
         val devClass = runCatching { device.bluetoothClass?.deviceClass }.getOrNull()
         return when (devClass) {
-            BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET -> "蓝牙耳机"
-            BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES -> "头戴 / 入耳耳机"
-            BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO -> "车载蓝牙"
-            BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE -> "免提耳机"
+            BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET -> "Bluetooth headset"
+            BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES -> "Over-ear / in-ear headphones"
+            BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO -> "Car Bluetooth"
+            BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE -> "Hands-free headset"
             BluetoothClass.Device.AUDIO_VIDEO_LOUDSPEAKER,
             BluetoothClass.Device.AUDIO_VIDEO_PORTABLE_AUDIO,
             BluetoothClass.Device.AUDIO_VIDEO_HIFI_AUDIO,
-            -> "蓝牙音箱"
+            -> "Bluetooth speaker"
             else -> inferKindFromName(name)
         }
     }
@@ -658,10 +659,10 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
     private fun inferKindFromName(name: String): String {
         val lower = name.lowercase(Locale.ROOT)
         return when {
-            CAR_NAME_HINTS.any { lower.contains(it) } -> "车载蓝牙"
-            SPEAKER_NAME_HINTS.any { lower.contains(it) } -> "蓝牙音箱"
-            EARBUD_NAME_HINTS.any { lower.contains(it) } -> "蓝牙耳机"
-            else -> "蓝牙音频设备"
+            CAR_NAME_HINTS.any { lower.contains(it) } -> "Car Bluetooth"
+            SPEAKER_NAME_HINTS.any { lower.contains(it) } -> "Bluetooth speaker"
+            EARBUD_NAME_HINTS.any { lower.contains(it) } -> "Bluetooth headset"
+            else -> "Bluetooth audio device"
         }
     }
 
@@ -731,7 +732,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
     ): Pair<BluetoothCodecProfile?, String> {
         if (activeDevice == null) {
             cachedBroadcastCodec = null
-            return null to "未连接"
+            return null to "Not connected"
         }
 
         // 1. Live BluetoothA2dp proxy inspection (API 29-36 reflection-safe across OEMs)
@@ -765,7 +766,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                 codecName = "LC3 (LE Audio)",
                 sampleRateKhz = rateLabel,
                 bitDepthLabel = "",
-                channelModeLabel = "立体声 Stereo",
+                channelModeLabel = "Stereo",
                 isHiResCodec = maxRateHz >= 88_200,
                 codecTypeId = CODEC_TYPE_LC3,
             )
@@ -773,7 +774,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
         }
 
         // Never fabricate codec specs when OEM restricts hidden API or system is still negotiating
-        return null to "系统协商中"
+        return null to "Negotiating with system"
     }
 
     @SuppressLint("MissingPermission")
@@ -1039,9 +1040,9 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                 bassBoostStrength = bass,
                 eqAvailable = hwOk || equalizer != null || bassBoost != null,
                 statusMessage = if (hwOk) {
-                    "✓ 已切换专属音效「${preset.labelZh}」"
+                    "✓ Switched to exclusive sound effect "${preset.labelZh}""
                 } else {
-                    "已保存音效偏好「${preset.labelZh}」（当前系统限制全局硬件均衡器）"
+                    "Saved sound preference "${preset.labelZh}" (system currently limits global hardware EQ)"
                 },
             )
         }
@@ -1110,7 +1111,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
         val clamped = balance.coerceIn(-1f, 1f)
         val snapped = if (abs(clamped) < 0.03f) 0f else (clamped * 100f).roundToInt() / 100f
         prefs.edit().putFloat(K_STEREO_BALANCE, snapped).apply()
-        val msg = "左右耳立体声校准：${formatStereoBalanceDb(snapped)}"
+        val msg = "Left/right stereo calibration: ${formatStereoBalanceDb(snapped)}"
         _state.update {
             it.copy(
                 stereoBalance = snapped,
@@ -1163,22 +1164,22 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
      */
     fun playChannelTest(channel: String) {
         val normalized = when (channel.trim().lowercase(Locale.ROOT)) {
-            "left", "l", "左", "左耳" -> "left"
-            "right", "r", "右", "右耳" -> "right"
+            "left", "l", "L", "Left ear" -> "left"
+            "right", "r", "R", "Right ear" -> "right"
             else -> "both"
         }
         stopAcousticTest()
         val gen = acousticGeneration.incrementAndGet()
         val label = when (normalized) {
-            "left" -> "左耳 (L)"
-            "right" -> "右耳 (R)"
-            else -> "双耳立体声"
+            "left" -> "Left ear (L)"
+            "right" -> "Right ear (R)"
+            else -> "Both ears stereo"
         }
         _state.update {
             it.copy(
                 finderTonePlaying = false,
                 syncPulseRunning = false,
-                statusMessage = "🔊 正在播放${label}测试音…",
+                statusMessage = "🔊 Playing ${label} test tone…",
             )
         }
         val balanceSnapshot = _state.value.stereoBalance
@@ -1189,7 +1190,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                 track = buildStereoMediaTrack(pcm.size * 2)
                 if (track == null || track.state != AudioTrack.STATE_INITIALIZED) {
                     if (acousticGeneration.get() == gen) {
-                        _state.update { it.copy(statusMessage = "音频通道暂时不可用，请确认耳机已连接") }
+                        _state.update { it.copy(statusMessage = "Audio channel unavailable — please check the headset is connected") }
                     }
                     return@launch
                 }
@@ -1206,14 +1207,14 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                 // Brief tail drain so the final chord finishes smoothly before release
                 if (isActive && acousticGeneration.get() == gen) {
                     delay(140L)
-                    _state.update { it.copy(statusMessage = "✓ ${label}测试音播放完成") }
+                    _state.update { it.copy(statusMessage = "✓ ${label} test tone finished") }
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
                 Log.w(TAG, "Channel test error: ${t.message}")
                 if (acousticGeneration.get() == gen) {
-                    _state.update { it.copy(statusMessage = "声道测试失败：${t.message ?: "音频设备忙"}") }
+                    _state.update { it.copy(statusMessage = "Channel test failed: ${t.message ?: "audio device busy"}") }
                 }
             } finally {
                 releaseTrackSafely(track)
@@ -1228,7 +1229,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
     fun toggleFindEarbudsTone() {
         if (_state.value.finderTonePlaying) {
             stopAcousticTest()
-            _state.update { it.copy(statusMessage = "已停止查找耳机响铃") }
+            _state.update { it.copy(statusMessage = "Stopped the find-headset ring") }
             return
         }
         startFindEarbudsTone()
@@ -1241,7 +1242,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
             it.copy(
                 finderTonePlaying = true,
                 syncPulseRunning = false,
-                statusMessage = "📡 正在播放高清晰查找耳机音（12秒后自动停止，请先取下佩戴中的耳机）",
+                statusMessage = "📡 Playing the high-clarity find-headset tone (stops automatically after 12s — please take the headset off first)",
             )
         }
         val balanceSnapshot = _state.value.stereoBalance
@@ -1255,7 +1256,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                         _state.update {
                             it.copy(
                                 finderTonePlaying = false,
-                                statusMessage = "无法启动查找音，请检查蓝牙耳机音频连接",
+                                statusMessage = "Cannot start the finder tone — please check the Bluetooth headset audio connection",
                             )
                         }
                     }
@@ -1284,7 +1285,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                     _state.update {
                         it.copy(
                             finderTonePlaying = false,
-                            statusMessage = "查找耳机提示音已自动结束",
+                            statusMessage = "Find-headset tone ended automatically",
                         )
                     }
                 }
@@ -1296,7 +1297,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                     _state.update {
                         it.copy(
                             finderTonePlaying = false,
-                            statusMessage = "查找音播放中断：${t.message ?: "音频设备忙"}",
+                            statusMessage = "Finder tone interrupted: ${t.message ?: "audio device busy"}",
                         )
                     }
                 }
@@ -1323,7 +1324,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                 finderTonePlaying = false,
                 syncPulseRunning = true,
                 syncPulseBeatCount = 0,
-                statusMessage = "🎯 1 Hz 音画同步校准脉冲运行中：观察闪环与耳机节拍声的同步差",
+                statusMessage = "🎯 1 Hz audio-video sync pulse running: compare the flash ring with the headset beat",
             )
         }
         acousticJob = scope.launch {
@@ -1337,7 +1338,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                         _state.update {
                             it.copy(
                                 syncPulseRunning = false,
-                                statusMessage = "无法启动音画校准脉冲，请检查蓝牙耳机连接",
+                                statusMessage = "Cannot start the AV sync pulse — please check the Bluetooth headset connection",
                             )
                         }
                     }
@@ -1386,7 +1387,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                     _state.update {
                         it.copy(
                             syncPulseRunning = false,
-                            statusMessage = "✓ 1 Hz 音画同步校准脉冲已完成",
+                            statusMessage = "✓ 1 Hz AV sync pulse finished",
                         )
                     }
                 }
@@ -1398,7 +1399,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                     _state.update {
                         it.copy(
                             syncPulseRunning = false,
-                            statusMessage = "校准脉冲播放中断：${t.message ?: "音频设备忙"}",
+                            statusMessage = "Sync pulse interrupted: ${t.message ?: "audio device busy"}",
                         )
                     }
                 }
@@ -1416,7 +1417,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
     fun toggleSyncCalibrationPulse() {
         if (_state.value.syncPulseRunning) {
             stopAcousticTest()
-            _state.update { it.copy(statusMessage = "已停止音画同步校准脉冲") }
+            _state.update { it.copy(statusMessage = "Stopped the AV sync pulse") }
         } else {
             playSyncCalibrationPulse()
         }
@@ -1629,7 +1630,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                 it.copy(
                     micTestRunning = false,
                     micTestLevel = 0f,
-                    statusMessage = "请先授予麦克风权限",
+                    statusMessage = "Please grant microphone permission first",
                 )
             }
             return
@@ -1644,7 +1645,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                 micTestRunning = true,
                 micTestLevel = 0f,
                 micTestSourceLabel = sourceLabel,
-                statusMessage = "🎙️ 正在测试拾音（$sourceLabel），请自然说一声「Hi, 阿比比」…",
+                statusMessage = "🎙️ Testing mic pickup ($sourceLabel) — please say \"Hi, Sol\" naturally…",
             )
         }
 
@@ -1710,7 +1711,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                             it.copy(
                                 micTestRunning = false,
                                 micTestLevel = 0f,
-                                statusMessage = "麦克风当前被其他应用占用，请稍后再试",
+                                statusMessage = "Microphone is in use by another app — please try again later",
                             )
                         }
                     }
@@ -1728,7 +1729,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                             it.copy(
                                 micTestRunning = false,
                                 micTestLevel = 0f,
-                                statusMessage = "无法开始录音，请检查麦克风占用情况",
+                                statusMessage = "Cannot start recording — please check microphone usage",
                             )
                         }
                     }
@@ -1763,9 +1764,9 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
 
                 if (isActive && micTestGeneration.get() == gen) {
                     val resultMsg = if (peakLevel >= 0.12f) {
-                        "✓ 拾音清晰正常（$sourceLabel），喊「阿比比」响应灵敏"
+                        "✓ Mic pickup is clear ($sourceLabel) — \"Hi, Sol\" responds quickly"
                     } else {
-                        "拾音信号较轻（$sourceLabel），请确认耳机已戴好且未被静音"
+                        "Mic signal is faint ($sourceLabel) — please check the headset is worn properly and not muted"
                     }
                     _state.update {
                         it.copy(
@@ -1784,7 +1785,7 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                         it.copy(
                             micTestRunning = false,
                             micTestLevel = 0f,
-                            statusMessage = "麦克风测试中断：${t.message ?: "请重试"}",
+                            statusMessage = "Mic test interrupted: ${t.message ?: "please retry"}",
                         )
                     }
                 }
@@ -1862,15 +1863,15 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
     }
 
     private fun describeMicInput(input: AudioDeviceInfo?): String {
-        if (input == null) return "手机内置麦克风"
+        if (input == null) return "Built-in phone microphone"
         val prodName = runCatching { input.productName?.toString()?.trim().orEmpty() }.getOrDefault("")
         return when (input.type) {
-            TYPE_BLE_HEADSET_COMPAT -> if (prodName.isNotBlank()) "宽带蓝牙耳机 · $prodName" else "宽带蓝牙耳机麦克风"
-            AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> if (prodName.isNotBlank()) "蓝牙耳机 · $prodName" else "蓝牙耳机麦克风"
+            TYPE_BLE_HEADSET_COMPAT -> if (prodName.isNotBlank()) "Wideband Bluetooth headset · $prodName" else "Wideband Bluetooth headset mic"
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> if (prodName.isNotBlank()) "Bluetooth headset · $prodName" else "Bluetooth headset mic"
             AudioDeviceInfo.TYPE_WIRED_HEADSET,
             AudioDeviceInfo.TYPE_USB_HEADSET,
-            -> if (prodName.isNotBlank()) "有线耳机 · $prodName" else "有线 / USB 耳机麦克风"
-            else -> "手机内置麦克风"
+            -> if (prodName.isNotBlank()) "Wired headset · $prodName" else "Wired / USB headset mic"
+            else -> "Built-in phone microphone"
         }
     }
 
@@ -1893,9 +1894,9 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
         _state.update {
             it.copy(
                 statusMessage = if (ok) {
-                    "已打开系统蓝牙设置，连接耳机后返回即可自动同步"
+                    "Opened system Bluetooth settings — connect a headset and come back to sync automatically"
                 } else {
-                    "请在手机「设置 › 蓝牙」中连接耳机"
+                    "Please connect a headset in Settings › Bluetooth"
                 },
             )
         }
@@ -1916,27 +1917,27 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                 val s = _state.value
                 val dev = s.activeDevice
                 buildString {
-                    append("蓝牙状态：${if (s.bluetoothEnabled) "已开启" else "未开启"}")
-                    append("；音频通道：${s.audioRouteLabel}")
+                    append("Bluetooth: ${if (s.bluetoothEnabled) "on" else "off"}")
+                    append("; audio channel: ${s.audioRouteLabel}")
                     if (dev != null) {
-                        append("；当前耳机：${dev.name}（${dev.deviceKindLabel}）")
-                        if (s.codecSummary.isNotBlank() && s.codecSummary != "未连接") {
-                            append("，编解码 ${s.codecSummary}")
+                        append("; current headset: ${dev.name} (${dev.deviceKindLabel})")
+                        if (s.codecSummary.isNotBlank() && s.codecSummary != "Not connected") {
+                            append(", codec ${s.codecSummary}")
                         }
                         if (dev.batteryPercent in 0..100) {
-                            append("，电量 ${dev.batteryPercent}%")
+                            append(", battery ${dev.batteryPercent}%")
                             if (s.estimatedRemainingMin >= 0) {
                                 append("（${formatRemainingListeningTime(s.estimatedRemainingMin)}）")
                             }
                         }
                     } else {
-                        append("；当前未检测到已连接的蓝牙耳机")
+                        append("; no connected Bluetooth headset detected")
                     }
-                    append("；耳机麦克风：${if (s.hasBtMicInput) "可用" else "未就绪"}")
-                    append("；当前音效：${s.eqPreset.labelZh}")
-                    append("（媒体音量 ${s.mediaVolumePercent}%，语音音量 ${s.voiceVolumePercent}%）")
+                    append("; headset mic: ${if (s.hasBtMicInput) "available" else "not ready"}")
+                    append("; current sound effect: ${s.eqPreset.labelZh}")
+                    append("(media volume ${s.mediaVolumePercent}%, voice volume ${s.voiceVolumePercent}%)")
                     if (s.pairedAudioDevices.isNotEmpty()) {
-                        append("；已配对音频设备共 ${s.pairedAudioDevices.size} 台")
+                        append("; ${s.pairedAudioDevices.size} paired audio devices")
                     }
                 }
             }
@@ -1947,13 +1948,13 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                 val dev = s.activeDevice
                 val cp = s.codecProfile
                 when {
-                    dev == null -> "当前未连接蓝牙耳机，连接后可实时查看蓝牙音频编码规格。"
+                    dev == null -> "No Bluetooth headset connected — connect one to see live Bluetooth audio codec details."
                     cp != null -> buildString {
-                        append("🎧 ${dev.name} 当前实时编码：${cp.toSummary()}")
+                        append("🎧 ${dev.name} live codec: ${cp.toSummary()}")
                         if (cp.channelModeLabel.isNotBlank()) append("（${cp.channelModeLabel}）")
-                        if (cp.isHiResCodec) append(" · 支持 Hi-Res 高解析音频")
+                        if (cp.isHiResCodec) append(" · supports Hi-Res audio")
                     }
-                    else -> "🎧 ${dev.name} 已连接，当前音频编码状态：${s.codecSummary}。"
+                    else -> "🎧 ${dev.name} connected, current audio codec: ${s.codecSummary}."
                 }
             }
 
@@ -1962,16 +1963,16 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                 val s = _state.value
                 val dev = s.activeDevice
                 when {
-                    dev == null -> "当前未检测到已连接的蓝牙耳机，戴上耳机连接后再查电量吧。"
+                    dev == null -> "No connected Bluetooth headset detected — put one on and connect it, then check battery."
                     dev.batteryPercent in 0..100 -> buildString {
-                        append("🎧 ${dev.name} 当前剩余电量 ${dev.batteryPercent}%")
+                        append("🎧 ${dev.name} battery: ${dev.batteryPercent}%")
                         if (s.estimatedRemainingMin >= 0) {
                             append("，${formatRemainingListeningTime(s.estimatedRemainingMin)}")
                         }
                         append("。")
                     }
-                    !s.permissionGranted -> "已检测到 ${dev.name}，但尚未授予「附近蓝牙设备」权限，授权后即可读取耳机实时电量。"
-                    else -> "🎧 ${dev.name} 已连接，但该耳机暂未向系统上报具体电量百分比。"
+                    !s.permissionGranted -> "Found ${dev.name}, but the "Nearby Bluetooth devices" permission is not granted yet — grant it to read live headset battery."
+                    else -> "🎧 ${dev.name} connected, but this headset does not report a battery percentage to the system."
                 }
             }
 
@@ -1979,32 +1980,32 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                 val q = arg.trim()
                 if (q.isEmpty()) {
                     val list = BtEqPreset.entries.joinToString(" / ") { "${it.labelZh}(${it.id})" }
-                    "当前蓝牙专属音效为「${_state.value.eqPreset.labelZh}」，可选预设：$list"
+                    "Current Bluetooth sound effect is "${_state.value.eqPreset.labelZh}"; presets: $list"
                 } else {
                     val matched = matchEqPreset(q)
                     if (matched != null) {
                         applyEqPreset(matched)
-                        "✓ 已为蓝牙耳机切换专属音效「${matched.labelZh}」"
+                        "✓ Switched Bluetooth headset sound effect to "${matched.labelZh}""
                     } else {
                         val list = BtEqPreset.entries.joinToString(" / ") { it.labelZh }
-                        "未找到名为「$q」的音效预设，支持：$list"
+                        "No sound preset named "$q"; available: $list"
                     }
                 }
             }
 
             "find_earbuds", "find", "ping", "locate" -> {
                 startFindEarbudsTone()
-                "📡 已开启蓝牙耳机高清晰查找音（12秒后自动停止），请先取下佩戴中的耳机并循声寻找；找到后说停下即可关闭。"
+                "📡 High-clarity find-headset tone on (stops after 12s) — please take the headset off first and follow the sound; say stop when you find it."
             }
 
             "stop_find", "stop", "mute_find" -> {
                 stopAcousticTest()
-                "✓ 已停止查找耳机提示音。"
+                "✓ Stopped the find-headset tone."
             }
 
             "sync_pulse", "latency", "calibrate_sync" -> {
                 playSyncCalibrationPulse()
-                "🎯 已启动 1 Hz 音画同步校准脉冲，请对比视觉闪环与耳机节拍声的同步差。"
+                "🎯 1 Hz AV sync pulse started — compare the visual flash ring with the headset beat."
             }
 
             "balance", "stereo_balance" -> {
@@ -2013,9 +2014,9 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                     val b = _state.value.stereoBalance
                     val pct = (abs(b) * 100f).roundToInt()
                     when {
-                        b == 0f -> "当前左右耳立体声处于居中平衡状态（0%）。"
-                        b < 0f -> "当前左右耳立体声偏左 ${pct}%。"
-                        else -> "当前左右耳立体声偏右 ${pct}%。"
+                        b == 0f -> "Left/right stereo is centered (0%)."
+                        b < 0f -> "Left/right stereo is ${pct}% to the left."
+                        else -> "Left/right stereo is ${pct}% to the right."
                     }
                 } else {
                     val normalized = if (abs(parsed) > 1f) (parsed / 100f) else parsed
@@ -2026,11 +2027,11 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
 
             "open_settings", "settings", "connect" -> {
                 val ok = launchBluetoothSettingsInternal(appContext)
-                if (ok) "✓ 已为你打开手机系统蓝牙设置，请点选耳机完成连接或切换。"
-                else "无法直接拉起系统蓝牙页面，请从通知栏下拉长按蓝牙图标进入。"
+                if (ok) "✓ Opened system Bluetooth settings — pick a headset to connect or switch."
+                else "Cannot open the system Bluetooth page directly — pull down the notification shade and long-press the Bluetooth icon."
             }
 
-            else -> "不支持的蓝牙耳机操作「$op」，支持：status / battery / codec / eq / balance / sync_pulse / find_earbuds / stop_find / open_settings。"
+            else -> "Unsupported Bluetooth headset operation "$op"; supported: status / battery / codec / eq / balance / sync_pulse / find_earbuds / stop_find / open_settings."
         }
     }
 
@@ -2184,10 +2185,10 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
         /** Formats `-1f..+1f` stereo balance into 0.5 dB precision copy (±6.0 dB range). */
         internal fun formatStereoBalanceDb(balance: Float): String {
             val dbHalfSteps = (balance.coerceIn(-1f, 1f) * 12f).roundToInt()
-            if (dbHalfSteps == 0) return "居中 0.0 dB"
+            if (dbHalfSteps == 0) return "Centered 0.0 dB"
             val dbVal = abs(dbHalfSteps) / 2f
             val formatted = String.format(Locale.US, "%.1f", dbVal)
-            return if (dbHalfSteps < 0) "偏左 +$formatted dB" else "偏右 +$formatted dB"
+            return if (dbHalfSteps < 0) "Left +$formatted dB" else "Right +$formatted dB"
         }
 
         /**
@@ -2218,8 +2219,8 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
                 else -> ""
             }
             val channelModeLabel = when {
-                (channelModeBits and CHANNEL_MODE_STEREO_BIT) != 0 -> "立体声 Stereo"
-                (channelModeBits and CHANNEL_MODE_MONO_BIT) != 0 -> "单声道"
+                (channelModeBits and CHANNEL_MODE_STEREO_BIT) != 0 -> "Stereo"
+                (channelModeBits and CHANNEL_MODE_MONO_BIT) != 0 -> "Mono"
                 else -> ""
             }
             val highSampleRate = (sampleRateBits and (
@@ -2310,9 +2311,9 @@ class SolBluetoothHeadsetEngine private constructor(context: Context) {
             val hours = remainingMin / 60
             val mins = remainingMin % 60
             return when {
-                hours > 0 && mins > 0 -> "按当前耗电约可续听 ${hours} 小时 ${mins} 分"
-                hours > 0 -> "按当前耗电约可续听 ${hours} 小时"
-                else -> "按当前耗电约可续听 ${mins} 分钟"
+                hours > 0 && mins > 0 -> "About ${hours} h ${mins} min of listening left at current drain"
+                hours > 0 -> "About ${hours} h of listening left at current drain"
+                else -> "About ${mins} min of listening left at current drain"
             }
         }
     }

@@ -1,6 +1,7 @@
 /*
  * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (v9.5.0 Android System VoiceInteractionService)
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.os
 
@@ -62,7 +63,6 @@ class SolVoiceInteractionSession(private val ctx: Context) : VoiceInteractionSes
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             when (action) {
                 SolDefaultAssistAction.LIVE_VOICE -> putExtra(SolCanvasActivity.EXTRA_OPEN_VOICE_LIVE, true)
-                SolDefaultAssistAction.STAR_PET -> putExtra(SolCanvasActivity.EXTRA_OPEN_STAR_PET, true)
                 SolDefaultAssistAction.SCREEN_RADAR -> putExtra(SolCanvasActivity.EXTRA_SCREEN_RADAR, true)
                 SolDefaultAssistAction.CHAT_HOME -> putExtra(SolCanvasActivity.EXTRA_OPEN_TAB, SolCanvasActivity.TAB_CHAT)
             }

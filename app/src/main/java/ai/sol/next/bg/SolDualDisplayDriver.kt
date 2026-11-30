@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.bg
 
@@ -74,7 +75,8 @@ class SolDualDisplayDriver(
     private val onVirtualStateChanged: (active: Boolean, topApp: String) -> Unit = { _, _ -> },
     private val onRequestConfirmation: suspend (title: String, detail: String) -> Boolean = { _, _ -> false },
     private val onReconnectHelper: suspend () -> Boolean = { false },
-    private val callRuntimeProvider: () -> ai.sol.next.calls.SolCallRuntime? = { null },
+    // SOLOMON FORK (2026-11-29): callRuntimeProvider removed with the deleted calls module.
+    // phoneCall* overrides below are stubs; the AI phone-call feature is gone.
     private val meshProvider: () -> ai.sol.next.core.net.SolMeshClient? = { null },
     private val anchorCache: ai.sol.next.core.graph.SolUiAnchorCache = ai.sol.next.core.graph.SolUiAnchorCache(
         java.io.File(context.applicationContext.filesDir, "ui_anchor_cache_v2.json"),
@@ -125,7 +127,7 @@ class SolDualDisplayDriver(
             injected
         } else {
             val res = a11y?.performTapNorm(nx, ny, targetDisp).orEmpty()
-            res.isNotBlank() && !res.contains("失败") && !res.contains("取消") && !res.contains("未连接")
+            res.isNotBlank() && !res.contains("failed", ignoreCase = true) && !res.contains("cancel", ignoreCase = true) && !res.contains("not connected", ignoreCase = true)
         }
         if (ok && settleMs > 0L) delay(settleMs)
         return ok
@@ -139,7 +141,7 @@ class SolDualDisplayDriver(
                 val top = vd.topPackage().ifBlank { pkg }
                 onVirtualStateChanged(true, top)
                 SolDualMindTelemetry.global.setBackgroundDisplayActive(true, top)
-                "已在后台虚拟屏直接启动「$pkg」"
+                "Launched "$pkg" directly on the background virtual display"
             } else null
         },
         launchUriPreferringBg = { action, uri ->
@@ -165,7 +167,7 @@ class SolDualDisplayDriver(
     private val _zeroA11yDirectActive = MutableStateFlow(false)
     val zeroA11yDirectActive: StateFlow<Boolean> = _zeroA11yDirectActive.asStateFlow()
 
-    private val _uclampStatus = MutableStateFlow("免 Root · ADPF 120Hz")
+    private val _uclampStatus = MutableStateFlow("No root · ADPF 120Hz")
     val uclampStatus: StateFlow<String> = _uclampStatus.asStateFlow()
 
     private val shellPrunedNodesByDisplay = java.util.concurrent.ConcurrentHashMap<Int, List<ai.sol.next.kernel.SolNativeKernel.PrunedUiNode>>()
@@ -224,7 +226,7 @@ class SolDualDisplayDriver(
         out.append("d=").append(displayId)
             .append(" pkg=").append(pkg.ifBlank { "unknown" })
             .append(' ').append(safeW).append('x').append(safeH)
-            .append(" (无障碍直通·Rust剪枝 ").append(pruned.rawNodes).append("->").append(pruned.keptNodes)
+            .append(" (a11y direct · Rust prune ").append(pruned.rawNodes).append("->").append(pruned.keptNodes)
             .append(" -").append(pruned.savedPct).append('%')
             .append(' ').append(pruned.elapsedUs).append("us)")
         for (n in pruned.nodes) {
@@ -413,7 +415,7 @@ class SolDualDisplayDriver(
                 ok
             }
             if (!checked) {
-                _uclampStatus.value = "免 Root · ADPF 120Hz"
+                _uclampStatus.value = "No root · ADPF 120Hz"
                 return@withContext _uclampStatus.value
             }
         }
@@ -451,9 +453,9 @@ class SolDualDisplayDriver(
             }.getOrDefault(false)
         }
         _uclampStatus.value = when {
-            active && ok -> "⚡ Root uclamp.min=640 脉冲中"
-            !active && ok -> "Root uclamp 就绪 (空闲已归零)"
-            else -> "Root uclamp 待权限"
+            active && ok -> "⚡ Root uclamp.min=640 pulsing"
+            !active && ok -> "Root uclamp ready (idle reset to zero)"
+            else -> "Root uclamp awaiting permission"
         }
         _uclampStatus.value
     }
@@ -467,9 +469,9 @@ class SolDualDisplayDriver(
         if (!helperHub.connected.value) {
             _zeroAnimationActive.value = false
             return@withContext if (enabled) {
-                "✓ 已开启偏好 · 连接无线调试助手后自动生效"
+                "✓ Preference on · takes effect automatically once the wireless debug assistant connects"
             } else {
-                "✓ 已关闭系统零动画极速模式（将保持手机原始动画）"
+                "✓ System zero-animation fast mode off (original phone animations kept)"
             }
         }
         if (enabled) {
@@ -484,19 +486,19 @@ class SolDualDisplayDriver(
             )
             val ok = res?.first == 0
             _zeroAnimationActive.value = ok
-            if (ok) "⚡ 已强制零动画 (window/transition/animator_scale=0 · 跨页瞬间完成)" else "设置零动画失败：${res?.second?.take(80)}"
+            if (ok) "⚡ Zero animation forced (window/transition/animator_scale=0 · instant page switches)" else "Failed to set zero animation: ${res?.second?.take(80)}"
         } else {
             val (w, t, a) = settings.getSavedAnimationScales()
             val res = helperHub.runShellCommand(
                 "settings put global window_animation_scale $w && settings put global transition_animation_scale $t && settings put global animator_duration_scale $a",
             )
             _zeroAnimationActive.value = false
-            if (res?.first == 0) "已恢复系统原始动画缩放 ($w/$t/$a)" else "恢复动画缩放失败：${res?.second?.take(80)}"
+            if (res?.first == 0) "Restored original system animation scales ($w/$t/$a)" else "Failed to restore animation scales: ${res?.second?.take(80)}"
         }
     }
 
     suspend fun inspectAnimationScales(): String = withContext(Dispatchers.IO) {
-        if (!helperHub.connected.value) return@withContext "未连接助手"
+        if (!helperHub.connected.value) return@withContext "Assistant not connected"
         val out = helperHub.runShellCommand(
             "settings get global window_animation_scale; settings get global transition_animation_scale; settings get global animator_duration_scale",
         )?.second.orEmpty().lines().map(String::trim).filter(String::isNotEmpty)
@@ -505,7 +507,7 @@ class SolDualDisplayDriver(
             _zeroAnimationActive.value = allZero
             "win=${out[0]} / trans=${out[1]} / anim=${out[2]}"
         } else {
-            "未知"
+            "Unknown"
         }
     }
 
@@ -775,15 +777,15 @@ class SolDualDisplayDriver(
             val localVs = localVirtualScreen
             if (localVs != null && localVs.hasLiveCapture()) {
                 onVirtualFramesSource(localVs.liveFrames)
-                val label = if (localVs.state.value.isTrueOffscreen) "后台独立屏幕" else "本地独立屏幕"
+                val label = if (localVs.state.value.isTrueOffscreen) "Background independent screen" else "Local independent screen"
                 SolDualMindTelemetry.global.setBackgroundDisplayActive(true, label)
                 onVirtualStateChanged(true, label)
                 return
             }
             handlesInvalidatedOnMain = true
             pendingDisplaySwitchNotice.set(
-                "[DISPLAY_SWITCHED_TO_MAIN] 后台虚拟屏已断开并切换至主屏（原后台应用=${prevPkg.ifBlank { "未知" }}），" +
-                    "旧画面元素编号与坐标已全部清空失效，请先重新获取主屏画面或重新打开目标应用后再操作！",
+                "[DISPLAY_SWITCHED_TO_MAIN] Background virtual display disconnected, switched to main screen (previous background app=${prevPkg.ifBlank { "Unknown" }})," +
+                    "All old on-screen element IDs and coordinates are cleared — please re-capture the main screen or reopen the target app first!",
             )
             onVirtualFramesSource(null)
             SolDualMindTelemetry.global.setBackgroundDisplayActive(false)
@@ -793,7 +795,7 @@ class SolDualDisplayDriver(
         val localVs = localVirtualScreen
         if (localVs != null && localVs.hasLiveCapture()) {
             onVirtualFramesSource(localVs.liveFrames)
-            val label = if (localVs.state.value.isTrueOffscreen) "后台独立屏幕" else "本地独立屏幕"
+            val label = if (localVs.state.value.isTrueOffscreen) "Background independent screen" else "Local independent screen"
             SolDualMindTelemetry.global.setBackgroundDisplayActive(true, label)
             onVirtualStateChanged(true, label)
         }
@@ -1037,25 +1039,25 @@ class SolDualDisplayDriver(
             val vd = ensureVirtualDisplay()
             if (vd != null) {
                 vd.setInteractive(true)
-                val top = vd.topPackage().ifBlank { "后台虚拟屏" }
+                val top = vd.topPackage().ifBlank { "Background virtual display" }
                 onVirtualStateChanged(true, top)
                 SolDualMindTelemetry.global.setBackgroundDisplayActive(true, top)
-                return@withContext true to "后台独立虚拟屏 #${vd.displayId} 已就绪，任务将在虚拟屏独立运行"
+                return@withContext true to "Background independent virtual display #${vd.displayId} ready — task will run independently on the virtual display"
             }
         }
         val localVs = localVirtualScreen
         if (localVs != null && localVs.hasLiveCapture()) {
             onVirtualFramesSource(localVs.liveFrames)
-            onVirtualStateChanged(true, "后台独立虚拟屏")
-            SolDualMindTelemetry.global.setBackgroundDisplayActive(true, "后台独立虚拟屏")
-            return@withContext true to "免ADB后台独立虚拟屏已就绪"
+            onVirtualStateChanged(true, "Background independent virtual display")
+            SolDualMindTelemetry.global.setBackgroundDisplayActive(true, "Background independent virtual display")
+            return@withContext true to "No-ADB background independent virtual display ready"
         }
-        false to "任务模式已开启 · 连接无线调试可解锁 100% 后台独立虚拟屏"
+        false to "Task mode on · connect wireless debugging to unlock a 100% background independent virtual display"
     }
 
     suspend fun testVirtualDisplay(): String = withContext(Dispatchers.IO) {
         if (helperHub.connected.value) {
-            val vd = ensureVirtualDisplay() ?: return@withContext "创建后台虚拟屏失败，请重试。"
+            val vd = ensureVirtualDisplay() ?: return@withContext "Failed to create the background virtual display — please retry."
             vd.setInteractive(true)
             val launched = vd.startUri(Settings.ACTION_SETTINGS, null) || vd.startApp("com.android.settings")
             delay(350L)
@@ -1063,9 +1065,9 @@ class SolDualDisplayDriver(
             onVirtualStateChanged(true, top)
             SolDualMindTelemetry.global.setBackgroundDisplayActive(true, top)
             return@withContext if (launched) {
-                "后台虚拟屏 #${vd.displayId} 已激活（${vd.width}×${vd.height}），正在后台运行「系统设置」，主屏完全不受打扰。"
+                "Background virtual display #${vd.displayId} activated (${vd.width}×${vd.height}), running "Settings" in the background — main screen undisturbed."
             } else {
-                "后台虚拟屏 #${vd.displayId} 已创建，但启动测试页返回异常。"
+                "Background virtual display #${vd.displayId} created, but launching the test page returned an error."
             }
         }
         val localVs = localVirtualScreen
@@ -1081,14 +1083,14 @@ class SolDualDisplayDriver(
             SolDualMindTelemetry.global.setBackgroundDisplayActive(true, "com.android.settings")
             return@withContext when (ch) {
                 SolLocalVirtualScreen.LaunchChannel.INDEPENDENT_OFFSCREEN ->
-                    "🟢 鸿蒙免ADB后台独立虚拟屏 #${localVs.activeIndependentDisplayId()} 已激活，正在后台运行「系统设置」，主屏完全不受打扰！"
+                    "🟢 HarmonyOS no-ADB background independent virtual display #${localVs.activeIndependentDisplayId()} activated, running "Settings" in the background — main screen undisturbed!"
                 SolLocalVirtualScreen.LaunchChannel.HARMONY_MINI_FREEFORM ->
-                    "🟡 鸿蒙免ADB自由小窗已启动「系统设置」（如需100%后台隐藏屏，请点「免配对码5555」升级 uid=2000）"
+                    "🟡 HarmonyOS no-ADB freeform window launched "Settings" (for a 100% hidden background screen, tap "No-pairing-code 5555" to upgrade to uid=2000)"
                 SolLocalVirtualScreen.LaunchChannel.MAIN_DISPLAY_FALLBACK ->
-                    "已启动「系统设置」（当前 ROM 限制免ADB跨屏，点「免配对码5555」可解锁100%后台独立屏）"
+                    "Launched "Settings" (this ROM limits no-ADB cross-screen — tap "No-pairing-code 5555" to unlock a 100% background independent screen)"
             }
         }
-        "后台手机助手尚未连接，请先开启无线调试或免ADB本地虚拟屏。"
+        "Background phone assistant not connected yet — please enable wireless debugging or the no-ADB local virtual display first."
     }
 
     // -------------------------------------------------------------------------
@@ -1169,21 +1171,21 @@ class SolDualDisplayDriver(
 
     override suspend fun runSystemShell(command: String): String = withContext(Dispatchers.IO) {
         val clean = command.trim()
-        if (clean.isEmpty()) return@withContext "执行失败：系统命令不能为空"
+        if (clean.isEmpty()) return@withContext "Failed: system command cannot be empty"
         if (!isSafeReadOnlyShellCommand(clean)) {
-            return@withContext "执行失败：安全策略已拦截该 Shell 指令（仅允许安全的只读系统查询命令，拒绝任意修改或破坏性指令）"
+            return@withContext "Failed: security policy blocked this shell command (only safe read-only system queries allowed; modifications or destructive commands are refused)"
         }
         var res = helperHub.runShellCommand(clean)
         if (res == null && trySilentReconnectHelper(blockForResult = true)) {
             res = helperHub.runShellCommand(clean)
         }
         if (res == null) {
-            return@withContext "执行失败：当前未连接系统后台助手"
+            return@withContext "Failed: system background assistant is not connected"
         }
         if (res.first == 0) {
-            if (res.second.isBlank()) "系统查询执行成功：$clean" else res.second.take(1_600)
+            if (res.second.isBlank()) "System query succeeded: $clean" else res.second.take(1_600)
         } else {
-            "执行失败 (exit=${res.first})：${res.second.take(400)}"
+            "Failed (exit=${res.first}): ${res.second.take(400)}"
         }
     }
 
@@ -1255,7 +1257,7 @@ class SolDualDisplayDriver(
                 }
                 return@withContext readVirtualDisplaySummarySuspend(vd)
             }
-            val a11y = SolOsAccessibilityService.instance ?: return@withContext "OS 驱动未连接"
+            val a11y = SolOsAccessibilityService.instance ?: return@withContext "OS driver not connected"
             val localBgId = activeLocalBgDisplayId()
             val recentLaunch = (android.os.SystemClock.uptimeMillis() - lastActivityLaunchUptimeMs) <= 1_500L
             val maxCap = when {
@@ -1273,7 +1275,7 @@ class SolDualDisplayDriver(
             }
             var dump = a11y.dumpUiGraph()
             while (android.os.SystemClock.uptimeMillis() < deadline &&
-                (!hasMeaningfulUiTree(dump) || dump.contains("pkg=com.android.systemui") || dump == "当前无活动窗口")
+                (!hasMeaningfulUiTree(dump) || dump.contains("pkg=com.android.systemui") || dump == "No active window")
             ) {
                 val rem = (deadline - android.os.SystemClock.uptimeMillis()).coerceAtMost(180L)
                 if (rem <= 20L) break
@@ -1289,14 +1291,14 @@ class SolDualDisplayDriver(
 
     override suspend fun scrollFindClick(query: String, maxScrolls: Int): String = withContext(Dispatchers.IO) {
         val clean = query.trim()
-        if (clean.isEmpty()) return@withContext "未找到目标：关键词为空"
+        if (clean.isEmpty()) return@withContext "Not found: keyword is empty"
         val tries = maxScrolls.coerceIn(1, 8)
         val vd = activeOrReconnectVirtualDisplay()
         val targetDisplayId = vd?.displayId ?: activeLocalBgDisplayId()
         for (attempt in 0..tries) {
             val res = clickText(clean)
-            if (!res.startsWith("未找到") && !res.startsWith("后台虚拟屏未找到") && !res.startsWith("OS 驱动未连接")) {
-                return@withContext if (attempt == 0) res else "已自动滚动 $attempt 次并直击：$res"
+            if (!res.startsWith("Not found") && !res.startsWith("Background virtual display not found") && !res.startsWith("OS driver not connected")) {
+                return@withContext if (attempt == 0) res else "Auto-scrolled $attempt times and hit directly: $res"
             }
             if (attempt < tries) {
                 invalidateTreeCache()
@@ -1326,21 +1328,23 @@ class SolDualDisplayDriver(
                         (beforeFrame.isNotEmpty() && ai.sol.next.core.graph.SolActionContractVerifier.dHashHammingDistance(beforeFrame, postDragFrame) >= 2) ||
                         (beforeFp.isEmpty() && beforeFrame.isEmpty())
                     if (!dragMoved) {
-                        return@withContext "已到达列表底部边缘，未找到包含「$clean」的控件（共滚动 ${attempt + 1} 次）"
+                        return@withContext "Reached the bottom of the list — no control containing "$clean" found (scrolled ${attempt + 1} times)"
                     }
                 }
             }
         }
-        "未找到包含「$clean」的控件（已自动本地滚动查找 $tries 次）"
+        "No control containing "$clean" found (auto-scrolled locally $tries times)"
     }
 
     override suspend fun waitForText(text: String, timeoutMs: Long): String = withContext(Dispatchers.IO) {
         val clean = text.trim()
-        if (clean.isEmpty()) return@withContext "等待关键词为空"
+        if (clean.isEmpty()) return@withContext "Wait keyword is empty"
         val cap = timeoutMs.coerceIn(200L, 4_000L)
         val initial = readUiGraphSummarySuspend()
         if (initial.contains(clean, ignoreCase = true)) {
-            return@withContext "已等到「$clean」出现\n[屏幕]\n${initial.take(900)}"
+            return@withContext "Found "$clean"
+[Screen]
+${initial.take(900)}"
         }
         val vd = activeOrReconnectVirtualDisplay()
         val targetDisplayId = vd?.displayId ?: activeLocalBgDisplayId()
@@ -1353,18 +1357,22 @@ class SolDualDisplayDriver(
                 val woke = awaitUiChangeEvent(targetDisplayId, remaining.coerceAtMost(350L))
                 val dump = readUiGraphSummarySuspend()
                 if (dump.contains(clean, ignoreCase = true)) {
-                    return@withContext "⚡ 事件驱动秒命中「$clean」\n[屏幕]\n${dump.take(900)}"
+                    return@withContext "⚡ Event-driven instant hit on "$clean"
+[Screen]
+${dump.take(900)}"
                 }
                 if (!woke && android.os.SystemClock.uptimeMillis() >= deadline) break
             } else {
                 delay(minOf(60L, remaining))
                 val dump = readUiGraphSummarySuspend()
                 if (dump.contains(clean, ignoreCase = true)) {
-                    return@withContext "已等到「$clean」出现\n[屏幕]\n${dump.take(900)}"
+                    return@withContext "Found "$clean"
+[Screen]
+${dump.take(900)}"
                 }
             }
         }
-        "等待「$clean」超时 (${cap}ms)"
+        "Timed out waiting for "$clean" (${cap}ms)"
     }
 
     override fun capabilitySummary(): String {
@@ -1538,11 +1546,11 @@ class SolDualDisplayDriver(
                 if (!a11yDump.isNullOrBlank()) return "mode=background_virtual_display\n$a11yDump"
                 return "mode=background_virtual_display display=${vd.displayId} screen=${vd.width}x${vd.height}"
             }
-            return SolOsAccessibilityService.instance?.dumpUiGraph() ?: "OS 驱动未连接"
+            return SolOsAccessibilityService.instance?.dumpUiGraph() ?: "OS driver not connected"
         }
         return runCatching {
             runBlocking(Dispatchers.IO) { readUiGraphSummarySuspend() }
-        }.getOrElse { SolOsAccessibilityService.instance?.dumpUiGraph() ?: "OS 驱动未连接" }
+        }.getOrElse { SolOsAccessibilityService.instance?.dumpUiGraph() ?: "OS driver not connected" }
     }
 
     private suspend fun readUiGraphSummarySuspend(): String {
@@ -1581,7 +1589,8 @@ class SolDualDisplayDriver(
             if (!a11yDump.isNullOrBlank()) {
                 return "mode=background_virtual_display\n$a11yDump"
             }
-            return "mode=background_virtual_display display=${vd.displayId} foreground=$top screen=${vd.width}x${vd.height}\n(未解析到文字树，请调用 os_see_screen 查看视觉画面)"
+            return "mode=background_virtual_display display=${vd.displayId} foreground=$top screen=${vd.width}x${vd.height}
+(No text tree parsed — call os_see_screen to see the visual screen)"
         }
         val localBgId = activeLocalBgDisplayId()
         if (localBgId > Display.DEFAULT_DISPLAY) {
@@ -1608,7 +1617,7 @@ class SolDualDisplayDriver(
             val directMain = readShellUiTreePruned(Display.DEFAULT_DISPLAY, rw, rh)
             if (hasMeaningfulUiTree(directMain)) return directMain!!
         }
-        return mainA11y ?: "OS 驱动未连接"
+        return mainA11y ?: "OS driver not connected"
     }
 
     private suspend fun readVirtualDisplaySummarySuspend(vd: SolVirtualDisplay): String {
@@ -1630,7 +1639,8 @@ class SolDualDisplayDriver(
         if (!a11yDump.isNullOrBlank()) {
             return "mode=background_virtual_display\n$a11yDump"
         }
-        return "mode=background_virtual_display display=${vd.displayId} foreground=$top screen=${vd.width}x${vd.height}\n(未解析到文字树，请调用 os_see_screen 查看视觉画面)"
+        return "mode=background_virtual_display display=${vd.displayId} foreground=$top screen=${vd.width}x${vd.height}
+(No text tree parsed — call os_see_screen to see the visual screen)"
     }
 
     private suspend fun readVirtualDisplayOcrBoxesSummary(vd: SolVirtualDisplay, topPkg: String): String? {
@@ -1671,10 +1681,10 @@ class SolDualDisplayDriver(
         val vd = activeOrReconnectVirtualDisplay()
         if (vd == null && handlesInvalidatedOnMain) {
             return@withContext consumeDisplaySwitchSignal()
-                ?: "执行失败：[DISPLAY_SWITCHED_TO_MAIN] 后台虚拟屏已断开并切换至主屏，旧坐标已失效，请先重新获取画面后再点击。"
+                ?: "Failed: [DISPLAY_SWITCHED_TO_MAIN] Background virtual display disconnected, switched to main screen — old coordinates are invalid; re-capture the screen before tapping."
         }
         val a11y = if (vd == null) awaitAccessibilityReady() else SolOsAccessibilityService.instance
-        if (vd == null && a11y == null) return@withContext "OS 驱动未连接"
+        if (vd == null && a11y == null) return@withContext "OS driver not connected"
 
         val (pkg, act, _) = readActivityAndHierarchyHash()
         val targetDisp = vd?.displayId ?: activeLocalBgDisplayId()
@@ -1682,7 +1692,7 @@ class SolDualDisplayDriver(
         // dead-tap blacklisting & HARD_BREAKAWAY random table swipes so repeated card/button taps work reliably!
         if (isFastGameCanvasActive(pkg)) {
             val ok = dispatchFastRawTap(vd, a11y, targetDisp, xNorm, yNorm, settleMs = 65L)
-            return@withContext if (ok) "✓ 已高速直击游戏坐标 ($xNorm,$yNorm)" else "执行失败：游戏坐标点击失败 ($xNorm,$yNorm)"
+            return@withContext if (ok) "✓ Fast direct hit on game coordinates ($xNorm,$yNorm)" else "Failed: game-coordinate tap failed ($xNorm,$yNorm)"
         }
         val bucket = currentScreenBucket()
         val ctx = ai.sol.next.core.graph.SolActionContractVerifier.ActionContext(
@@ -1705,7 +1715,7 @@ class SolDualDisplayDriver(
                         ok
                     } else {
                         val res = a11y?.performTapNorm(xNorm, yNorm, targetDisp).orEmpty()
-                        !res.contains("失败") && !res.contains("未连接")
+                        !res.contains("failed", ignoreCase = true) && !res.contains("not connected", ignoreCase = true)
                     }
                     if (dispatched) {
                         awaitUiChangeEvent(targetDisp, if (_zeroAnimationActive.value) 65L else 140L)
@@ -1753,9 +1763,9 @@ class SolDualDisplayDriver(
         if (vd != null) {
             val ok = vd.injectSwipeNorm(x1, y1, x2, y2, durationMs)
             refreshTopPackageAsync(vd)
-            return@withContext if (ok) "已在后台虚拟屏滑动 ($x1,$y1)->($x2,$y2)" else "后台虚拟屏滑动失败"
+            return@withContext if (ok) "Swiped on the background virtual display ($x1,$y1)->($x2,$y2)" else "Failed to swipe on the background virtual display"
         }
-        awaitAccessibilityReady()?.performSwipeNorm(x1, y1, x2, y2, durationMs, activeLocalBgDisplayId()) ?: "OS 驱动未连接"
+        awaitAccessibilityReady()?.performSwipeNorm(x1, y1, x2, y2, durationMs, activeLocalBgDisplayId()) ?: "OS driver not connected"
     }
 
     override suspend fun longPress(xNorm: Int, yNorm: Int, durationMs: Long): String = withContext(Dispatchers.IO) {
@@ -1764,9 +1774,9 @@ class SolDualDisplayDriver(
         if (vd != null) {
             val ok = vd.injectLongPressNorm(xNorm, yNorm, durationMs)
             refreshTopPackageAsync(vd)
-            return@withContext if (ok) "已在后台虚拟屏精准长按 ($xNorm, $yNorm) ${durationMs.coerceIn(450L, 5_000L)}ms" else "后台虚拟屏长按失败"
+            return@withContext if (ok) "Long-pressed precisely on the background virtual display ($xNorm, $yNorm) ${durationMs.coerceIn(450L, 5_000L)}ms" else "Failed to long-press on the background virtual display"
         }
-        awaitAccessibilityReady()?.performLongPressNorm(xNorm, yNorm, durationMs, activeLocalBgDisplayId()) ?: "OS 驱动未连接"
+        awaitAccessibilityReady()?.performLongPressNorm(xNorm, yNorm, durationMs, activeLocalBgDisplayId()) ?: "OS driver not connected"
     }
 
     private fun resolveSomElement(query: String, targetDisp: Int = activeVirtualDisplay()?.displayId ?: activeLocalBgDisplayId()): SomElement? {
@@ -1832,13 +1842,13 @@ class SolDualDisplayDriver(
                 if (nativeFirst && dur <= 950L) {
                     SolOsAccessibilityService.instance?.performLongClickTextOnDisplay(vd.displayId, clean)?.let {
                         refreshTopPackageAsync(vd)
-                        return@withContext "$it（后台虚拟屏）"
+                        return@withContext "$it (background virtual display)"
                     }
                     if (!clean.startsWith("[") && !Regex("""^#\d+$""").matches(clean) &&
                         vd.performNodeAction(clean, SolShellUiTree.ACTION_LONG_CLICK) == 1
                     ) {
                         refreshTopPackageAsync(vd)
-                        return@withContext "已通过无障碍直通内核原生一步长按「$clean」"
+                        return@withContext "Long-pressed "$clean" in one step via the a11y direct kernel"
                     }
                 }
                 // Tier 1-3: Exact raw pixel hardware long-press with Rust v3.20 keepalive heartbeats
@@ -1847,27 +1857,27 @@ class SolDualDisplayDriver(
                     val ok = vd.injectLongPressPx(px.first, px.second, dur)
                     refreshTopPackageAsync(vd)
                     return@withContext if (ok) {
-                        "已在后台虚拟屏一步精准长按「$clean」@px(${px.first},${px.second}) ${dur}ms"
+                        "Long-pressed "$clean" in one precise step on the background virtual display @px(${px.first},${px.second}) ${dur}ms"
                     } else {
-                        "后台虚拟屏长按「$clean」失败"
+                        "Failed to long-press "$clean" on the background virtual display"
                     }
                 }
                 if (xNorm !in 0..999 || yNorm !in 0..999) {
-                    return@withContext "未找到包含「$clean」的可长按元素，请调用 os_see_screen 定位坐标"
+                    return@withContext "No long-pressable element containing "$clean" found — call os_see_screen to locate coordinates"
                 }
             }
             if (xNorm in 0..999 && yNorm in 0..999) {
                 val ok = vd.injectLongPressNorm(xNorm, yNorm, dur)
                 refreshTopPackageAsync(vd)
-                return@withContext if (ok) "已在后台虚拟屏精准长按 ($xNorm,$yNorm) ${dur}ms" else "后台虚拟屏长按失败"
+                return@withContext if (ok) "Long-pressed precisely on the background virtual display ($xNorm,$yNorm) ${dur}ms" else "Failed to long-press on the background virtual display"
             }
-            return@withContext "长按参数无效：需提供 query 或 (x, y) 坐标"
+            return@withContext "Invalid long-press params: provide a query or (x, y) coordinates"
         }
-        val a11y = awaitAccessibilityReady() ?: return@withContext "OS 驱动未连接"
+        val a11y = awaitAccessibilityReady() ?: return@withContext "OS driver not connected"
         val localBgId = activeLocalBgDisplayId()
         if (clean.isNotEmpty()) a11y.performLongPressText(clean, dur, nativeFirst, localBgId)
         else if (xNorm in 0..999 && yNorm in 0..999) a11y.performLongPressNorm(xNorm, yNorm, dur, localBgId)
-        else "长按参数无效：需提供 query 或 (x, y) 坐标"
+        else "Invalid long-press params: provide a query or (x, y) coordinates"
     }
 
     override suspend fun drag(
@@ -1903,9 +1913,9 @@ class SolDualDisplayDriver(
                 )
                 refreshTopPackageAsync(vd)
                 return@withContext if (ok) {
-                    "已在后台虚拟屏一步精准拖动 ($x1,$y1) -> ($x2,$y2) [hold=${effectiveHold}ms,move=${effectiveMove}ms,settle=${effectiveSettle}ms]"
+                    "Dragged in one precise step on the background virtual display ($x1,$y1) -> ($x2,$y2) [hold=${effectiveHold}ms,move=${effectiveMove}ms,settle=${effectiveSettle}ms]"
                 } else {
-                    "后台虚拟屏拖动失败 ($x1,$y1) -> ($x2,$y2)"
+                    "Failed to drag on the background virtual display ($x1,$y1) -> ($x2,$y2)"
                 }
             }
             val g = vd.geometry
@@ -1919,9 +1929,9 @@ class SolDualDisplayDriver(
             }
             if (startPx == null) {
                 return@withContext if (fQuery.isNotEmpty()) {
-                    "未找到拖动起点元素「$fQuery」，请调用 os_see_screen 定位起点坐标"
+                    "No drag-start element "$fQuery" found — call os_see_screen to locate the start coordinates"
                 } else {
-                    "拖动参数无效：缺少起点 fromQuery 或 (x1, y1)"
+                    "Invalid drag params: missing start fromQuery or (x1, y1)"
                 }
             }
             val endPx: Pair<Int, Int>? = when {
@@ -1932,9 +1942,9 @@ class SolDualDisplayDriver(
             }
             if (endPx == null) {
                 return@withContext if (tQuery.isNotEmpty()) {
-                    "未找到拖动终点元素「$tQuery」，请调用 os_see_screen 定位终点坐标"
+                    "No drag-end element "$tQuery" found — call os_see_screen to locate the end coordinates"
                 } else {
-                    "拖动参数无效：缺少终点 toQuery 或 (x2, y2)"
+                    "Invalid drag params: missing end toQuery or (x2, y2)"
                 }
             }
             val ok = vd.injectDragPx(
@@ -1950,12 +1960,12 @@ class SolDualDisplayDriver(
             val fromDesc = fQuery.ifBlank { "($x1,$y1)" }
             val toDesc = tQuery.ifBlank { "($x2,$y2)" }
             return@withContext if (ok) {
-                "已在后台虚拟屏一步精准拖动 $fromDesc@px(${startPx.first},${startPx.second}) -> $toDesc@px(${endPx.first},${endPx.second}) [hold=${effectiveHold}ms,move=${effectiveMove}ms,settle=${effectiveSettle}ms]"
+                "Dragged in one precise step on the background virtual display $fromDesc@px(${startPx.first},${startPx.second}) -> $toDesc@px(${endPx.first},${endPx.second}) [hold=${effectiveHold}ms,move=${effectiveMove}ms,settle=${effectiveSettle}ms]"
             } else {
-                "后台虚拟屏拖动失败 $fromDesc -> $toDesc"
+                "Failed to drag on the background virtual display $fromDesc -> $toDesc"
             }
         }
-        val a11y = awaitAccessibilityReady() ?: return@withContext "OS 驱动未连接"
+        val a11y = awaitAccessibilityReady() ?: return@withContext "OS driver not connected"
         val localBgId = activeLocalBgDisplayId()
         val startPx = if (fQuery.isNotEmpty()) a11y.findTextCenterPxOnDisplay(localBgId, fQuery) else null
         val endPx = if (tQuery.isNotEmpty()) a11y.findTextCenterPxOnDisplay(localBgId, tQuery) else null
@@ -1966,12 +1976,12 @@ class SolDualDisplayDriver(
                 effectiveHold, effectiveMove, effectiveSettle,
                 displayId = localBgId,
             )
-            return@withContext if (ok) "已一步精准拖动「$fQuery」->「$tQuery」" else "拖动被系统取消"
+            return@withContext if (ok) "Dragged "$fQuery" -> "$tQuery" in one precise step" else "Drag cancelled by system"
         }
         if (x1 in 0..999 && y1 in 0..999 && x2 in 0..999 && y2 in 0..999) {
             return@withContext a11y.performDragNorm(x1, y1, x2, y2, effectiveHold, effectiveMove, effectiveSettle, displayId = localBgId)
         }
-        "未找到拖动目标元素，请调用 os_see_screen 定位坐标"
+        "No drag target element found — call os_see_screen to locate coordinates"
     }
 
     /**
@@ -2147,7 +2157,7 @@ class SolDualDisplayDriver(
     override suspend fun clickAndType(query: String, text: String, submit: Boolean, clearFirst: Boolean): String = withContext(Dispatchers.IO) {
         invalidateTreeCache()
         val cleanQ = query.trim()
-        if (text.isEmpty()) return@withContext "输入内容为空"
+        if (text.isEmpty()) return@withContext "Input is empty"
         val vd = activeOrReconnectVirtualDisplay()
         val targetDisp = vd?.displayId ?: activeLocalBgDisplayId()
         val isSettingsSearch = cleanQ.equals("Search Settings", ignoreCase = true) || cleanQ == "搜索设置"
@@ -2165,14 +2175,14 @@ class SolDualDisplayDriver(
                 query = cleanQ,
             )
             if (direct.targetFoundEditable && direct.verified) {
-                val tag = direct.label.ifBlank { cleanQ.ifBlank { "输入框" } }
+                val tag = direct.label.ifBlank { cleanQ.ifBlank { "Input field" } }
                 if (!submit) {
-                    return@withContext "⚡ 已免触控直填「$tag」 -> ✓ 写入后验断言通过[VD_DIRECT_SET_TEXT]（${text.length}字）"
+                    return@withContext "⚡ Filled without touch "$tag" -> ✓ post-write assertion passed [VD_DIRECT_SET_TEXT] (${text.length} chars)"
                 }
                 val liveA11y = SolOsAccessibilityService.instance ?: a11y
                 val submitted = submitAfterTypeOnDisplay(vd, liveA11y, targetDisp)
-                if (!submitted) return@withContext "执行失败：文字已输入，未触发提交"
-                return@withContext "⚡ 已免触控直填「$tag」（${text.length}字） -> 已触发提交，结果待核验"
+                if (!submitted) return@withContext "Failed: text entered but submit not triggered"
+                return@withContext "⚡ Filled without touch "$tag" (${text.length} chars) -> submit triggered, result pending verification"
             }
         }
 
@@ -2180,11 +2190,11 @@ class SolDualDisplayDriver(
         val clickRes = when {
             isSettingsSearch && a11y?.isSettingsSearchEditorFocused(targetDisp) == true -> {
                 hitDirectEditable = true
-                "已聚焦设置搜索框"
+                "Focused the Settings search box"
             }
             cleanQ.isEmpty() -> {
                 hitDirectEditable = true
-                "已聚焦"
+                "Focused"
             }
             else -> {
                 val hit = a11y?.performClickTextOnDisplay(targetDisp, cleanQ, preferEditable = true)
@@ -2192,8 +2202,8 @@ class SolDualDisplayDriver(
                 hit ?: clickText(cleanQ)
             }
         }
-        val hasClick = clickRes.startsWith("已") || clickRes.startsWith("⚡")
-        if (!hasClick && !isSettingsSearch) return@withContext "执行失败：$clickRes"
+        val hasClick = !clickRes.startsWith("Failed") && !clickRes.startsWith("Not found") && !clickRes.startsWith("OS driver")
+        if (!hasClick && !isSettingsSearch) return@withContext "Failed: $clickRes"
         // The entry control can be a button that launches a new search activity.
         // Wait for the editor itself, not the first window/content event.
         val focusDeadline = android.os.SystemClock.uptimeMillis() + if (hitDirectEditable) 250L else 1_050L
@@ -2212,7 +2222,7 @@ class SolDualDisplayDriver(
                 runCatching { helperHub.currentShell()?.readFocusedInputText(targetDisp) != null }.getOrDefault(false)
             if (a11yFocused || shellFocused) break
             val remaining = focusDeadline - android.os.SystemClock.uptimeMillis()
-            if (remaining <= 0L) return@withContext "执行失败：未找到已聚焦的可编辑输入框"
+            if (remaining <= 0L) return@withContext "Failed: no focused editable input field found"
             if (SolOsAccessibilityService.instance != null) {
                 awaitUiChangeEvent(targetDisp, minOf(85L, remaining))
             } else {
@@ -2220,12 +2230,12 @@ class SolDualDisplayDriver(
             }
         }
         val typeRes = typeText(text, clearFirst = clearFirst)
-        if (!typeRes.startsWith("✓")) return@withContext "执行失败：$typeRes"
+        if (!typeRes.startsWith("✓")) return@withContext "Failed: $typeRes"
         if (!submit) return@withContext "$clickRes -> $typeRes"
 
         val dispatched = submitAfterTypeOnDisplay(vd, SolOsAccessibilityService.instance, targetDisp)
-        if (!dispatched) return@withContext "执行失败：文字已输入，未触发提交"
-        "$clickRes -> $typeRes -> 已触发提交，结果待核验"
+        if (!dispatched) return@withContext "Failed: text entered but submit not triggered"
+        "$clickRes -> $typeRes -> submit triggered, result pending verification"
     }
 
     private fun isChatSendButtonQuery(clean: String): Boolean =
@@ -2311,7 +2321,7 @@ class SolDualDisplayDriver(
                         if (shouldRecycle && !bmp.isRecycled) bmp.recycle()
                     } ?: return false
                     return if (vd != null) vd.injectTapNorm(hit.xNorm, hit.yNorm)
-                    else !a11y.performTapNorm(hit.xNorm, hit.yNorm, targetDisp).contains("失败")
+                    else !a11y.performTapNorm(hit.xNorm, hit.yNorm, targetDisp).contains("failed", ignoreCase = true)
                 }
 
                 override suspend fun readFocusedInputText(): String? =
@@ -2327,7 +2337,7 @@ class SolDualDisplayDriver(
     override suspend fun clickText(query: String): String = withContext(Dispatchers.IO) {
         invalidateTreeCache()
         val clean = query.trim()
-        if (clean.isEmpty()) return@withContext "未找到目标：点击关键词为空"
+        if (clean.isEmpty()) return@withContext "Not found: click keyword is empty"
         val vd = activeOrReconnectVirtualDisplay()
         val targetDisp = vd?.displayId ?: activeLocalBgDisplayId()
 
@@ -2346,9 +2356,9 @@ class SolDualDisplayDriver(
                 val ok = tapVdCoordImeSafe(vd, som.xNorm, som.yNorm)
                 refreshTopPackageAsync(vd)
                 return@withContext if (ok) {
-                    "已通过视觉编号 [#V${som.id}] 精准点击「${som.label}」@(${som.xNorm},${som.yNorm})"
+                    "Clicked precisely via visual ID [#V${som.id}] "${som.label}" @(${som.xNorm},${som.yNorm})"
                 } else {
-                    "后台虚拟屏点击视觉编号 [#V${som.id}] 失败"
+                    "Failed to click visual ID [#V${som.id}] on the background virtual display"
                 }
             }
 
@@ -2370,10 +2380,10 @@ class SolDualDisplayDriver(
                 awaitUiChangeEvent(vd.displayId, if (_zeroAnimationActive.value) 75L else 140L)
                 invalidateTreeCache()
                 tryClickCandidatesOnVd(vd, candidates)?.let {
-                    return@withContext "⚡端侧自动清弹窗并直击：$it"
+                    return@withContext "⚡ On-device auto-dismissed popup and hit directly: $it"
                 }
             }
-            return@withContext "后台虚拟屏未找到包含「$clean」的控件，请调用 os_scroll_find_click 或 os_see_screen 使用视觉编号 [#V] 定位点击"
+            return@withContext "Background virtual display: no control containing "$clean" found — call os_scroll_find_click or os_see_screen to locate by visual ID [#V]"
         }
         // Tier 2 (Zero-ADB / Display 0 Full-Speed Accuracy Path): SoM #V + Multi-Display A11y + Smart Inflate Wait + Popup Shield!
         val localBgId = activeLocalBgDisplayId()
@@ -2382,7 +2392,7 @@ class SolDualDisplayDriver(
         if (a11y != null) {
             resolveSomElement(clean)?.let { som ->
                 val tapRes = a11y.performTapNorm(som.xNorm, som.yNorm, localBgId)
-                return@withContext "已通过视觉编号 [#V${som.id}] 精准点击「${som.label}」@(${som.xNorm},${som.yNorm}) -> $tapRes"
+                return@withContext "Clicked precisely via visual ID [#V${som.id}] "${som.label}" @(${som.xNorm},${som.yNorm}) -> $tapRes"
             }
             a11y.performClickTextCandidates(candidates, displayId = localBgId)?.let { return@withContext it }
             // Only wait for Activity inflation if an app/deeplink/semantic launch occurred within the last 1000ms!
@@ -2395,7 +2405,7 @@ class SolDualDisplayDriver(
             if (!isLiteralIndex && dismissBlockingPopupOnDisplay(a11y, localBgId)) {
                 awaitUiChangeEvent(localBgId, 140L)
                 a11y.performClickTextCandidates(candidates, displayId = localBgId)?.let {
-                    return@withContext "⚡自动清弹窗并直击：$it"
+                    return@withContext "⚡ Auto-dismissed popup and hit directly: $it"
                 }
             }
             // Local Virtual Screen MediaProjection 480p OCR click fallback (works on Unity/WebView/Canvas games without ADB!)
@@ -2412,7 +2422,7 @@ class SolDualDisplayDriver(
                 }
                 if (ocrHit != null) {
                     val tapOut = a11y.performTapNorm(ocrHit.xNorm, ocrHit.yNorm, localBgId)
-                    return@withContext "⚡免ADB 本地虚拟屏视觉OCR点击「${ocrHit.text}」@(${ocrHit.xNorm},${ocrHit.yNorm}) -> $tapOut"
+                    return@withContext "⚡ No-ADB local virtual display visual OCR click "${ocrHit.text}" @(${ocrHit.xNorm},${ocrHit.yNorm}) -> $tapOut"
                 }
             }
             return@withContext a11y.performClickText(clean, displayId = localBgId)
@@ -2427,10 +2437,10 @@ class SolDualDisplayDriver(
                 val ok = ai.sol.next.os.SolTouchGuardOverlay.withActivePassThrough {
                     helperHub.runShellCommand("input tap $px $py")?.first == 0
                 }
-                if (ok) return@withContext "已通过无障碍直通内核点击「$clean」@(${center.first},${center.second})"
+                if (ok) return@withContext "Clicked "$clean" via the a11y direct kernel @(${center.first},${center.second})"
             }
         }
-        "未找到控件「$clean」（当前为免权限直达模式，建议使用语义直达或 Deep-Link，或在设置开启无障碍）"
+        "No control "$clean" found (currently in no-permission direct mode — use semantic direct access or a Deep-Link, or enable Accessibility in Settings)"
     }
 
     private fun tryFastA11yCandidatesOnVd(
@@ -2444,7 +2454,7 @@ class SolDualDisplayDriver(
             val directTreeClick = a11y.performClickTextOnDisplay(vd.displayId, q)
             if (directTreeClick != null) {
                 refreshTopPackageAsync(vd)
-                return "$directTreeClick（后台虚拟屏）"
+                return "$directTreeClick (background virtual display)"
             }
         }
         if (!allowCoordFallback) return null
@@ -2452,7 +2462,7 @@ class SolDualDisplayDriver(
             val a11yPx = a11y.findTextCenterPxOnDisplay(vd.displayId, q)
             if (a11yPx != null && vd.injectTapPx(a11yPx.first, a11yPx.second)) {
                 refreshTopPackageAsync(vd)
-                return "已在后台虚拟屏精确像素点击「$q」@px(${a11yPx.first},${a11yPx.second})"
+                return "Clicked "$q" at precise pixels on the background virtual display @px(${a11yPx.first},${a11yPx.second})"
             }
         }
         return null
@@ -2534,7 +2544,7 @@ class SolDualDisplayDriver(
                 ) {
                     refreshTopPackageAsync(vd)
                     if (verifyPureClickChange()) {
-                        return "已通过无障碍直通内核原生点击「$q」"
+                        return "Clicked "$q" natively via the a11y direct kernel"
                     }
                 }
             }
@@ -2547,7 +2557,7 @@ class SolDualDisplayDriver(
                         awaitDisplay0TypingPauseIfLegacyVd(vd.displayId)
                         if (vd.injectTapPx(a11yPx.first, a11yPx.second)) {
                             refreshTopPackageAsync(vd)
-                            return "已在后台虚拟屏精确像素点击「$q」@px(${a11yPx.first},${a11yPx.second})"
+                            return "Clicked "$q" at precise pixels on the background virtual display @px(${a11yPx.first},${a11yPx.second})"
                         }
                     }
                 }
@@ -2576,7 +2586,7 @@ class SolDualDisplayDriver(
                     if (changed) {
                         anchorCache.recordSuccess(topPkgForAnchor, q, anchor.xNorm, anchor.yNorm, bucket)
                         refreshTopPackageAsync(vd)
-                        return "⚡ 已通过自愈锚点缓存直击「$q」@(${anchor.xNorm},${anchor.yNorm})"
+                        return "⚡ Hit "$q" directly via the self-healing anchor cache @(${anchor.xNorm},${anchor.yNorm})"
                     } else {
                         anchorCache.recordFailure(topPkgForAnchor, q, bucket)
                         anchorCache.recordDeadTap(topPkgForAnchor, anchor.xNorm, anchor.yNorm, bucket)
@@ -2601,7 +2611,7 @@ class SolDualDisplayDriver(
                     vd.performNodeAction(q, SolShellUiTree.ACTION_CLICK) == 1
                 ) {
                     refreshTopPackageAsync(vd)
-                    return "已通过无障碍直通内核原生点击「$q」"
+                    return "Clicked "$q" natively via the a11y direct kernel"
                 }
             }
         }
@@ -2614,7 +2624,7 @@ class SolDualDisplayDriver(
                 val center = matchNodesByQuery(cachedNodes, q)
                 if (center != null && tapVdCoordImeSafe(vd, center.first, center.second)) {
                     refreshTopPackageAsync(vd)
-                    return "已通过无障碍直通内核点击「$q」@(${center.first},${center.second})"
+                    return "Clicked "$q" via the a11y direct kernel @(${center.first},${center.second})"
                 }
             }
         }
@@ -2637,7 +2647,7 @@ class SolDualDisplayDriver(
                 if (tapVdCoordImeSafe(vd, visualHit.xNorm, visualHit.yNorm)) {
                     anchorCache.recordSuccess(topPkgForAnchor, visualHit.matchedQuery, visualHit.xNorm, visualHit.yNorm, bucket)
                     refreshTopPackageAsync(vd)
-                    return "已在后台虚拟屏视觉融合精确点击「${visualHit.label}」[#V${visualHit.id}]@(${visualHit.xNorm},${visualHit.yNorm})"
+                    return "Clicked "${visualHit.label}" precisely via visual fusion on the background virtual display [#V${visualHit.id}]@(${visualHit.xNorm},${visualHit.yNorm})"
                 }
             }
         }
@@ -2650,7 +2660,7 @@ class SolDualDisplayDriver(
                     val fuzzyCenter = matchNodesByQuery(cachedNodes, compact)
                     if (fuzzyCenter != null && tapVdCoordImeSafe(vd, fuzzyCenter.first, fuzzyCenter.second)) {
                         refreshTopPackageAsync(vd)
-                        return "已通过端侧自愈模糊点击「$q」@(${fuzzyCenter.first},${fuzzyCenter.second})"
+                        return "Clicked "$q" via on-device self-healing fuzzy match @(${fuzzyCenter.first},${fuzzyCenter.second})"
                     }
                 }
             }
@@ -2661,7 +2671,7 @@ class SolDualDisplayDriver(
                 val xmlCenter = findTextCenterInXml(xml, q, vd.width, vd.height)
                 if (xmlCenter != null && tapVdCoordImeSafe(vd, xmlCenter.first, xmlCenter.second)) {
                     refreshTopPackageAsync(vd)
-                    return "已在后台虚拟屏点击「$q」@(${xmlCenter.first},${xmlCenter.second})"
+                    return "Clicked "$q" on the background virtual display @(${xmlCenter.first},${xmlCenter.second})"
                 }
             }
         }
@@ -2694,10 +2704,10 @@ class SolDualDisplayDriver(
         preferredHandleId: Int?,
     ): String = withContext(Dispatchers.IO) {
         invalidateTreeCache()
-        if (text.isEmpty()) return@withContext "输入内容为空"
+        if (text.isEmpty()) return@withContext "Input is empty"
         val vd = activeOrReconnectVirtualDisplay()
         val a11y = SolOsAccessibilityService.instance ?: if (vd == null) awaitAccessibilityReady() else null
-        if (vd == null && a11y == null) return@withContext "OS 驱动未连接"
+        if (vd == null && a11y == null) return@withContext "OS driver not connected"
 
         val targetDisp = vd?.displayId ?: activeLocalBgDisplayId()
         val (pkg, act, _) = readActivityAndHierarchyHash()
@@ -2778,12 +2788,12 @@ class SolDualDisplayDriver(
         if (vd != null) {
             val ok = vd.injectPinchNorm(cxNorm, cyNorm, scale, durationMs)
             refreshTopPackageAsync(vd)
-            val dir = if (scale >= 1f) "放大 ${"%.2f".format(scale)}x" else "缩小 ${"%.2f".format(scale)}x"
-            return@withContext if (ok) "已在后台虚拟屏执行硬件双指缩放（中心 $cxNorm,$cyNorm · $dir · ${durationMs}ms）"
-            else "后台虚拟屏双指缩放失败"
+            val dir = if (scale >= 1f) "Zoom in ${"%.2f".format(scale)}x" else "Zoom out ${"%.2f".format(scale)}x"
+            return@withContext if (ok) "Performed hardware two-finger zoom on the background virtual display (center $cxNorm,$cyNorm · $dir · ${durationMs}ms)"
+            else "Failed two-finger zoom on the background virtual display"
         }
         awaitAccessibilityReady(400L)?.performPinchNorm(cxNorm, cyNorm, scale, durationMs, displayId = activeLocalBgDisplayId())
-            ?: "双指缩放需要后台虚拟屏或无障碍服务"
+            ?: "Two-finger zoom needs a background virtual display or Accessibility service"
     }
 
     override suspend fun multiTouch(tracks: List<MultiTouchTrack>): String = withContext(Dispatchers.IO) {
@@ -2795,11 +2805,11 @@ class SolDualDisplayDriver(
             }
             val ok = vd.injectMultiTouchNorm(mapped)
             refreshTopPackageAsync(vd)
-            return@withContext if (ok) "已在后台虚拟屏执行 60Hz ${mapped.size} 指并发触控（最大时长 ${mapped.maxOfOrNull { it.endMs } ?: 0}ms）"
-            else "后台虚拟屏多指并发触控失败"
+            return@withContext if (ok) "Performed 60Hz ${mapped.size}-finger concurrent touch on the background virtual display (max duration ${mapped.maxOfOrNull { it.endMs } ?: 0}ms)"
+            else "Failed multi-finger concurrent touch on the background virtual display"
         }
         awaitAccessibilityReady(400L)?.performMultiTouchNorm(tracks, displayId = activeLocalBgDisplayId())
-            ?: "多指并发触控需要后台虚拟屏或无障碍服务"
+            ?: "Multi-finger concurrent touch needs a background virtual display or Accessibility service"
     }
 
     override suspend fun realtimePlay(params: RealtimePlayParams): String = withContext(Dispatchers.Default) {
@@ -2833,7 +2843,7 @@ class SolDualDisplayDriver(
             val localVs = localVirtualScreen
             val a11y = awaitAccessibilityReady(800L)
             if (a11y == null && (localVs == null || !localVs.isActive())) {
-                return@withContext "实时游戏引擎需要后台独立屏或无障碍服务，请先开启无障碍权限后重试。"
+                return@withContext "The realtime game engine needs a background independent display or Accessibility service — please enable Accessibility permission and retry."
             }
             if (requestedApp.isNotEmpty()) {
                 val resolved = SolOsAccessibilityService.resolveInstalledPackage(app, requestedApp)
@@ -2889,7 +2899,7 @@ class SolDualDisplayDriver(
         invalidateTreeCache(clearSom = true)
         lastActivityLaunchUptimeMs = android.os.SystemClock.uptimeMillis()
         val clean = query.trim()
-        if (clean.isEmpty()) return@withContext "未提供应用名称"
+        if (clean.isEmpty()) return@withContext "No app name provided"
         if (settings.backgroundVirtualDisplay.value && !helperHub.connected.value) {
             trySilentReconnectHelper()
         }
@@ -2911,11 +2921,11 @@ class SolDualDisplayDriver(
                 onVirtualStateChanged(true, pkg)
                 SolDualMindTelemetry.global.setBackgroundDisplayActive(true, pkg)
                 refreshTopPackageAsync(vd)
-                val adNote = if (dismissed != null) " · 已自动跳过「$dismissed」" else ""
-                return@withContext "已在后台独立屏启动「$label」($pkg)$adNote"
+                val adNote = if (dismissed != null) " · auto-skipped "$dismissed"" else ""
+                return@withContext "Launched "$label" ($pkg) on the background independent display$adNote"
             }
             if (resolved == null) {
-                return@withContext "未找到匹配「$clean」的已安装应用"
+                return@withContext "No installed app matching "$clean" found"
             }
             // Virtual Display launch failed for an installed app -> release empty VD & fall back cleanly to Display 0!
             Log.w(TAG, "vd.startApp($pkg) failed on display #${vd.displayId}; releasing VD & falling back cleanly to Display 0")
@@ -2926,9 +2936,9 @@ class SolDualDisplayDriver(
             if (ai.sol.next.core.agent.UiSnapshot.isGamePackage(pkg)) {
                 delay(750L)
             }
-            val fallbackOk = !fallbackRes.contains("失败") && !fallbackRes.startsWith("未找到")
+            val fallbackOk = !fallbackRes.contains("failed", ignoreCase = true) && !fallbackRes.startsWith("Not found")
             return@withContext if (fallbackOk) {
-                "后台独立屏暂不支持直接启动「$label」，已自动切换主屏打开：$fallbackRes"
+                "Background independent display cannot launch "$label" directly — switched to the main screen: $fallbackRes"
             } else {
                 fallbackRes
             }
@@ -2951,11 +2961,11 @@ class SolDualDisplayDriver(
                     SolDualMindTelemetry.global.setBackgroundDisplayActive(false)
                 }
                 val chTag = when (ch) {
-                    SolLocalVirtualScreen.LaunchChannel.INDEPENDENT_OFFSCREEN -> "后台独立屏#$targetDisp"
-                    SolLocalVirtualScreen.LaunchChannel.HARMONY_MINI_FREEFORM -> "后台小窗"
-                    SolLocalVirtualScreen.LaunchChannel.MAIN_DISPLAY_FALLBACK -> "主屏直达"
+                    SolLocalVirtualScreen.LaunchChannel.INDEPENDENT_OFFSCREEN -> "Background independent display #$targetDisp"
+                    SolLocalVirtualScreen.LaunchChannel.HARMONY_MINI_FREEFORM -> "Background mini window"
+                    SolLocalVirtualScreen.LaunchChannel.MAIN_DISPLAY_FALLBACK -> "Main screen direct"
                 }
-                return@withContext "$chTag 已启动「${resolved.second}」(${resolved.first})"
+                return@withContext "$chTag launched "${resolved.second}" (${resolved.first})"
             }
         }
         val mainRes = SolOsAccessibilityService.openAppOnMain(app, clean)
@@ -2999,8 +3009,8 @@ class SolDualDisplayDriver(
                 val dismissed = dismissTransientSplashPopups(vd)
                 SolOsAccessibilityService.registerVirtualDisplayGeometry(vd.displayId, vd.width, vd.height)
                 refreshTopPackageAsync(vd)
-                val adNote = if (dismissed != null) " · ⚡端侧自动跳过「$dismissed」" else ""
-                return@withContext "⚡ Deep-Link 直达成功：${resolved.description}$adNote"
+                val adNote = if (dismissed != null) " · ⚡ on-device auto-skipped "$dismissed"" else ""
+                return@withContext "⚡ Deep-Link direct success: ${resolved.description}$adNote"
             }
         } else {
             val mainOk = runCatching {
@@ -3031,13 +3041,13 @@ class SolDualDisplayDriver(
             }.getOrDefault(false)
             if (mainOk) {
                 handlesInvalidatedOnMain = false
-                return@withContext "⚡ Deep-Link 直达成功：${resolved.description}"
+                return@withContext "⚡ Deep-Link direct success: ${resolved.description}"
             }
         }
         if (resolved.fallbackAppQuery.isNotBlank()) {
             return@withContext openApp(resolved.fallbackAppQuery)
         }
-        "Deep-Link 打开失败：${resolved.uri}"
+        "Failed to open Deep-Link: ${resolved.uri}"
     }
 
     /**
@@ -3099,13 +3109,13 @@ class SolDualDisplayDriver(
             val clicked = runCatching {
                 SolOsAccessibilityService.instance
                     ?.performClickTextOnDisplay(vd.displayId, matchedLabel)
-                    ?.let { it.isNotBlank() && !it.startsWith("未找到") && !it.startsWith("无障碍") && !it.startsWith("失败") } == true ||
+                    ?.let { it.isNotBlank() && !it.startsWith("Not found") && !it.startsWith("Accessibility") && !it.startsWith("Failed") } == true ||
                     vd.performNodeAction(matchedLabel, SolShellUiTree.ACTION_CLICK) == 1
             }.getOrDefault(false)
             if (!clicked) break
             invalidateTreeCache()
             SolDualMindTelemetry.global.recordStep(
-                decision = "⚡端侧反射自动跳过「$matchedLabel」",
+                decision = "⚡ On-device reflection auto-skipped "$matchedLabel"",
                 success = true,
                 mode = ai.sol.next.core.brain.DualMindMode.SYSTEM0_SKILL,
                 activeApp = vd.topPackage(),
@@ -3150,7 +3160,7 @@ class SolDualDisplayDriver(
                 }
                 refreshTopPackageAsync(vd)
                 val desc = if (t.isNotEmpty()) " ($t)" else ""
-                return@withContext "⚡已在后台虚拟屏一步直达并执行系统语义：$k$desc"
+                return@withContext "⚡ Directly executed system semantics on the background virtual display in one step: $k$desc"
             }
         }
         if (deepLink != null) {
@@ -3164,12 +3174,12 @@ class SolDualDisplayDriver(
                     awaitUiChangeEvent(targetDisp, if (k == "contact" || k == "contacts") 240L else 140L)
                 }
                 val modeTag = when {
-                    silentBg && (k == "alarm" || k == "timer") -> "（🟢 鸿蒙后台静默直达 · 主屏零打扰）"
-                    ch == SolLocalVirtualScreen.LaunchChannel.INDEPENDENT_OFFSCREEN -> "（🟢 免ADB后台独立虚拟屏#$targetDisp）"
-                    ch == SolLocalVirtualScreen.LaunchChannel.HARMONY_MINI_FREEFORM -> "（🟡 鸿蒙免ADB自由小窗）"
+                    silentBg && (k == "alarm" || k == "timer") -> "(🟢 HarmonyOS background silent direct · zero main-screen disturbance)"
+                    ch == SolLocalVirtualScreen.LaunchChannel.INDEPENDENT_OFFSCREEN -> "(🟢 No-ADB background independent virtual display #$targetDisp)"
+                    ch == SolLocalVirtualScreen.LaunchChannel.HARMONY_MINI_FREEFORM -> "(🟡 HarmonyOS no-ADB freeform window)"
                     else -> ""
                 }
-                return@withContext "⚡已直达并执行系统语义：$k" + (if (t.isNotEmpty()) " ($t)" else "") + modeTag
+                return@withContext "⚡ Directly executed system semantics: $k" + (if (t.isNotEmpty()) " ($t)" else "") + modeTag
             }
         }
         SolOsAccessibilityService.executeSemanticIntentOnMain(app, kind, target)
@@ -3241,7 +3251,7 @@ class SolDualDisplayDriver(
                         }
                         if (hasBackTransitioned()) {
                             refreshTopPackageAsync(vd)
-                            return@withContext "已在后台虚拟屏通过免触控导航控件执行返回（防抢输入法）"
+                            return@withContext "Went back on the background virtual display via touch-free nav control (IME-grab protection)"
                         }
                     }
                     awaitDisplay0TypingPauseIfLegacyVd(vd.displayId)
@@ -3256,7 +3266,7 @@ class SolDualDisplayDriver(
                     }
                     if (hasBackTransitioned() || (beforeTreeFp.isEmpty() && beforeSig.isEmpty())) {
                         refreshTopPackageAsync(vd)
-                        return@withContext "已在后台虚拟屏执行导航动作：back"
+                        return@withContext "Performed navigation action on the background virtual display: back"
                     }
                 }
                 // Tier 2: Top-left Back affordance (using live rotated vd.width/vd.height) or Navigate up
@@ -3265,7 +3275,7 @@ class SolDualDisplayDriver(
                     awaitUiChangeEvent(vd.displayId, 140L)
                     refreshTopPackageAsync(vd)
                     if (hasBackTransitioned()) {
-                        return@withContext "已在后台虚拟屏通过左上角返回控件执行返回（HyperOS兼容降级）"
+                        return@withContext "Went back on the background virtual display via the top-left back control (HyperOS compatibility fallback)"
                     }
                 }
                 if (vd.performNodeAction("Navigate up", SolShellUiTree.ACTION_CLICK) == 1 ||
@@ -3273,15 +3283,15 @@ class SolDualDisplayDriver(
                 ) {
                     awaitUiChangeEvent(vd.displayId, 130L)
                     refreshTopPackageAsync(vd)
-                    return@withContext "已在后台虚拟屏通过导航返回控件执行返回"
+                    return@withContext "Went back on the background virtual display via the nav back control"
                 }
                 // Tier 3: Left-edge system back gesture swipe
                 val swiped = vd.injectSwipeFraction(0.015f, 0.50f, 0.36f, 0.50f, 165L)
                 refreshTopPackageAsync(vd)
                 return@withContext if (swiped || keyOk) {
-                    "已在后台虚拟屏执行手势返回（back 降级通道）"
+                    "Performed gesture back on the background virtual display (back fallback channel)"
                 } else {
-                    "后台虚拟屏导航动作失败：back"
+                    "Failed navigation action on the background virtual display: back"
                 }
             }
             val ok = when (act) {
@@ -3289,7 +3299,7 @@ class SolDualDisplayDriver(
                 else -> vd.injectHome()
             }
             refreshTopPackageAsync(vd)
-            return@withContext if (ok) "已在后台虚拟屏执行导航动作：$act" else "后台虚拟屏导航动作失败：$act"
+            return@withContext if (ok) "Performed navigation action on the background virtual display: $act" else "Failed navigation action on the background virtual display: $act"
         }
         val svc = SolOsAccessibilityService.instance
         if (svc != null) {
@@ -3298,7 +3308,7 @@ class SolDualDisplayDriver(
                 "recents" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS
                 else -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME
             }
-            return@withContext if (svc.performGlobalAction(code)) "已执行系统动作：$act" else "系统动作失败：$act"
+            return@withContext if (svc.performGlobalAction(code)) "Performed system action: $act" else "Failed system action: $act"
         }
         if (helperHub.connected.value) {
             val keyCode = when (act) {
@@ -3307,10 +3317,10 @@ class SolDualDisplayDriver(
                 else -> 3
             }
             if (helperHub.runShellCommand("input keyevent $keyCode")?.first == 0) {
-                return@withContext "已通过系统底层通道执行导航动作：$act"
+                return@withContext "Performed navigation action via the system low-level channel: $act"
             }
         }
-        "OS 驱动未连接"
+        "OS driver not connected"
     }
 
     override suspend fun listApps(): String = withContext(Dispatchers.IO) {
@@ -3398,7 +3408,7 @@ class SolDualDisplayDriver(
 
     override suspend fun replyNotification(senderHint: String, message: String): String = withContext(Dispatchers.IO) {
         ai.sol.next.personal.SolNoticeListenerService.replyToNotification(app, senderHint, message)
-            ?: "未在通知栏找到来自「$senderHint」的可直回消息，请打开对应 App 回复"
+            ?: "No directly replyable message from "$senderHint" in the notification shade — please open the app to reply"
     }
 
     override suspend fun readVerificationCode(sourceHint: String): String = withContext(Dispatchers.IO) {
@@ -3413,7 +3423,7 @@ class SolDualDisplayDriver(
             "otp", "code" -> systemApi.zeroGui.readOtpUnified(query)
             "shortcut", "shortcuts", "app_shortcut" -> systemApi.zeroGui.launchAppShortcut(query, extra)
             "mcp", "web_api" -> systemApi.zeroGui.callMcpWebApi(query, extra.substringBefore('|'), extra.substringAfter('|', "{}"))
-            else -> "不支持的零界面类型：$kind（支持 contacts | calendar | sms | otp | shortcut | mcp）"
+            else -> "Unsupported zero-UI type: $kind (supported: contacts | calendar | sms | otp | shortcut | mcp)"
         }
     }
 
@@ -3428,24 +3438,24 @@ class SolDualDisplayDriver(
             "list", "ls", "dir" -> credentialVault.listServiceDirectory()
             "save", "put", "add", "set" -> {
                 if (service.isBlank() || secret.isBlank()) {
-                    "失败：保存凭据需要提供 service 和 secret"
+                    "Failed: saving a credential needs a service and a secret"
                 } else {
                     val rec = credentialVault.save(service, account, secret, note)
-                    "✓ 已硬件加密保存「${rec.service}」账号=${rec.account.ifBlank { "-" }} (id=${rec.id})"
+                    "✓ Hardware-encrypted and saved "${rec.service}" account=${rec.account.ifBlank { "-" }} (id=${rec.id})"
                 }
             }
             "get", "read", "lookup" -> {
                 val rec = credentialVault.lookup(service.ifBlank { account })
-                    ?: return@withContext "未在本机加密钥匙串找到「${service.ifBlank { account }}」"
+                    ?: return@withContext "Not found in the local encrypted keychain: "${service.ifBlank { account }}""
                 val handle = "vault://${rec.id}"
                 val secretLen = rec.secret.length
-                "✓ 钥匙串命中「${rec.service}」| 句柄=$handle | 账号=${rec.account.ifBlank { "-" }} | 凭据已加密保护（长度=${secretLen}位，不返回明文）${if (rec.note.isNotBlank()) " | 备注=${rec.note}" else ""}"
+                "✓ Keychain hit "${rec.service}" | handle=$handle | account=${rec.account.ifBlank { "-" }} | credential encrypted (length=${secretLen} chars, plaintext never returned)${if (rec.note.isNotBlank()) " | note=${rec.note}" else ""}"
             }
             "delete", "del", "remove" -> {
-                if (credentialVault.delete(service)) "✓ 已从加密钥匙串删除「$service」"
-                else "未找到要删除的条目「$service」"
+                if (credentialVault.delete(service)) "✓ Deleted "$service" from the encrypted keychain"
+                else "No entry "$service" found to delete"
             }
-            else -> "失败：未知钥匙串操作「$op」，支持 list/get/save/delete"
+            else -> "Failed: unknown keychain operation "$op"; supported: list/get/save/delete"
         }
     }
 
@@ -3475,10 +3485,8 @@ class SolDualDisplayDriver(
     override suspend fun requestUserConfirmation(title: String, detail: String): Boolean =
         onRequestConfirmation(title, detail)
 
-    override suspend fun phoneCallState(): String {
-        val calls = callRuntimeProvider() ?: return "AI 电话模块未初始化"
-        return calls.formatAgentState()
-    }
+    override suspend fun phoneCallState(): String =
+        "AI phone call module removed in this fork" 
 
     // -------------------------------------------------------------------------
     // Sol Next 8.0 Grounded Multimodal OS Agent Driver Primitives
@@ -3663,7 +3671,7 @@ class SolDualDisplayDriver(
             return@withContext ai.sol.next.core.agent.GroundedActionResult(
                 ok = false,
                 summary = consumeDisplaySwitchSignal()
-                    ?: "[DISPLAY_SWITCHED_TO_MAIN] 后台虚拟屏已断开并切换至主屏，旧元素编号与坐标已失效，请重新获取当前画面后再操作。",
+                    ?: "[DISPLAY_SWITCHED_TO_MAIN] Background virtual display disconnected, switched to main screen — old element IDs and coordinates are invalid; re-capture the current screen first.",
                 method = "display_switched_guard",
             )
         }
@@ -3706,14 +3714,14 @@ class SolDualDisplayDriver(
                     if (attempt.stale) {
                         return@withContext ai.sol.next.core.agent.GroundedActionResult(
                             ok = false,
-                            summary = "⚡ 零误点防护：${attempt.label} 已不在当前实时画面（页面或弹窗已变化），已拦截旧坐标盲点，请按最新画面重新定位。",
+                            summary = "⚡ Zero-mistap guard: ${attempt.label} is no longer on the current live screen (page or popup changed) — blocked a blind tap on stale coordinates; please re-locate on the latest screen.",
                             method = "stale_handle_blocked",
                         )
                     }
                     val isToggle = peeked?.element?.checkable == true ||
                         peeked?.element?.role in setOf("switch", "check") ||
                         attempt.isToggle
-                    val occNote = if (attempt.avoidedOcclusion) "·避让遮挡" else ""
+                    val occNote = if (attempt.avoidedOcclusion) "·occlusion avoided" else ""
                     if (attempt.dispatched) {
                         val waitMs = when {
                             isToggle -> 220L
@@ -3750,10 +3758,10 @@ class SolDualDisplayDriver(
                                 awaitUiChangeEvent(targetDisp, if (_zeroAnimationActive.value) 75L else 130L)
                                 if (vd != null) refreshTopPackageAsync(vd)
                                 val postPxSig = a11y.captureLiveStateFingerprint(targetDisp)
-                                val verifiedTag = if (postPxSig != beforeStateSig) "已实证生效" else "已下发"
+                                val verifiedTag = if (postPxSig != beforeStateSig) "verified effective" else "dispatched"
                                 return@withContext ai.sol.next.core.agent.GroundedActionResult(
                                     ok = true,
-                                    summary = "✓ 已精准点击 ${attempt.label}（原生无响应→像素精校$occNote·$verifiedTag）",
+                                    summary = "✓ Precisely clicked ${attempt.label} (native no-response → pixel fine-tune$occNote·$verifiedTag)",
                                     method = "handle_escalated_px",
                                     escalatedToGesture = true,
                                     tappedCoord = attempt.centerNorm,
@@ -3763,7 +3771,7 @@ class SolDualDisplayDriver(
                         if (vd != null) refreshTopPackageAsync(vd)
                         return@withContext ai.sol.next.core.agent.GroundedActionResult(
                             ok = true,
-                            summary = "✓ 已原生精准点击 ${attempt.label}",
+                            summary = "✓ Natively clicked ${attempt.label} precisely",
                             method = attempt.method,
                             tappedCoord = attempt.centerNorm,
                         )
@@ -3781,7 +3789,7 @@ class SolDualDisplayDriver(
                                 refreshTopPackageAsync(vd)
                                 return@withContext ai.sol.next.core.agent.GroundedActionResult(
                                     ok = true,
-                                    summary = "✓ 已通过内核无障碍直通点击 ${attempt.label}",
+                                    summary = "✓ Clicked ${attempt.label} via the kernel a11y direct path",
                                     method = "shell_a11y_handle_click",
                                     tappedCoord = attempt.centerNorm,
                                 )
@@ -3808,7 +3816,7 @@ class SolDualDisplayDriver(
                         }
                         return@withContext ai.sol.next.core.agent.GroundedActionResult(
                             ok = ok,
-                            summary = if (ok) "✓ 已精准像素点击 ${attempt.label}$occNote" else "执行失败：手势点击 ${attempt.label} 被取消",
+                            summary = if (ok) "✓ Precisely pixel-clicked ${attempt.label}$occNote" else "Failed: gesture click on ${attempt.label} was cancelled",
                             method = attempt.method,
                             escalatedToGesture = true,
                             tappedCoord = attempt.centerNorm,
@@ -3841,7 +3849,7 @@ class SolDualDisplayDriver(
                 if (dispatched) delay(if (_zeroAnimationActive.value) 55L else 95L)
                 return@withContext ai.sol.next.core.agent.GroundedActionResult(
                     ok = dispatched,
-                    summary = if (dispatched) "✓ 已通过内核直通精准点击 #$id「${shellNode.label}」@($nx,$ny)" else "执行失败：点击 #$id 失败",
+                    summary = if (dispatched) "✓ Precisely clicked #$id "${shellNode.label}" @($nx,$ny) via the kernel direct path" else "Failed: click on #$id failed",
                     method = "shell_handle_click",
                     tappedCoord = nx to ny,
                 )
@@ -3850,10 +3858,10 @@ class SolDualDisplayDriver(
             val som = if (cachedSomDisplayId == targetDisp) cachedSomElements[id] else null
             if (som != null) {
                 val raw = if (longPress) longPress(som.xNorm, som.yNorm, lpDur) else tap(som.xNorm, som.yNorm)
-                val ok = !raw.contains("失败") && !raw.contains("取消") && !raw.startsWith("OS 驱动未连接")
+                val ok = !raw.contains("failed", ignoreCase = true) && !raw.contains("cancel", ignoreCase = true) && !raw.startsWith("OS driver not connected")
                 return@withContext ai.sol.next.core.agent.GroundedActionResult(
                     ok = ok,
-                    summary = if (ok) "✓ 已视觉精校点击 #$id「${som.label}」@(${som.xNorm},${som.yNorm})" else raw,
+                    summary = if (ok) "✓ Visually fine-tuned click on #$id "${som.label}" @(${som.xNorm},${som.yNorm})" else raw,
                     method = "som_coord",
                     tappedCoord = som.xNorm to som.yNorm,
                 )
@@ -3861,7 +3869,7 @@ class SolDualDisplayDriver(
             if (text.isNullOrBlank() && (xNorm == null || yNorm == null)) {
                 return@withContext ai.sol.next.core.agent.GroundedActionResult(
                     ok = false,
-                    summary = "未找到元素 #$id（界面可能已更新，请根据最新元素表重新定位）",
+                    summary = "Element #$id not found (the UI may have updated — re-locate from the latest element table)",
                     method = "missing_handle",
                 )
             }
@@ -3870,8 +3878,8 @@ class SolDualDisplayDriver(
         // Path 2: Text label click (with Send-button contract verification & bilingual aliases)
         if (!text.isNullOrBlank()) {
             val raw = if (longPress) longPressTarget(query = text, durationMs = lpDur) else clickText(text)
-            val ok = !raw.startsWith("未找到") && !raw.startsWith("执行失败") &&
-                !raw.startsWith("后台虚拟屏未找到") && !raw.startsWith("OS 驱动未连接")
+            val ok = !raw.startsWith("Not found") && !raw.startsWith("Failed") &&
+                !raw.startsWith("Background virtual display not found") && !raw.startsWith("OS driver not connected")
             if (ok) {
                 awaitUiChangeEvent(targetDisp, if (_zeroAnimationActive.value) 75L else 120L)
             }
@@ -3890,7 +3898,7 @@ class SolDualDisplayDriver(
                 val ok = dispatchFastRawTap(vd, a11y, targetDisp, nx, ny, settleMs = 70L)
                 return@withContext ai.sol.next.core.agent.GroundedActionResult(
                     ok = ok,
-                    summary = if (ok) "✓ 已精准点击游戏坐标 ($nx,$ny)" else "执行失败：点击 ($nx,$ny) 失败",
+                    summary = if (ok) "✓ Precisely clicked game coordinates ($nx,$ny)" else "Failed: click on ($nx,$ny) failed",
                     method = "game_coord_tap",
                     tappedCoord = nx to ny,
                 )
@@ -3898,13 +3906,13 @@ class SolDualDisplayDriver(
             if (!longPress && isDeadTapMasked(nx, ny)) {
                 return@withContext ai.sol.next.core.agent.GroundedActionResult(
                     ok = false,
-                    summary = "⚡ 零误点负样本拦截：坐标 ($nx,$ny) 历史连续无响应已加入黑名单，请改用 #id、文字定位、滚动或 ui_inspect(mode=\"crop\") 重新精校！",
+                    summary = "⚡ Zero-mistap negative-sample block: coordinates ($nx,$ny) have repeatedly not responded and are now blacklisted — use #id, text location, scroll, or ui_inspect(mode=\"crop\") to re-calibrate!",
                     method = "dead_tap_blocked",
                     tappedCoord = nx to ny,
                 )
             }
             val raw = if (longPress) longPress(nx, ny, lpDur) else tap(nx, ny)
-            val ok = !raw.startsWith("执行失败") && !raw.contains("取消") && !raw.startsWith("OS 驱动未连接")
+            val ok = !raw.startsWith("Failed") && !raw.contains("cancel", ignoreCase = true) && !raw.startsWith("OS driver not connected")
             return@withContext ai.sol.next.core.agent.GroundedActionResult(
                 ok = ok,
                 summary = raw,
@@ -3915,7 +3923,7 @@ class SolDualDisplayDriver(
 
         ai.sol.next.core.agent.GroundedActionResult(
             ok = false,
-            summary = "执行失败：ui_click 缺少 id、text 或 (x,y) 坐标",
+            summary = "Failed: ui_click is missing id, text, or (x, y) coordinates",
             method = "invalid_args",
         )
     }
@@ -3927,7 +3935,7 @@ class SolDualDisplayDriver(
         if (points.isEmpty()) {
             return@withContext ai.sol.next.core.agent.GroundedActionResult(
                 ok = false,
-                summary = "执行失败：ui_tap_sequence 缺少有效坐标点",
+                summary = "Failed: ui_tap_sequence has no valid coordinate points",
                 method = "tap_seq_empty",
             )
         }
@@ -3936,7 +3944,7 @@ class SolDualDisplayDriver(
             return@withContext ai.sol.next.core.agent.GroundedActionResult(
                 ok = false,
                 summary = consumeDisplaySwitchSignal()
-                    ?: "[DISPLAY_SWITCHED_TO_MAIN] 后台虚拟屏已断开并切换至主屏，旧坐标已失效，请先重新获取画面后再连点。",
+                    ?: "[DISPLAY_SWITCHED_TO_MAIN] Background virtual display disconnected, switched to main screen — old coordinates are invalid; re-capture the screen before multi-tap.",
                 method = "display_switched_guard",
             )
         }
@@ -3944,7 +3952,7 @@ class SolDualDisplayDriver(
         if (vd == null && a11y == null) {
             return@withContext ai.sol.next.core.agent.GroundedActionResult(
                 ok = false,
-                summary = "OS 驱动未连接",
+                summary = "OS driver not connected",
                 method = "tap_seq_disconnected",
             )
         }
@@ -3959,7 +3967,7 @@ class SolDualDisplayDriver(
             if (!ok) {
                 return@withContext ai.sol.next.core.agent.GroundedActionResult(
                     ok = false,
-                    summary = "连点第 ${idx + 1}/${clamped.size} 步 ($nx,$ny) 下发失败",
+                    summary = "Multi-tap step ${idx + 1}/${clamped.size} ($nx,$ny) dispatch failed",
                     method = "tap_seq_partial",
                 )
             }
@@ -3967,7 +3975,7 @@ class SolDualDisplayDriver(
         }
         ai.sol.next.core.agent.GroundedActionResult(
             ok = true,
-            summary = "⚡ 已高速连点 ${labels.size} 步：${labels.joinToString(" → ")}",
+            summary = "⚡ Fast multi-tap of ${labels.size} steps: ${labels.joinToString(" → ")}",
             method = "game_tap_sequence",
             tappedCoord = clamped.last().let { it.xNorm.coerceIn(0, 999) to it.yNorm.coerceIn(0, 999) },
         )
@@ -3986,7 +3994,7 @@ class SolDualDisplayDriver(
             return@withContext ai.sol.next.core.agent.GroundedActionResult(
                 ok = false,
                 summary = consumeDisplaySwitchSignal()
-                    ?: "[DISPLAY_SWITCHED_TO_MAIN] 后台虚拟屏已断开并切换至主屏，旧输入框句柄已失效，请重新获取画面后再输入。",
+                    ?: "[DISPLAY_SWITCHED_TO_MAIN] Background virtual display disconnected, switched to main screen — old input handle is invalid; re-capture the screen before typing.",
                 method = "display_switched_guard",
             )
         }
@@ -4010,7 +4018,7 @@ class SolDualDisplayDriver(
                     if (!submit) {
                         return@withContext ai.sol.next.core.agent.GroundedActionResult(
                             ok = true,
-                            summary = "✓ 已免触控直填 ${direct.label}（${text.length}字，零触控防抢输入法）",
+                            summary = "✓ Filled without touch ${direct.label} (${text.length} chars, zero-touch IME-grab protection)",
                             method = "vd_direct_set_text",
                             verifiedReadback = direct.readback,
                         )
@@ -4018,7 +4026,7 @@ class SolDualDisplayDriver(
                     val dispatched = submitAfterTypeOnDisplay(vd, a11y, targetDisp, preferredHandleId = id)
                     return@withContext ai.sol.next.core.agent.GroundedActionResult(
                         ok = dispatched,
-                        summary = if (dispatched) "✓ 已免触控直填 ${direct.label}（${text.length}字） -> 已提交" else "执行失败：已输入但提交失败",
+                        summary = if (dispatched) "✓ Filled without touch ${direct.label} (${text.length} chars) -> submitted" else "Failed: text entered but submit failed",
                         method = "vd_direct_set_text_submit",
                         verifiedReadback = direct.readback,
                     )
@@ -4060,7 +4068,7 @@ class SolDualDisplayDriver(
                 if (!typeOut.startsWith("✓")) {
                     return@withContext ai.sol.next.core.agent.GroundedActionResult(
                         ok = false,
-                        summary = "执行失败：$typeOut",
+                        summary = "Failed: $typeOut",
                         method = "handle_type_failed",
                     )
                 }
@@ -4068,7 +4076,7 @@ class SolDualDisplayDriver(
                 if (!submit) {
                     return@withContext ai.sol.next.core.agent.GroundedActionResult(
                         ok = true,
-                        summary = "✓ 已聚焦 ${clickAttempt.label} -> $typeOut",
+                        summary = "✓ Focused ${clickAttempt.label} -> $typeOut",
                         method = "handle_type_verified",
                         verifiedReadback = readback,
                     )
@@ -4076,7 +4084,7 @@ class SolDualDisplayDriver(
                 val dispatched = submitAfterTypeOnDisplay(vd, a11y, targetDisp, preferredHandleId = effectiveHandleId)
                 return@withContext ai.sol.next.core.agent.GroundedActionResult(
                     ok = dispatched,
-                    summary = if (dispatched) "✓ 已聚焦 ${clickAttempt.label} -> $typeOut -> 已提交" else "执行失败：已输入但提交失败",
+                    summary = if (dispatched) "✓ Focused ${clickAttempt.label} -> $typeOut -> submitted" else "Failed: text entered but submit failed",
                     method = "handle_type_submit",
                     verifiedReadback = readback,
                 )
@@ -4114,7 +4122,7 @@ class SolDualDisplayDriver(
                     if (!typeOut.startsWith("✓")) {
                         return@withContext ai.sol.next.core.agent.GroundedActionResult(
                             ok = false,
-                            summary = "执行失败：$typeOut",
+                            summary = "Failed: $typeOut",
                             method = "shell_handle_type_failed",
                         )
                     }
@@ -4122,7 +4130,7 @@ class SolDualDisplayDriver(
                     if (!submit) {
                         return@withContext ai.sol.next.core.agent.GroundedActionResult(
                             ok = true,
-                            summary = "✓ 已聚焦 #$id「$lbl」 -> $typeOut",
+                            summary = "✓ Focused #$id "$lbl" -> $typeOut",
                             method = "shell_handle_type_verified",
                             verifiedReadback = readback,
                         )
@@ -4141,7 +4149,7 @@ class SolDualDisplayDriver(
                     }
                     return@withContext ai.sol.next.core.agent.GroundedActionResult(
                         ok = submitted,
-                        summary = if (submitted) "✓ 已聚焦 #$id「$lbl」 -> $typeOut -> 已提交" else "执行失败：已输入但提交失败",
+                        summary = if (submitted) "✓ Focused #$id "$lbl" -> $typeOut -> submitted" else "Failed: text entered but submit failed",
                         method = "shell_handle_type_submit",
                         verifiedReadback = readback,
                     )
@@ -4155,14 +4163,14 @@ class SolDualDisplayDriver(
         } else {
             typeText(text, clearFirst = clear)
         }
-        val ok = !raw.startsWith("执行失败") && !raw.startsWith("未找到") && !raw.startsWith("OS 驱动未连接")
+        val ok = !raw.startsWith("Failed") && !raw.startsWith("Not found") && !raw.startsWith("OS driver not connected")
         if (ok && submit) {
             awaitUiChangeEvent(targetDisp, if (_zeroAnimationActive.value) 100L else 220L)
         }
         ai.sol.next.core.agent.GroundedActionResult(
             ok = ok,
             summary = raw,
-            method = if (raw.startsWith("⚡ 已免触控直填")) "vd_direct_set_text" else "click_and_type",
+            method = if (raw.startsWith("⚡ Filled without touch")) "vd_direct_set_text" else "click_and_type",
             verifiedReadback = a11y?.readFocusedInputReadback(
                 displayId = targetDisp,
                 allowUniqueEditableFallback = targetDisp != Display.DEFAULT_DISPLAY,
@@ -4182,7 +4190,7 @@ class SolDualDisplayDriver(
             return@withContext ai.sol.next.core.agent.GroundedActionResult(
                 ok = false,
                 summary = consumeDisplaySwitchSignal()
-                    ?: "[DISPLAY_SWITCHED_TO_MAIN] 后台虚拟屏已断开并切换至主屏，请先重新获取画面后再滚动。",
+                    ?: "[DISPLAY_SWITCHED_TO_MAIN] Background virtual display disconnected, switched to main screen — re-capture the screen before scrolling.",
                 method = "display_switched_guard",
             )
         }
@@ -4202,10 +4210,10 @@ class SolDualDisplayDriver(
             val pages = maxPages.coerceIn(1, 6)
             for (page in 0..pages) {
                 val clickRes = clickText(clean)
-                if (!clickRes.startsWith("未找到") && !clickRes.startsWith("后台虚拟屏未找到") && !clickRes.startsWith("OS 驱动未连接")) {
+                if (!clickRes.startsWith("Not found") && !clickRes.startsWith("Background virtual display not found") && !clickRes.startsWith("OS driver not connected")) {
                     return@withContext ai.sol.next.core.agent.GroundedActionResult(
                         ok = true,
-                        summary = if (page == 0) clickRes else "✓ 滚动 $page 屏后找到并点击：$clickRes",
+                        summary = if (page == 0) clickRes else "✓ Found and clicked after scrolling $page screens: $clickRes",
                         method = "grounded_scroll_find",
                         scrollState = if (page == 0) "" else "MOVED",
                     )
@@ -4236,7 +4244,7 @@ class SolDualDisplayDriver(
                     if (!pageMoved) {
                         return@withContext ai.sol.next.core.agent.GroundedActionResult(
                             ok = false,
-                            summary = "已滑到列表边缘，未找到「$clean」（共滚动 ${page + 1} 次）",
+                            summary = "Reached the list edge — "$clean" not found (scrolled ${page + 1} times)",
                             method = "grounded_scroll_edge",
                             scrollState = "AT_EDGE",
                         )
@@ -4245,7 +4253,7 @@ class SolDualDisplayDriver(
             }
             return@withContext ai.sol.next.core.agent.GroundedActionResult(
                 ok = false,
-                summary = "滚动 $pages 屏后仍未找到「$clean」",
+                summary = "Still not found after scrolling $pages screens: "$clean"",
                 method = "grounded_scroll_miss",
                 scrollState = "MOVED",
             )
@@ -4278,7 +4286,7 @@ class SolDualDisplayDriver(
         val state = if (moved) "MOVED" else "AT_EDGE"
         ai.sol.next.core.agent.GroundedActionResult(
             ok = firstScrolled || escalated,
-            summary = if (moved) "✓ 已向 $dir 滚动（内容已移动）" else "已向 $dir 滚动（已到达列表边缘）",
+            summary = if (moved) "✓ Scrolled $dir (content moved)" else "Scrolled $dir (reached the list edge)",
             method = if (escalated) "grounded_scroll_swipe_escalated" else "grounded_scroll",
             escalatedToGesture = escalated,
             scrollState = state,
@@ -4296,7 +4304,7 @@ class SolDualDisplayDriver(
             return@withContext ai.sol.next.core.agent.GroundedActionResult(
                 ok = false,
                 summary = consumeDisplaySwitchSignal()
-                    ?: "[DISPLAY_SWITCHED_TO_MAIN] 后台虚拟屏已断开并切换至主屏，请先重新获取画面后再采集。",
+                    ?: "[DISPLAY_SWITCHED_TO_MAIN] Background virtual display disconnected, switched to main screen — re-capture the screen before collecting.",
                 method = "display_switched_guard",
             )
         }
@@ -4305,7 +4313,7 @@ class SolDualDisplayDriver(
         if (vd == null && a11y == null) {
             return@withContext ai.sol.next.core.agent.GroundedActionResult(
                 ok = false,
-                summary = "OS 驱动未连接",
+                summary = "OS driver not connected",
                 method = "scroll_collect_disconnected",
             )
         }
@@ -4333,7 +4341,7 @@ class SolDualDisplayDriver(
                 }
             }
             if (newlyAdded.isNotEmpty()) {
-                pageDigests += "【第${pageIdx}屏】" + newlyAdded.take(18).joinToString(" | ").take(460)
+                pageDigests += "[Page ${pageIdx}]" + newlyAdded.take(18).joinToString(" | ").take(460)
             }
             return matchedStop
         }
@@ -4380,12 +4388,12 @@ class SolDualDisplayDriver(
             }
         }
         val statusTag = when {
-            hitStop -> "已命中终止词「$stopNeedle」停止"
-            hitEdge -> "已滑至列表边缘停止"
-            else -> "已完成 $scrolledCount 屏连续翻采"
+            hitStop -> "Stopped on stop-word "$stopNeedle""
+            hitEdge -> "Stopped at the list edge"
+            else -> "Completed $scrolledCount screens of continuous collection"
         }
         val body = buildString {
-            append("⚡ 批量滚动采集完成（共 ${scrolledCount + 1} 屏 · 去重捕获 ${seenLines.size} 条 · $statusTag）")
+            append("⚡ Batch scroll collection done (${scrolledCount + 1} screens · ${seenLines.size} unique lines captured · $statusTag)")
             if (pageDigests.isNotEmpty()) {
                 append('\n').append(pageDigests.joinToString("\n").take(2_400))
             }
@@ -4441,10 +4449,10 @@ class SolDualDisplayDriver(
         val a11y = awaitAccessibilityReady(350L)
         if (a11y != null) {
             val out = a11y.performDragNorm(x1, y1, x2, y2, holdMs = 0L, moveMs = 290L, settleMs = 90L, displayId = activeLocalBgDisplayId())
-            return !out.contains("失败") && !out.contains("取消")
+            return !out.contains("failed", ignoreCase = true) && !out.contains("cancel", ignoreCase = true)
         }
         val out = swipe(x1, y1, x2, y2, 340L)
-        return !out.contains("失败") && !out.contains("取消") && !out.startsWith("OS 驱动未连接")
+        return !out.contains("failed", ignoreCase = true) && !out.contains("cancel", ignoreCase = true) && !out.startsWith("OS driver not connected")
     }
 
     /**
@@ -4515,14 +4523,14 @@ class SolDualDisplayDriver(
                 }
                 return@withContext ai.sol.next.core.agent.GroundedActionResult(
                     ok = true,
-                    summary = "✓ 已等待界面稳定",
+                    summary = "✓ Waited for the UI to stabilize",
                     method = "wait",
                 )
             }
             val out = globalAction(clean)
             val targetDisp = activeVirtualDisplay()?.displayId ?: activeLocalBgDisplayId()
             awaitUiChangeEvent(targetDisp, if (_zeroAnimationActive.value) 100L else 220L)
-            val ok = !out.contains("失败") && !out.startsWith("执行失败") && !out.startsWith("OS 驱动未连接")
+            val ok = !out.contains("failed", ignoreCase = true) && !out.startsWith("Failed") && !out.startsWith("OS driver not connected")
             ai.sol.next.core.agent.GroundedActionResult(
                 ok = ok,
                 summary = out,
@@ -4538,32 +4546,17 @@ class SolDualDisplayDriver(
         constraints: String,
         context: String,
     ): String {
-        val calls = callRuntimeProvider() ?: return "AI 电话模块未初始化"
-        val task = goal.trim().takeIf { it.isNotEmpty() }?.let {
-            ai.sol.next.calls.CallTaskBrief(
-                goal = it,
-                questions = questions,
-                context = context,
-                constraints = constraints,
-            )
-        }
-        return calls.dial(number = number, simId = simId, taskBrief = task)
+        return "AI phone call module removed in this fork"
     }
 
-    override suspend fun phoneCallAnswer(callId: String): String {
-        val calls = callRuntimeProvider() ?: return "AI 电话模块未初始化"
-        return calls.answerWithAi(callId.takeIf { it.isNotBlank() })
-    }
+    override suspend fun phoneCallAnswer(callId: String): String =
+        "AI phone call module removed in this fork" 
 
-    override suspend fun phoneCallHangup(callId: String): String {
-        val calls = callRuntimeProvider() ?: return "AI 电话模块未初始化"
-        return calls.hangup(callId.takeIf { it.isNotBlank() })
-    }
+    override suspend fun phoneCallHangup(callId: String): String =
+        "AI phone call module removed in this fork" 
 
-    override suspend fun phoneCallTakeover(): String {
-        val calls = callRuntimeProvider() ?: return "AI 电话模块未初始化"
-        return calls.takeover()
-    }
+    override suspend fun phoneCallTakeover(): String =
+        "AI phone call module removed in this fork" 
 
     private fun clickSearchSubmitButtonPureA11y(
         vd: SolVirtualDisplay?,

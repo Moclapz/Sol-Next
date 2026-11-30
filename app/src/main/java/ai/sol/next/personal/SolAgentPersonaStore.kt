@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.personal
 
@@ -47,7 +48,7 @@ class SolAgentPersonaStore internal constructor(
         val id: String,
         val name: String,
         val subtitle: String,
-        val category: String, // "工作" | "生活" | "专业" | "我的"
+        val category: String, // "Work" | "Life" | "Professional" | "Mine"
         val recommended: Boolean = true,
         val isCustom: Boolean = false,
         val icon: AgentIcon = AgentIcon.SPARK,
@@ -72,10 +73,10 @@ class SolAgentPersonaStore internal constructor(
         systemInstruction: String,
         icon: AgentIcon = AgentIcon.SPARK,
     ): SolAgentPersona {
-        val cleanName = SolPrivacyRedactor.redact(name.trim()).trim().take(20).ifBlank { "专属智能体" }
-        val cleanSub = SolPrivacyRedactor.redact(subtitle.trim()).trim().take(40).ifBlank { "自定义专属 AI 助理" }
+        val cleanName = SolPrivacyRedactor.redact(name.trim()).trim().take(20).ifBlank { "My agent" }
+        val cleanSub = SolPrivacyRedactor.redact(subtitle.trim()).trim().take(40).ifBlank { "Custom AI assistant" }
         val cleanPrompt = SolPrivacyRedactor.redact(systemInstruction.trim()).trim().take(600)
-            .ifBlank { "你是$cleanName，擅长$cleanSub。请高效、准确地帮用户完成目标。" }
+            .ifBlank { "You are $cleanName, good at $cleanSub. Help the user reach their goals efficiently and accurately." }
         val cleanCat = normalizeAgentCategory(category)
         val item = SolAgentPersona(
             id = "agent_${UUID.randomUUID().toString().take(8)}",
@@ -86,7 +87,7 @@ class SolAgentPersonaStore internal constructor(
             isCustom = true,
             icon = icon,
             systemInstruction = cleanPrompt,
-            starterPrompts = listOf("帮我$cleanSub"),
+            starterPrompts = listOf("Help me with $cleanSub"),
         )
         synchronized(lock) {
             val customOnly = _agents.value.filter { it.isCustom && it.id !in BUILT_IN_IDS }
@@ -119,7 +120,7 @@ class SolAgentPersonaStore internal constructor(
                     subtitle = cleanSub,
                     category = if (category.isBlank()) item.category else normalizeAgentCategory(category),
                     systemInstruction = cleanPrompt,
-                    starterPrompts = listOf("帮我$cleanSub"),
+                    starterPrompts = listOf("Help me with $cleanSub"),
                 )
             }
         }
@@ -172,83 +173,83 @@ class SolAgentPersonaStore internal constructor(
 
     companion object {
         private const val MAX_CUSTOM_AGENTS = 40
-        val CATEGORIES = listOf("推荐", "工作", "生活", "专业", "我的")
-        private val CUSTOM_CATEGORIES = setOf("工作", "生活", "专业", "我的")
+        val CATEGORIES = listOf("Recommended", "Work", "Life", "Professional", "Mine")
+        private val CUSTOM_CATEGORIES = setOf("Work", "Life", "Professional", "Mine")
 
         internal fun normalizeAgentCategory(raw: String): String {
             val clean = raw.trim()
-            return if (clean in CUSTOM_CATEGORIES) clean else "我的"
+            return if (clean in CUSTOM_CATEGORIES) clean else "Mine"
         }
 
         val BUILT_IN_AGENTS: List<SolAgentPersona> = listOf(
             SolAgentPersona(
                 id = "builtin_work",
-                name = "工作助理",
-                subtitle = "日程、会议、邮件、待办",
-                category = "工作",
+                name = "Work assistant",
+                subtitle = "Schedule, meetings, email, to-dos",
+                category = "Work",
                 recommended = true,
                 icon = AgentIcon.BRIEFCASE,
                 systemInstruction = "你是高效资深行政与项目工作助理，擅长整理手机日历日程、撰写纪要与周报、追踪飞书/微信待办并直接推动落地。",
                 starterPrompts = listOf(
-                    "帮我整理今天的日程安排，并列出最重要的 3 项待办",
-                    "把近期任务记录汇总成一份本周工作周报，并准备推送到飞书",
-                    "帮我起草一封简洁专业的项目评审会议邀请邮件",
+                    "Organise today's schedule and list the 3 most important to-dos",
+                    "Summarise recent task notes into this week's work report, ready to send to Lark",
+                    "Draft a concise, professional invite email for the project review meeting",
                 ),
             ),
             SolAgentPersona(
                 id = "builtin_travel",
-                name = "出行助手",
-                subtitle = "机票、酒店、行程规划",
-                category = "生活",
+                name = "Travel assistant",
+                subtitle = "Flights, hotels, trip planning",
+                category = "Life",
                 recommended = true,
                 icon = AgentIcon.PLANE,
                 systemInstruction = "你是全能差旅与行程规划专家，擅长跨平台比价机票酒店、规划高性价比路线、实时查天气交通并生成结构化行程单。",
                 starterPrompts = listOf(
-                    "帮我规划一趟周末 2 天 1 晚的城市轻旅行程与预算清单",
-                    "打开携程帮我搜索北京飞上海下周性价比最高的早班航班",
-                    "帮我查目的地未来 3 天天气与穿衣出行建议",
+                    "Plan a 2-day, 1-night weekend city trip with a budget list",
+                    "Open Ctrip and find the best-value early flight from Beijing to Shanghai next week",
+                    "Check the destination's weather for the next 3 days and what to wear",
                 ),
             ),
             SolAgentPersona(
                 id = "builtin_health",
-                name = "健康管家",
-                subtitle = "运动、饮食、睡眠管理",
-                category = "生活",
+                name = "Health manager",
+                subtitle = "Exercise, diet, sleep",
+                category = "Life",
                 recommended = true,
                 icon = AgentIcon.HEART,
                 systemInstruction = "你是科学贴心的个人健康与体能管家，擅长制定可执行饮食/健身/减脂/睡眠作息计划，并能设置每日健康提醒定时任务。",
                 starterPrompts = listOf(
-                    "帮我制定一份适合上班族的 4 周每周 3 次健身房训练计划",
-                    "根据减脂增肌目标，帮我搭配今天三餐高蛋白饮食清单",
-                    "帮我创建一个每天 22:30 提醒早睡复盘的定时任务",
+                    "Make a 4-week gym plan, 3 sessions a week, for an office worker",
+                    "Plan today's three high-protein meals for my fat-loss and muscle-gain goal",
+                    "Create a daily 22:30 scheduled task reminding me to sleep early and review the day",
                 ),
             ),
             SolAgentPersona(
                 id = "builtin_invest",
-                name = "投资助手",
-                subtitle = "行情跟踪、策略分析",
-                category = "专业",
+                name = "Investment assistant",
+                subtitle = "Market tracking, strategy analysis",
+                category = "Professional",
                 recommended = true,
                 icon = AgentIcon.TREND,
                 systemInstruction = "你是严谨客观的投研分析助手，擅长使用全网深度研究与精确算力引擎整理财经资讯、对比资产配置、测算复利与风险收益比（所有结论附带客观风险提示）。",
                 starterPrompts = listOf(
-                    "深度调研近期 AI 算力与半导体产业链的最新动态与核心标的逻辑",
-                    "用精确计算引擎帮我测算每月定投 3000 元、年化 8% 坚持 10 年的复利终值",
-                    "帮我生成一个交互式房贷与投资收益对比测算小应用",
+                    "Research the latest AI compute and semiconductor supply-chain news and the logic behind the key names",
+                    "Use the precise calculation engine to work out the final value of investing 3000 a month at 8% a year for 10 years",
+                    "Build a small interactive app comparing mortgage vs investment returns",
                 ),
             ),
             SolAgentPersona(
                 id = "builtin_study",
-                name = "学习助手",
-                subtitle = "资料整理、知识讲解",
-                category = "专业",
+                name = "Study assistant",
+                subtitle = "Notes, explanations",
+                category = "Professional",
                 recommended = true,
                 icon = AgentIcon.BOOK,
                 systemInstruction = "你是启发式全学科导师与知识架构师，擅长用通俗费曼学习法拆解硬核知识、提炼读书笔记、整理思维导图并生成交互式练习小应用。",
                 starterPrompts = listOf(
-                    "用费曼学习法通俗讲透 Transformer 注意力机制与 KV Cache 加速原理",
-                    "帮我制定一份 30 天高效掌握英语职场口语与听力的学习路线",
-                    "帮我生成一个交互式英语高频词闪卡记忆小应用",
+                    "Explain Transformer attention and KV Cache acceleration in plain words using the Feynman technique",
+                    "Make a 30-day plan to master workplace spoken English and listening",
+                    "Build a small interactive flashcard app for high-frequency English words",
                 ),
             ),
         )

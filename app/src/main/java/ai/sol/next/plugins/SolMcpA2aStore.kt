@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.plugins
 
@@ -45,10 +46,10 @@ class SolMcpA2aStore(context: Context) {
         val mcpOn = st.mcpServers.count { it.enabled }
         val a2aOn = st.a2aPeers.count { it.enabled }
         return when {
-            mcpOn == 0 && a2aOn == 0 -> "待配置"
+            mcpOn == 0 && a2aOn == 0 -> "Not configured"
             mcpOn > 0 && a2aOn > 0 -> "$mcpOn MCP · $a2aOn A2A"
-            mcpOn > 0 -> "$mcpOn 个 MCP 已连"
-            else -> "$a2aOn 个 A2A 已连"
+            mcpOn > 0 -> "$mcpOn MCP connected"
+            else -> "$a2aOn A2A connected"
         }
     }
 
@@ -76,12 +77,12 @@ class SolMcpA2aStore(context: Context) {
             val rest = prev.mcpServers.filterNot { it.endpointUrl.equals(cleanUrl, ignoreCase = true) }
             prev.copy(mcpServers = listOf(cfg) + rest)
         }
-        return res.ok to if (res.ok) "✓ 已接入 MCP「$finalName」· 发现 ${res.tools.size} 个工具" else "已保存配置，但测试连接失败：${res.message}"
+        return res.ok to if (res.ok) "✓ Connected MCP "$finalName" · found ${res.tools.size} tools" else "Configuration saved, but the connection test failed: ${res.message}"
     }
 
     suspend fun refreshMcpServer(id: String): Pair<Boolean, String> {
         val cur = _state.value.mcpServers.firstOrNull { it.id == id }
-            ?: return false to "未找到该 MCP 服务器"
+            ?: return false to "MCP server not found"
         val res = SolMcpA2aClient.mcpListTools(cur.endpointUrl, cur.bearerToken)
         if (res.ok) {
             update { prev ->
@@ -143,16 +144,16 @@ class SolMcpA2aStore(context: Context) {
         val activeA2as = st.a2aPeers.filter { it.enabled }
         if (activeMcps.isEmpty() && activeA2as.isEmpty()) return ""
         return buildString {
-            append("[外部 MCP / A2A 能力 · 可直接调用 mcp_a2a_call]\n")
+            append("[External MCP / A2A capabilities · call mcp_a2a_call directly]\n")
             activeMcps.forEach { m ->
                 val toolNames = m.discoveredTools.take(8).joinToString(", ") { it.name }
-                append("- MCP「").append(m.name).append("」")
-                if (toolNames.isNotBlank()) append("：工具[").append(toolNames).append("]")
+                append("- MCP「").append(m.name).append(""")
+                if (toolNames.isNotBlank()) append(": tools [").append(toolNames).append("]")
                 append('\n')
             }
             activeA2as.forEach { a ->
-                append("- A2A 智能体「").append(a.name).append("」")
-                if (a.skills.isNotEmpty()) append("：能力[").append(a.skills.take(6).joinToString(", ")).append("]")
+                append("- A2A agent "").append(a.name).append(""")
+                if (a.skills.isNotEmpty()) append(": capabilities [").append(a.skills.take(6).joinToString(", ")).append("]")
                 append('\n')
             }
         }.trim()
@@ -170,7 +171,7 @@ class SolMcpA2aStore(context: Context) {
         val cleanTarget = target.trim()
         return when (cleanMode) {
             "catalog", "list", "status" -> {
-                formatAgentCatalog().ifBlank { "当前尚未配置外部 MCP 服务器或 Google A2A 协作智能体（可在「前沿智核」中一键接入）。" }
+                formatAgentCatalog().ifBlank { "No external MCP server or Google A2A collaborator agent configured yet (add one in "Frontier Core" with one tap)." }
             }
             "mcp_call" -> {
                 val active = st.mcpServers.filter { it.enabled }
@@ -178,30 +179,30 @@ class SolMcpA2aStore(context: Context) {
                     it.id.equals(cleanTarget, true) || it.name.equals(cleanTarget, true) ||
                         it.discoveredTools.any { t -> t.name.equals(toolName.trim(), true) }
                 } ?: active.firstOrNull()
-                    ?: return "未找到可用的 MCP 服务器（请在「前沿智核 › MCP·A2A」先接入）。"
+                    ?: return "No usable MCP server found (please connect one first in "Frontier Core › MCP·A2A")."
                 val res = SolMcpA2aClient.mcpCallTool(
                     endpointUrl = server.endpointUrl,
                     toolName = toolName.trim(),
                     argumentsJson = argsJson.ifBlank { "{}" },
                     bearerToken = server.bearerToken,
                 )
-                if (res.ok) "✓ MCP「${server.name}/${toolName.trim()}」返回：\n${res.output}" else "失败：${res.output}"
+                if (res.ok) "✓ MCP "${server.name}/${toolName.trim()}" returned:\n${res.output}" else "Failed: ${res.output}"
             }
             "a2a_delegate", "a2a_send" -> {
                 val active = st.a2aPeers.filter { it.enabled }
                 val peer = active.firstOrNull {
                     it.id.equals(cleanTarget, true) || it.name.contains(cleanTarget, true)
                 } ?: active.firstOrNull()
-                    ?: return "未找到可用的 Google A2A 协作智能体（请在「前沿智核 › MCP·A2A」先发现并接入）。"
+                    ?: return "No usable Google A2A collaborator agent found (please discover and connect one first in "Frontier Core › MCP·A2A")."
                 val prompt = argsJson.ifBlank { toolName }.trim()
                 val res = SolMcpA2aClient.a2aSendTask(
                     rpcUrl = peer.baseUrl,
                     prompt = prompt,
                     bearerToken = peer.bearerToken,
                 )
-                if (res.ok) "✓ A2A「${peer.name}」(${res.state}) 返回：\n${res.output}" else "失败：${res.output}"
+                if (res.ok) "✓ A2A "${peer.name}" (${res.state}) returned:\n${res.output}" else "Failed: ${res.output}"
             }
-            else -> "不支持的 mcp_a2a_call mode：$mode（请使用 catalog / mcp_call / a2a_delegate）"
+            else -> "Unsupported mcp_a2a_call mode: $mode (use catalog / mcp_call / a2a_delegate)"
         }
     }
 

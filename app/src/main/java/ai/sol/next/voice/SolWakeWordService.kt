@@ -1,6 +1,7 @@
 /*
  * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (v9.5.0 Offline Wake-Word FGS)
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.voice
 
@@ -96,10 +97,10 @@ class SolWakeWordService : Service() {
         if (nm?.getNotificationChannel(CHANNEL_ID) == null) {
             val ch = NotificationChannel(
                 CHANNEL_ID,
-                "离线语音唤醒（Hi, 阿比比）",
+                "Offline voice wake-up (Hi, Sol)",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "保持低功耗端侧语音唤醒待命，说出「$phrase」即可唤醒 Sol Next"
+                description = "Staying in low-power on-device voice wake-up standby — say "$phrase" to wake Sol Next"
                 setShowBadge(false)
             }
             nm?.createNotificationChannel(ch)
@@ -118,11 +119,11 @@ class SolWakeWordService : Service() {
         )
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_sol_next)
-            .setContentTitle("小星人「阿比比」语音待命中")
-            .setContentText("说出「$phrase」即可随时唤醒 · 100% 本地离线低功耗")
+            .setContentTitle("Sol voice wake-up on standby")
+            .setContentText("Say "$phrase" anytime to wake · 100% local offline low-power")
             .setOngoing(true)
             .setContentIntent(openPi)
-            .addAction(Notification.Action.Builder(null, "暂停唤醒", stopPi).build())
+            .addAction(Notification.Action.Builder(null, "Pause wake-up", stopPi).build())
             .build()
     }
 

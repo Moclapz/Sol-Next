@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.os
 
@@ -12,7 +13,6 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.provider.CalendarContract
@@ -30,7 +30,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
@@ -58,7 +57,7 @@ class SolZeroGuiContentProvider(
 
     fun queryContacts(query: String, limit: Int = 8): String {
         if (ContextCompat.checkSelfPermission(app, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            return "缺少通讯录读取权限（READ_CONTACTS），请授权后使用零界面直查"
+            return "Contacts read permission (READ_CONTACTS) is missing — please grant it to use zero-UI lookup"
         }
         val q = query.trim()
         val results = mutableListOf<String>()
@@ -87,21 +86,21 @@ class SolZeroGuiContentProvider(
                     val num = if (numIdx >= 0) c.getString(numIdx).orEmpty().trim() else ""
                     val key = "$name|$num"
                     if (num.isNotEmpty() && seen.add(key)) {
-                        results += "• ${name.ifBlank { "未命名" }}：$num"
+                        results += "• ${name.ifBlank { "Unnamed" }}：$num"
                     }
                 }
             }
         }
         return if (results.isEmpty()) {
-            if (q.isEmpty()) "通讯录暂无号码记录" else "通讯录未找到匹配「$q」的联系人"
+            if (q.isEmpty()) "No phone numbers in contacts" else "No contact matching "$q" found"
         } else {
-            "✓ 零界面直查通讯录（${results.size}条）：\n${results.joinToString("\n")}"
+            "✓ Zero-UI contacts lookup (${results.size} entries):\n${results.joinToString(\"\n\")}"
         }
     }
 
     fun queryCalendarEvents(daysAhead: Int = 3, limit: Int = 10): String {
         if (ContextCompat.checkSelfPermission(app, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
-            return "日历直查已在精简权限版中关闭（该功能已在精简权限版中关闭）"
+            return "Calendar lookup is disabled in the slim-permissions build"
         }
         val now = System.currentTimeMillis()
         val end = now + daysAhead.coerceIn(1, 30) * 24L * 3_600_000L
@@ -139,9 +138,9 @@ class SolZeroGuiContentProvider(
             }
         }
         return if (rows.isEmpty()) {
-            "未来 ${daysAhead.coerceIn(1, 30)} 天内暂无日历日程"
+            "No calendar events in the next ${daysAhead.coerceIn(1, 30)} days"
         } else {
-            "✓ 零界面直查日程（未来${daysAhead.coerceIn(1, 30)}天 · ${rows.size}条）：\n${rows.joinToString("\n")}"
+            "✓ Zero-UI schedule lookup (next ${daysAhead.coerceIn(1, 30)} days · ${rows.size} entries):\n${rows.joinToString(\"\n\")}"
         }
     }
 
@@ -149,7 +148,7 @@ class SolZeroGuiContentProvider(
         if (ContextCompat.checkSelfPermission(app, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
             // Fall back cleanly to Notification Listener OTP if READ_SMS wasn't granted
             val otp = ai.sol.next.personal.SolNoticeListenerService.readLatestVerificationCode(app, query)
-            return if (otp.startsWith("✓")) otp else "短信直读已在精简权限版中关闭，且通知栏暂未捕获新短信"
+            return if (otp.startsWith("✓")) otp else "SMS reading is disabled in the slim-permissions build, and no new SMS has been captured from notifications yet"
         }
         val q = query.trim()
         val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -181,9 +180,9 @@ class SolZeroGuiContentProvider(
             }
         }
         return if (rows.isEmpty()) {
-            if (q.isEmpty()) "收件箱暂无短信" else "短信收件箱未找到包含「$q」的消息"
+            if (q.isEmpty()) "Inbox has no SMS" else "No SMS containing "$q" found in the inbox"
         } else {
-            "✓ 零界面直读短信（${rows.size}条）：\n${rows.joinToString("\n")}"
+            "✓ Zero-UI SMS read (${rows.size} messages):\n${rows.joinToString(\"\n\")}"
         }
     }
 
@@ -214,7 +213,7 @@ class SolZeroGuiContentProvider(
                     if (!kwRegex.containsMatchIn(body)) continue
                     val code = otpRegex.find(body)?.groupValues?.getOrNull(1)
                     if (!code.isNullOrBlank()) {
-                        return "✓ 短信库直读验证码：$code（来源=$addr · 摘要=${body.replace('\n', ' ').take(48)}）"
+                        return "✓ Verification code read from SMS: $code (from=$addr · snippet=${body.replace('\n', ' ').take(48)})"
                     }
                 }
             }
@@ -226,7 +225,7 @@ class SolZeroGuiContentProvider(
     suspend fun launchAppShortcut(appPackageOrName: String, shortcutQuery: String): String = withContext(Dispatchers.IO) {
         val targetPkg = resolvePackageName(appPackageOrName)
         if (targetPkg.isBlank()) {
-            return@withContext "未找到匹配「$appPackageOrName」的已安装应用"
+            return@withContext "No installed app matching "$appPackageOrName" found"
         }
         val la = runCatching { app.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps }.getOrNull()
         if (la != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
@@ -243,7 +242,7 @@ class SolZeroGuiContentProvider(
                 val cleanQ = shortcutQuery.trim()
                 if (cleanQ.isEmpty() || cleanQ.equals("list", ignoreCase = true)) {
                     val lines = shortcuts.take(10).map { "• ${it.shortLabel ?: it.id} (id=${it.id})" }
-                    return@withContext "✓ $targetPkg 可用 App Shortcuts：\n${lines.joinToString("\n")}"
+                    return@withContext "✓ App Shortcuts available for $targetPkg:\n${lines.joinToString(\"\n\")}"
                 }
                 val hit = shortcuts.firstOrNull {
                     it.shortLabel?.toString()?.contains(cleanQ, ignoreCase = true) == true ||
@@ -256,7 +255,7 @@ class SolZeroGuiContentProvider(
                         true
                     }.getOrDefault(false)
                     if (launched) {
-                        return@withContext "✓ 已通过 App Shortcut 零点击直达「${hit.shortLabel ?: hit.id}」($targetPkg)"
+                        return@withContext "✓ Reached "${hit.shortLabel ?: hit.id}" ($targetPkg) via App Shortcut with zero taps"
                     }
                 }
             }
@@ -267,10 +266,10 @@ class SolZeroGuiContentProvider(
             val safeUri = dl.uri.filterNot { it == '\'' || it == '\n' || it == '\r' || it == '\u0000' }
             val shellRes = shellRunner("am start -a android.intent.action.VIEW -d '$safeUri'")
             if (shellRes?.first == 0) {
-                return@withContext "✓ 已通过 Deep-Link 零界面直达「${dl.appLabel}」(${dl.uri})"
+                return@withContext "✓ Reached "${dl.appLabel}" (${dl.uri}) via deep link with zero UI"
             }
         }
-        "未找到 $targetPkg 匹配「$shortcutQuery」的 App Shortcut（提示：非默认启动器时需 Shell 权限或改用 Deep-Link）"
+        "No App Shortcut for $targetPkg matching "$shortcutQuery" found (tip: with a non-default launcher this needs shell permission, or use a deep link instead)"
     }
 
     /** Lightweight JSON-RPC 2.0 direct MCP / Web-API bridge (zero screen touch, SSRF-hardened). */
@@ -281,15 +280,15 @@ class SolZeroGuiContentProvider(
             val scheme = parsedUri?.scheme?.lowercase(Locale.ROOT).orEmpty()
             val host = parsedUri?.host?.lowercase(Locale.ROOT).orEmpty()
             if (host.isBlank() || (scheme != "https" && scheme != "http")) {
-                return@withContext "MCP Web-API 地址无效：$url"
+                return@withContext "MCP Web-API address invalid: $url"
             }
             val isLoopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
             // Block cleartext remote calls and private-network SSRF (RFC1918 / link-local / cloud metadata 169.254.x.x).
             if (scheme == "http" && !isLoopback) {
-                return@withContext "安全策略已拦截非 HTTPS 的远程 MCP 请求：$url"
+                return@withContext "Security policy blocked a non-HTTPS remote MCP request: $url"
             }
             if (!isLoopback && (ai.sol.next.core.net.SolMeshClient.isPrivateHost(host) || host.startsWith("169.254.") || host == "0.0.0.0")) {
-                return@withContext "安全策略已拦截指向内网地址的 MCP 请求：$host"
+                return@withContext "Security policy blocked an MCP request to an internal address: $host"
             }
             val parsedArgs = runCatching { Json.parseToJsonElement(argumentsJson.ifBlank { "{}" }) as? JsonObject }.getOrNull()
                 ?: buildJsonObject {}
@@ -310,10 +309,10 @@ class SolZeroGuiContentProvider(
             runCatching {
                 http.newCall(req).execute().use { resp ->
                     val body = resp.body?.string().orEmpty().take(1200)
-                    if (resp.isSuccessful) "✓ MCP Web-API 直连成功($toolName)：$body"
-                    else "MCP Web-API 调用失败 HTTP ${resp.code}：${body.take(200)}"
+                    if (resp.isSuccessful) "✓ MCP Web-API call succeeded ($toolName): $body"
+                    else "MCP Web-API call failed, HTTP ${resp.code}: ${body.take(200)}"
                 }
-            }.getOrElse { "MCP Web-API 异常：${it.message}" }
+            }.getOrElse { "MCP Web-API error: ${it.message}" }
         }
 
     private fun resolvePackageName(appQuery: String): String {

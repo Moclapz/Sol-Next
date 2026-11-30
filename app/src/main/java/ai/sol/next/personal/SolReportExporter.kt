@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.personal
 
@@ -52,27 +53,27 @@ object SolReportExporter {
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: return@runCatching ExportResult(ok = false, message = "创建导出文件失败")
+                ?: return@runCatching ExportResult(ok = false, message = "Failed to create the export file")
             try {
                 resolver.openOutputStream(uri)?.use { out ->
                     out.write(content.toByteArray(Charsets.UTF_8))
                     out.flush()
-                } ?: return@runCatching ExportResult(ok = false, message = "无法写入导出文件")
+                } ?: return@runCatching ExportResult(ok = false, message = "Could not write the export file")
                 values.clear()
                 values.put(MediaStore.Downloads.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
                 ExportResult(
                     ok = true,
-                    displayPath = "下载/SolNext/$safeName",
+                    displayPath = "Downloads/SolNext/$safeName",
                     uri = uri,
-                    message = "✓ 已导出到「下载/SolNext/$safeName」",
+                    message = "✓ Exported to "Downloads/SolNext/$safeName"",
                 )
             } catch (t: Throwable) {
                 resolver.delete(uri, null, null)
-                ExportResult(ok = false, message = "导出写入失败：${t.message?.take(80)}")
+                ExportResult(ok = false, message = "Export write failed: ${t.message?.take(80)}")
             }
         }.getOrElse { t ->
-            ExportResult(ok = false, message = "导出失败：${t.message?.take(80)}")
+            ExportResult(ok = false, message = "Export failed: ${t.message?.take(80)}")
         }
     }
 
@@ -82,7 +83,7 @@ object SolReportExporter {
         fileName: String,
         mimeType: String,
         content: String,
-        subject: String = "Sol Next 任务报告",
+        subject: String = "Sol Next task report",
     ): Boolean = runCatching {
         val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
         // Keep export cache tidy (prune old temporary share files > 20)
@@ -97,7 +98,7 @@ object SolReportExporter {
             putExtra(Intent.EXTRA_TEXT, content.take(4000))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val chooser = Intent.createChooser(send, "导出或分享报告文档").apply {
+        val chooser = Intent.createChooser(send, "Export or share the report document").apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(chooser)
@@ -117,7 +118,7 @@ object SolReportExporter {
             putExtra(Intent.EXTRA_SUBJECT, title.take(80))
             putExtra(Intent.EXTRA_TEXT, content)
         }
-        val chooser = Intent.createChooser(send, "分享报告到其他应用").apply {
+        val chooser = Intent.createChooser(send, "Share the report to another app").apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(chooser)

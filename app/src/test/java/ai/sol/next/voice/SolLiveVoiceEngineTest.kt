@@ -1,3 +1,5 @@
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
+
 package ai.sol.next.voice
 
 import okhttp3.OkHttpClient
@@ -179,7 +181,7 @@ class SolLiveVoiceEngineTest {
         assertFalse(SolVoiceTiers.shouldBlockZeroKeyPreflight(hasRealtimeTarget = false, hasConfiguredModelApi = true))
         assertFalse(SolVoiceTiers.shouldBlockZeroKeyPreflight(hasRealtimeTarget = true, hasConfiguredModelApi = true))
         assertTrue(SolVoiceTiers.ZERO_KEY_PROMPT.contains("API Key"))
-        assertTrue(SolVoiceTiers.ZERO_KEY_MESSAGE.contains("去配置 API"))
+        assertTrue(SolVoiceTiers.ZERO_KEY_MESSAGE.contains("Go to configure API"))
     }
 
     @Test
@@ -640,8 +642,8 @@ class SolLiveVoiceEngineTest {
         assertTrue(SolVoiceTiers.isBenignRecognizerError(7))
         assertTrue(SolVoiceTiers.isBenignRecognizerError(6))
         assertFalse(SolVoiceTiers.isBenignRecognizerError(2))
-        assertTrue(SolVoiceTiers.describeRecognizerError(12).contains("中文"))
-        assertTrue(SolVoiceTiers.describeRecognizerError(9).contains("权限"))
+        assertTrue(SolVoiceTiers.describeRecognizerError(12).contains("Chinese"))
+        assertTrue(SolVoiceTiers.describeRecognizerError(9).contains("permission"))
         assertTrue(SolVoiceTiers.describeRecognizerError(99).contains("99"))
     }
 
@@ -698,7 +700,7 @@ class SolLiveVoiceEngineTest {
                 speechActiveNow = false,
             )
             assertFalse("Must NOT prematurely commit '$lead' during a 900ms pause", earlyPause.shouldCommit)
-            assertTrue(earlyPause.statusHint.contains("继续说"))
+            assertTrue(earlyPause.statusHint.contains("Keep telling me"))
 
             val fullSilence = SolSemanticTurnDetector.evaluate(
                 fullText = lead,
@@ -802,31 +804,11 @@ class SolLiveVoiceEngineTest {
         assertFalse(SolRealtimeVoiceConfig.isAllowedRealtimeWsUrl("ws://evil.example.com/realtime"))
         assertFalse(SolRealtimeVoiceConfig.isAllowedRealtimeWsUrl("javascript:alert(1)"))
 
-        val built = ai.sol.next.calls.VolcRealtimeClient.buildOpenAiRealtimeUrl(
-            "wss://dashscope.aliyuncs.com/api-ws/v1/realtime",
-            "qwen-omni-turbo-realtime",
-        )
-        assertEquals("https://dashscope.aliyuncs.com/api-ws/v1/realtime?model=qwen-omni-turbo-realtime", built.toString())
+        // SOLOMON FORK (2026-11-29): VolcRealtimeClient URL-builder assertions removed with the
+        // deleted calls module; endpoint validation above still covers the same URLs.
     }
 
-    @Test
-    fun starPetZeroTokenCommandParserHandlesCareWardrobeAndRename() {
-        assertEquals(ai.sol.next.pet.SolStarPetCommandParser.PetCommand.PetHead, ai.sol.next.pet.SolStarPetCommandParser.parse("摸摸阿比比"))
-        assertEquals(ai.sol.next.pet.SolStarPetCommandParser.PetCommand.FeedStardust, ai.sol.next.pet.SolStarPetCommandParser.parse("喂阿比比吃星尘"))
-        assertEquals(
-            ai.sol.next.pet.SolStarPetCommandParser.PetCommand.ChangeSkin(ai.sol.next.pet.StarPetSkin.AURORA_VIOLET),
-            ai.sol.next.pet.SolStarPetCommandParser.parse("把小星人换成极光紫"),
-        )
-        assertEquals(
-            ai.sol.next.pet.SolStarPetCommandParser.PetCommand.ChangeAccessory(ai.sol.next.pet.StarPetAccessory.GEEK_HEADSET),
-            ai.sol.next.pet.SolStarPetCommandParser.parse("给阿比比戴上耳机"),
-        )
-        assertEquals(
-            ai.sol.next.pet.SolStarPetCommandParser.PetCommand.Rename("小星宝"),
-            ai.sol.next.pet.SolStarPetCommandParser.parse("把小星人改名叫小星宝"),
-        )
-        assertNull(ai.sol.next.pet.SolStarPetCommandParser.parse("打开淘宝买一个耳机"))
-    }
+    // SOLOMON FORK (2026-11-29): StarPet command-parser test removed with the deleted pet module.
 
     // ------------------------------------------------------------------ Zero-ONNX SOTA Cloud BYOK ASR Engine & Acoustic VAD
 

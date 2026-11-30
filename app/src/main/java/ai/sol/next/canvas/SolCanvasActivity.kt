@@ -6,6 +6,8 @@
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
 
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — Google-account login, OAuth callback, AI-call and pet entry points, OTA hook removed; app opens straight into the agent, no account. See ~/workspace/sol-next/ADAPTATION_LOG.md.
+
 package ai.sol.next.canvas
 
 import ai.sol.next.SolNextApp
@@ -48,8 +50,6 @@ class SolCanvasActivity : ComponentActivity() {
         const val EXTRA_INITIAL_INTENT = "sol_next_initial_intent"
         const val EXTRA_VOICE_TRIGGER = "sol_next_voice_trigger"
         const val EXTRA_OPEN_VIRTUAL_PHONE = "sol_next_open_virtual_phone"
-        const val EXTRA_OPEN_CALLS = "sol_next_open_calls"
-        const val EXTRA_OPEN_STAR_PET = "sol_next_open_star_pet"
         const val EXTRA_OPEN_VOICE_LIVE = "sol_open_voice_live"
         const val EXTRA_SCREEN_RADAR = "sol_open_screen_radar"
         const val EXTRA_OPEN_DESKTOP_CLI = "sol_open_desktop_cli"
@@ -59,7 +59,6 @@ class SolCanvasActivity : ComponentActivity() {
 
         const val TAB_CHAT = "chat"
         const val TAB_TASKS = "tasks"
-        const val TAB_CALL = "call"
         const val TAB_SETTINGS = "settings"
         const val TAB_PERSONAL_TWIN = "personal_twin"
         const val TAB_BRAIN_COCKPIT = "brain_cockpit"
@@ -72,8 +71,6 @@ class SolCanvasActivity : ComponentActivity() {
 
     private val incomingIntent = mutableStateOf<String?>(null)
     private val requestedTab = mutableStateOf<SolTab?>(null)
-    private val openCallsTrigger = mutableStateOf(false)
-    private val openStarPetTrigger = mutableStateOf(false)
     private val openDesktopCliTrigger = mutableStateOf(false)
     private val permissionRefreshTick = mutableIntStateOf(0)
     private var pendingDuplexRequest = false
@@ -153,7 +150,6 @@ class SolCanvasActivity : ComponentActivity() {
         }
         markRuntimePermissionsRequested(results.keys)
         permissionRefreshTick.intValue += 1
-        (application as? SolNextApp)?.calls?.refreshReadiness(probeShellAudio = false)
         // If Android/OEM silently suppressed the permission prompt (<350ms, 0 newly granted, rationale=false),
         // redirect straight to system App Info -> Permissions so even the first tap after OS lock is actionable!
         val elapsed = android.os.SystemClock.uptimeMillis() - lastRuntimePermLaunchAtMs
@@ -172,49 +168,6 @@ class SolCanvasActivity : ComponentActivity() {
     ) { _ ->
         permissionRefreshTick.intValue += 1
         (application as? SolNextApp)?.wirelessAdb?.startAutoPairingAndOpenSettings(this)
-    }
-
-    /** Native zero-SDK Android Google Account Picker (`com.google`) -> real cloud `/v1/auth/oauth` exchange. */
-    private val googleAccountPickerLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode == RESULT_OK) {
-            val email = runCatching {
-                result.data?.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME)?.trim().orEmpty()
-            }.getOrDefault("")
-            if (email.isNotBlank()) {
-                val app = (application as? SolNextApp) ?: return@registerForActivityResult
-                app.appScope.launch(Dispatchers.IO) {
-                    val res = app.auth.signInWithGoogleAccountRemote(email)
-                    android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        runCatching {
-                            android.widget.Toast.makeText(app, res.message, android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun launchGoogleAccountPicker(onFallbackToManual: () -> Unit = {}) {
-        val intent = runCatching {
-            android.accounts.AccountManager.newChooseAccountIntent(
-                null,
-                null,
-                arrayOf("com.google"),
-                null,
-                null,
-                null,
-                null,
-            )
-        }.getOrNull()
-        val resolvable = intent != null && runCatching { intent.resolveActivity(packageManager) != null }.getOrDefault(false)
-        if (resolvable) {
-            runCatching { googleAccountPickerLauncher.launch(intent!!) }
-                .onFailure { onFallbackToManual() }
-        } else {
-            onFallbackToManual()
-        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -281,19 +234,13 @@ class SolCanvasActivity : ComponentActivity() {
                             onConsumeIncoming = { incomingIntent.value = null },
                             requestedTab = requestedTab.value,
                             onConsumeRequestedTab = { requestedTab.value = null },
-                            openCallsInitially = openCallsTrigger.value,
-                            onConsumeOpenCalls = { openCallsTrigger.value = false },
-                            openStarPetInitially = openStarPetTrigger.value,
-                            onConsumeOpenStarPet = { openStarPetTrigger.value = false },
                             openDesktopCliInitially = openDesktopCliTrigger.value,
                             onConsumeOpenDesktopCli = { openDesktopCliTrigger.value = false },
                             permissionRefreshTick = permissionRefreshTick.intValue,
                             onRequestAllRuntimePermissions = { requestMissingRuntimePermissions() },
-                            onRequestCallPermissions = { requestMissingCallPermissions() },
                             onStartWirelessPairing = { requestNotificationsAndStartWirelessPairing() },
                             onRequestVoice = { toggleVoice() },
                             onToggleDuplex = { toggleContinuousDuplex() },
-                            onRequestGoogleLogin = { fallback -> launchGoogleAccountPicker(fallback) },
                             isThemeDark = isDark,
                             onStatusBarLightIconsChanged = { statusBarLightIcons = it },
                             onVoiceSheetEligibleChanged = { voiceSheetEligible = it },
@@ -323,7 +270,6 @@ class SolCanvasActivity : ComponentActivity() {
         app.session.setAppForeground(true)
         bindCaptureHook(app)
         permissionRefreshTick.intValue += 1
-        app.calls.refreshReadiness(probeShellAudio = false)
         // Non-blocking: extraFacts are resolved off the UI thread inside perceptionExecutor!
         app.personalPerception.refreshLivePerceptionAsync()
     }
@@ -333,7 +279,6 @@ class SolCanvasActivity : ComponentActivity() {
         val app = (application as? SolNextApp) ?: return
         bindCaptureHook(app)
         permissionRefreshTick.intValue += 1
-        app.otaManager.onHostActivityResumed(this)
         app.wirelessAdb.refreshEnvironmentStatus()
         ai.sol.next.voice.SolWakeWordService.sync(this, app.realtimeVoicePrefs.state.value.wakeWordEnabled)
         if (!app.bgHelper.connected.value) {
@@ -354,7 +299,7 @@ class SolCanvasActivity : ComponentActivity() {
         if (app != null) {
             app.session.setAppForeground(false)
             // Stop idle voice when leaving the app, UNLESS a real phone task is actively executing
-            // (preserves "边语音边执行任务" when main-screen automation momentarily backgrounds Sol Next!)
+            // (preserves "voice while task runs" when main-screen automation momentarily backgrounds Sol Next!)
             if (!awaitingVoiceSheetResult && !isChangingConfigurations) {
                 val st = app.liveVoice.state.value
                 val turn = app.session.liveTurn.value
@@ -416,7 +361,7 @@ class SolCanvasActivity : ComponentActivity() {
         runCatching {
             android.widget.Toast.makeText(
                 applicationContext,
-                "权限弹窗已被系统限制，请在「应用信息 › 权限」中开启",
+                "Permission popup was blocked by the system - enable it in App info › Permissions",
                 android.widget.Toast.LENGTH_SHORT,
             ).show()
         }
@@ -431,28 +376,6 @@ class SolCanvasActivity : ComponentActivity() {
         }
         // If EVERY remaining missing runtime permission was permanently denied ("Don't ask again"),
         // deep-link directly to App Info -> Permissions so the user is NEVER stuck in a silent no-op!
-        val shouldRedirect = SolPermissionBootstrap.shouldRedirectToAppSettings(
-            missingPermissions = missing,
-            requestedBefore = requestedBeforeSet(missing),
-            shouldShowRationale = { p -> ActivityCompat.shouldShowRequestPermissionRationale(this, p) },
-        )
-        if (shouldRedirect) {
-            openAppSettingsWithHint()
-            return
-        }
-        val askable = missing.filterNot { isPermissionPermanentlyDenied(it) }.ifEmpty { missing }
-        markRuntimePermissionsRequested(askable)
-        lastRuntimePermLaunchAtMs = android.os.SystemClock.uptimeMillis()
-        runCatching { allRuntimePermissionsLauncher.launch(askable.toTypedArray()) }
-            .onFailure { openAppSettingsWithHint() }
-    }
-
-    private fun requestMissingCallPermissions() {
-        val missing = SolPermissionBootstrap.missingCallPermissions(this)
-        if (missing.isEmpty()) {
-            permissionRefreshTick.intValue += 1
-            return
-        }
         val shouldRedirect = SolPermissionBootstrap.shouldRedirectToAppSettings(
             missingPermissions = missing,
             requestedBefore = requestedBeforeSet(missing),
@@ -493,8 +416,8 @@ class SolCanvasActivity : ComponentActivity() {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     runCatching {
                         val msg = res.fold(
-                            onSuccess = { m -> "✓ 已安全配对电脑「${m.machineName}」" },
-                            onFailure = { e -> e.message ?: "电脑配对链接无效" },
+                            onSuccess = { m -> "✓ Computer \"${m.machineName}\" paired securely" },
+                            onFailure = { e -> e.message ?: "Invalid computer pairing link" },
                         )
                         android.widget.Toast.makeText(app, msg, android.widget.Toast.LENGTH_LONG).show()
                     }
@@ -521,7 +444,7 @@ class SolCanvasActivity : ComponentActivity() {
                         runCatching {
                             android.widget.Toast.makeText(
                                 app,
-                                "✓ 已导入并切换至「${imported.displayName}」",
+                                "✓ Imported and switched to \"${imported.displayName}\"",
                                 android.widget.Toast.LENGTH_LONG,
                             ).show()
                         }
@@ -529,47 +452,6 @@ class SolCanvasActivity : ComponentActivity() {
                 }
                 intent.data = null
                 consumed = true
-            } else if (deepUri != null && deepUri.scheme.equals("solnext", ignoreCase = true) && deepUri.host.equals("auth", ignoreCase = true)) {
-                val seg = deepUri.pathSegments.firstOrNull()?.lowercase().orEmpty()
-                if (seg == "model-openrouter") {
-                    val code = deepUri.getQueryParameter("code").orEmpty()
-                    if (code.isNotBlank()) {
-                        app.appScope.launch(Dispatchers.IO) {
-                            val exchanged = app.subscriptionOAuth.exchangeOpenRouterPkceCode(code)
-                            if (exchanged.ok && exchanged.apiKey.isNotBlank()) {
-                                app.settings.addCustomModelProfile(
-                                    displayName = exchanged.providerName,
-                                    baseUrl = exchanged.baseUrl,
-                                    modelId = exchanged.defaultModel,
-                                    apiKey = exchanged.apiKey,
-                                    effort = "low",
-                                    activateNow = true,
-                                    authMode = "subscription_oauth",
-                                    subscriptionProvider = "openrouter",
-                                )
-                            }
-                            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                runCatching {
-                                    android.widget.Toast.makeText(app, exchanged.message, android.widget.Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    app.appScope.launch(Dispatchers.IO) {
-                        val res = app.auth.handleOAuthCallbackUri(deepUri)
-                        if (res != null) {
-                            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                runCatching {
-                                    android.widget.Toast.makeText(app, res.message, android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }
-                    }
-                }
-                intent.data = null
-                consumed = true
-            }
         }
         runCatching {
             if (intent.getBooleanExtra(EXTRA_NEW_CHAT, false)) {
@@ -581,16 +463,6 @@ class SolCanvasActivity : ComponentActivity() {
                 requestedTab.value = SolTab.TASKS
                 app.session.setVirtualPhoneExpanded(true)
                 intent.removeExtra(EXTRA_OPEN_VIRTUAL_PHONE)
-                consumed = true
-            }
-            if (intent.getBooleanExtra(EXTRA_OPEN_CALLS, false)) {
-                openCallsTrigger.value = true
-                intent.removeExtra(EXTRA_OPEN_CALLS)
-                consumed = true
-            }
-            if (intent.getBooleanExtra(EXTRA_OPEN_STAR_PET, false)) {
-                openStarPetTrigger.value = true
-                intent.removeExtra(EXTRA_OPEN_STAR_PET)
                 consumed = true
             }
             if (intent.getBooleanExtra(EXTRA_OPEN_DESKTOP_CLI, false)) {
@@ -618,7 +490,6 @@ class SolCanvasActivity : ComponentActivity() {
             if (tabExtra.isNotEmpty()) {
                 requestedTab.value = when (tabExtra) {
                     TAB_TASKS -> SolTab.TASKS
-                    TAB_CALL -> SolTab.CALL
                     TAB_SETTINGS -> SolTab.SETTINGS
                     TAB_PERSONAL_TWIN -> SolTab.CHAT
                     TAB_BRAIN_COCKPIT -> SolTab.TASKS
@@ -653,7 +524,7 @@ class SolCanvasActivity : ComponentActivity() {
                 if (SolPermissionBootstrap.isStartupGatePassed(this, app)) {
                     toggleVoice()
                 } else {
-                    android.widget.Toast.makeText(app, "请先完成账号登录与必要权限设置", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(app, "Finish the required permission setup first", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 intent.removeExtra(EXTRA_VOICE_TRIGGER)
                 consumed = true
@@ -667,7 +538,7 @@ class SolCanvasActivity : ComponentActivity() {
     private fun toggleVoice() {
         val app = (application as? SolNextApp) ?: return
         if (!SolPermissionBootstrap.isStartupGatePassed(this, app)) {
-            android.widget.Toast.makeText(app, "请先完成账号登录与必要权限设置", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(app, "Finish the required permission setup first", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
         val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -687,7 +558,7 @@ class SolCanvasActivity : ComponentActivity() {
     private fun toggleContinuousDuplex() {
         val app = (application as? SolNextApp) ?: return
         if (!SolPermissionBootstrap.isStartupGatePassed(this, app)) {
-            android.widget.Toast.makeText(app, "请先完成账号登录与必要权限设置", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(app, "Finish the required permission setup first", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
         val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

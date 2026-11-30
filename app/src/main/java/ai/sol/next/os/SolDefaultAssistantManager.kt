@@ -1,6 +1,7 @@
 /*
  * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (v9.5.0 System Default Digital Assistant)
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.os
 
@@ -24,10 +25,9 @@ enum class SolDefaultAssistAction(
     val labelZh: String,
     val descZh: String,
 ) {
-    LIVE_VOICE("live_voice", "实时语音对话", "秒开全双工语音光球，直接说话即刻响应"),
-    STAR_PET("star_pet", "星光小星人阿比比", "唤起小星人陪伴与快捷互动菜单"),
-    SCREEN_RADAR("screen_radar", "灵动识屏雷达", "智能极速读屏，一键总结、翻译、比价与提取待办"),
-    CHAT_HOME("chat_home", "直达主对话", "打开 Sol Next 极速输入与任务工作台"),
+    LIVE_VOICE("live_voice", "Live voice chat", "Instant full-duplex voice orb — just speak for an immediate response"),
+    SCREEN_RADAR("screen_radar", "Smart screen radar", "Smart instant screen reading — one-tap summary, translation, price comparison and to-do extraction"),
+    CHAT_HOME("chat_home", "Go to main chat", "Open Sol Next fast input and task workbench"),
     ;
 
     companion object {

@@ -6,13 +6,14 @@
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
 
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — auth/account wall, AI-call runtime, pet, GitHub hub, parallel-tasks hub, media/map/office engines, OTA manager and built-in DeepSeek entitlement removed; BYOK-only. See ~/workspace/sol-next/ADAPTATION_LOG.md.
+
 package ai.sol.next
 
 import ai.sol.next.bg.SolBgHelperHub
 import ai.sol.next.bg.SolDualDisplayDriver
 import ai.sol.next.bg.SolUsbStartScript
 import ai.sol.next.bg.SolWirelessAdb
-import ai.sol.next.calls.SolCallRuntime
 import ai.sol.next.core.brain.SolDualMindTelemetry
 import ai.sol.next.core.chat.SolConversationStore
 import ai.sol.next.core.graph.TriSystemOrchestrator
@@ -98,10 +99,9 @@ class SolNextApp : Application() {
         }
     }
 
+    // SOLOMON FORK: BYOK-only. The built-in free DeepSeek account backend (auth-gated vault key) was removed.
     fun hasConfiguredModelApi(): Boolean {
         if (settings.customApiKey.value.isNotBlank()) return true
-        if (!accountAuth.isSignedIn) return false
-        if (SolModelCredentials.hasDeepseekKey()) return true
         // A router token only helps when this build actually ships a router URL (Public Edition ships none).
         return BuildConfig.SOL_ROUTER_URL.isNotBlank() &&
             (SolModelCredentials.hasRouterToken() || BuildConfig.SOL_ROUTER_TOKEN.isNotBlank())
@@ -141,7 +141,7 @@ class SolNextApp : Application() {
             defaultReasoningEffortProvider = { settings.deepseekEffort.value },
             quicTransport = quicEngine,
             streamStepExtractor = { partial -> SolNativeKernel.extractStreamedBatchSteps(partial) },
-            // BYOK providers & authenticated Free Built-in DeepSeek entitlement are evaluated on EVERY request!
+            // SOLOMON FORK: BYOK providers are evaluated on EVERY request (built-in DeepSeek entitlement removed).
             primaryBaseUrlProvider = {
                 if (settings.customApiKey.value.isNotBlank()) {
                     settings.customApiBaseUrl.value
@@ -150,9 +150,7 @@ class SolNextApp : Application() {
                 }
             },
             primaryApiKeyProvider = {
-                settings.customApiKey.value.ifBlank {
-                    if (accountAuth.isSignedIn) SolModelCredentials.deepseekApiKey() else ""
-                }
+                settings.customApiKey.value
             },
             primaryModelProvider = {
                 val customModel = settings.customModelId.value.trim()
@@ -167,28 +165,12 @@ class SolNextApp : Application() {
             primaryProtocolProvider = { settings.customApiProtocol.value },
             staggerHeterogeneousBackupMs = 1_500L,
             privacyFirewallEnabledProvider = { settings.privacyFirewall.value },
-            isUsingBuiltInDeepSeekKeyProvider = {
-                settings.customApiKey.value.isBlank() && accountAuth.isSignedIn && SolModelCredentials.hasDeepseekKey()
-            },
             tokenCostLedger = tokenCostLedger,
         )
     }
 
-    val calls: SolCallRuntime by lazy { SolCallRuntime(this) }
-
     val notificationReader: ai.sol.next.personal.SolNotificationVoiceReader by lazy {
         ai.sol.next.personal.SolNotificationVoiceReader(this)
-    }
-
-    val auth: ai.sol.next.auth.SolAccountAuthManager by lazy {
-        ai.sol.next.auth.SolAccountAuthManager(this)
-    }
-
-    val accountAuth: ai.sol.next.auth.SolAccountAuthManager
-        get() = auth
-
-    val subscriptionOAuth: ai.sol.next.auth.SolSubscriptionOAuthManager by lazy {
-        ai.sol.next.auth.SolSubscriptionOAuthManager()
     }
 
     val uiAnchorCache: ai.sol.next.core.graph.SolUiAnchorCache by lazy {
@@ -226,7 +208,6 @@ class SolNextApp : Application() {
                     bgHelper.connected.value
                 }
             },
-            callRuntimeProvider = { calls },
             meshProvider = { mesh },
             anchorCache = uiAnchorCache,
             credentialVault = credentialVault,
@@ -395,29 +376,14 @@ class SolNextApp : Application() {
         ai.sol.next.voice.SolWakeWordController(this)
     }
 
-    /** v9.5.0 Native Starling Companion Pet ("星光小星人阿比比") state & blind-box wardrobe. */
-    val starPet: ai.sol.next.pet.SolStarPetStore by lazy {
-        ai.sol.next.pet.SolStarPetStore(this)
-    }
-
     /** v9.5.0 Android System Default Digital Assistant role & launch-action manager. */
     val defaultAssistant: ai.sol.next.os.SolDefaultAssistantManager by lazy {
         ai.sol.next.os.SolDefaultAssistantManager(this)
     }
 
-    /** v9.5.0 Pre-Built Sub2API Managed Gateway (zero-rebuild remote entitlement + 1-tap self-hosted binding). */
-    val sub2Gateway: ai.sol.next.auth.SolSub2ManagedGateway by lazy {
-        ai.sol.next.auth.SolSub2ManagedGateway(this, settings)
-    }
-
     /** v9.5.0 Native End-to-End Encrypted Desktop CLI Remote Coding Bridge (LAN direct & zero-knowledge E2EE relay). */
     val desktopBridge: ai.sol.next.bridge.SolDesktopBridgeManager by lazy {
         ai.sol.next.bridge.SolDesktopBridgeManager(this)
-    }
-
-    /** v9.5.0 Native GitHub Integration (Repos / Issues / PRs / Actions / 1-tap Desktop CLI handoff). */
-    val githubHub: ai.sol.next.github.SolGitHubManager by lazy {
-        ai.sol.next.github.SolGitHubManager(this)
     }
 
     /** v9.5.0 Universal App Installation Engine (220+ Store Deep-Links + Verified HTTPS/GitHub APK Installer). */
@@ -428,26 +394,6 @@ class SolNextApp : Application() {
     /** v9.5.0 Frontier Zero-Context-Bloat Knowledge-to-Skill Compiler (write-time compilation + O(1) inverted index). */
     val knowledgeCompiler: ai.sol.next.core.hyper.SolKnowledgeSkillCompiler by lazy {
         ai.sol.next.core.hyper.SolKnowledgeSkillCompiler(File(filesDir, "knowledge_skills"), skillBook)
-    }
-
-    /** v9.5.0 True Concurrent Multi-Task Execution Manager (unbounded multi-agent parallel lanes!). */
-    val parallelTasks: ai.sol.next.hub.SolParallelTaskManager by lazy {
-        ai.sol.next.hub.SolParallelTaskManager(this)
-    }
-
-    /** v9.5.0 Zero-Bloat Open-Source Music, Video & SSRF-Safe Media Crawler Engine. */
-    val openMedia: ai.sol.next.media.SolOpenMediaEngine by lazy {
-        ai.sol.next.media.SolOpenMediaEngine.get(this)
-    }
-
-    /** v9.5.0 Zero-Bloat Open-Source Navigation Map Engine (OpenStreetMap + Nominatim + OSRM + GPS). */
-    val openMap: ai.sol.next.map.SolOpenMapEngine by lazy {
-        ai.sol.next.map.SolOpenMapEngine.get(this)
-    }
-
-    /** v9.5.0 Zero-Bloat Open-Source Office Suite (.docx/.xlsx/.pptx/.pdf) & Deep 2-Way WPS Interop Engine. */
-    val openOffice: ai.sol.next.office.SolOpenOfficeEngine by lazy {
-        ai.sol.next.office.SolOpenOfficeEngine.get(this)
     }
 
     /** v9.5.0 Built-In Bluetooth Earbuds Companion (Battery, Neural Wake-Word, Hardware EQ, Find Earbuds). */
@@ -528,20 +474,8 @@ class SolNextApp : Application() {
             desktopCliToolProvider = { op, cli, prompt, workspace, approvalId, allow ->
                 desktopBridge.handleAgentToolCall(op, cli, prompt, workspace, approvalId, allow)
             },
-            githubToolProvider = { op, repo, title, body, number, query ->
-                githubHub.handleAgentToolCall(op, repo, title, body, number, query)
-            },
             appInstallToolProvider = { op, appName, pkg, apkUrl ->
                 universalInstaller.handleAgentToolCall(op, appName, pkg, apkUrl)
-            },
-            openMediaToolProvider = { op, query, url, kind ->
-                openMedia.handleAgentToolCall(op, query, url, kind)
-            },
-            openMapToolProvider = { op, query, mode ->
-                openMap.handleAgentToolCall(op, query, mode)
-            },
-            openOfficeToolProvider = { op, title, content, format, openInWps ->
-                openOffice.handleAgentToolCall(op, title, content, format, openInWps)
             },
             preferredLanguageProvider = { settings.appLanguage.value },
             fullAutopilotProvider = { settings.fullAutopilotMode.value },
@@ -550,12 +484,12 @@ class SolNextApp : Application() {
                     "list" -> {
                         val list = routineStore.routines.value
                         if (list.isEmpty()) {
-                            "当前还没有定时自动任务。"
+                            "No scheduled tasks yet."
                         } else {
                             buildString {
-                                appendLine("当前共有 ${list.size} 条定时自动任务：")
+                                appendLine("Scheduled tasks (${list.size}):")
                                 list.forEach { r ->
-                                    appendLine("- [${if (r.enabled) "已开启" else "已暂停"}] ${r.title} (${r.formattedTime()} ${if (r.repeatDaily) "每日循环" else "单次"}) id=${r.id} · 指令：${r.prompt.take(48)}")
+                                    appendLine("- [${if (r.enabled) "ON" else "PAUSED"}] ${r.title} (${r.formattedTime()} ${if (r.repeatDaily) "daily" else "once"}) id=${r.id} · task: ${r.prompt.take(48)}")
                                 }
                             }.trim()
                         }
@@ -577,10 +511,10 @@ class SolNextApp : Application() {
                         when (res) {
                             is ai.sol.next.personal.SolRoutineStore.UpsertResult.Saved -> {
                                 ai.sol.next.personal.SolRoutineScheduler.schedule(this@SolNextApp, res.routine)
-                                "✓ 已创建并启用定时任务「${res.routine.title}」（${res.routine.formattedTime()} ${if (res.routine.repeatDaily) "每日自动执行" else "单次执行"}，ID=${res.routine.id}）"
+                                "✓ Created and enabled scheduled task \"${res.routine.title}\" (${res.routine.formattedTime()} ${if (res.routine.repeatDaily) "runs daily" else "runs once"}, ID=${res.routine.id})"
                             }
                             is ai.sol.next.personal.SolRoutineStore.UpsertResult.Rejected ->
-                                "执行失败：${res.reason}"
+                                "Failed: ${res.reason}"
                         }
                     }
                     "toggle" -> {
@@ -597,9 +531,9 @@ class SolNextApp : Application() {
                             } else {
                                 ai.sol.next.personal.SolRoutineScheduler.cancel(this@SolNextApp, updated.id)
                             }
-                            "✓ 已${if (updated.enabled) "开启" else "暂停"}定时任务「${updated.title}」（${updated.formattedTime()}）"
+                            "✓ Scheduled task \"${updated.title}\" ${if (updated.enabled) "enabled" else "paused"} (${updated.formattedTime()})"
                         } else {
-                            "未找到可切换的定时任务（请先 list 查看 ID）"
+                            "Scheduled task not found (list first to see IDs)"
                         }
                     }
                     "delete", "remove" -> {
@@ -610,12 +544,12 @@ class SolNextApp : Application() {
                         }
                         if (targetId.isNotBlank() && routineStore.delete(targetId)) {
                             ai.sol.next.personal.SolRoutineScheduler.cancel(this@SolNextApp, targetId)
-                            "✓ 已删除定时任务 ($targetId)"
+                            "✓ Deleted scheduled task ($targetId)"
                         } else {
-                            "未找到对应定时任务 ($targetId)"
+                            "Scheduled task not found ($targetId)"
                         }
                     }
-                    else -> "不支持的 schedule_automation op：$op"
+                    else -> "Unsupported schedule_automation op: $op"
                 }
             },
             miniAppToolProvider = { idea, builtinId ->
@@ -627,7 +561,7 @@ class SolNextApp : Application() {
                     null
                 } ?: ai.sol.next.core.frontier.SolGenMiniAppEngine.generateMiniApp(
                     mesh = mesh,
-                    idea = idea.ifBlank { "极简倒计时与效率工具" },
+                    idea = idea.ifBlank { "Minimal countdown and productivity tool" },
                 )
                 val localDir = File(filesDir, "mini_apps").apply { mkdirs() }
                 val safeFileName = "SolNext_${spec.id}.html"
@@ -639,22 +573,22 @@ class SolNextApp : Application() {
                     content = spec.html,
                 )
                 val summary = buildString {
-                    append("✓ 已生成独立交互式 HTML5 小应用「${spec.title}」（${spec.html.length} 字节，零外部依赖离线可运行）")
-                    if (exported.ok) append("，并已导出至「${exported.displayPath}」")
-                    append("。可在「前沿智核 › 生成式小应用」或手机下载目录直接打开体验。")
+                    append("✓ Generated standalone interactive HTML5 mini-app \"${spec.title}\" (${spec.html.length} bytes, zero external dependencies, runs offline)")
+                    if (exported.ok) append(", exported to \"${exported.displayPath}\"")
+                    append(". Open it from the mini-app library or the phone download folder.")
                 }
                 val card = ai.sol.next.core.ui.SolGenerativeUiSpec(
                     title = spec.title.take(28),
                     subtitle = spec.subtitle.take(44),
-                    badge = "小应用",
+                    badge = "Mini-app",
                     metrics = listOf(
-                        ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("分类", spec.category.take(6), "accent"),
-                        ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("状态", "已就绪", "ok"),
+                        ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("Category", spec.category.take(6), "accent"),
+                        ai.sol.next.core.ui.SolGenerativeUiSpec.GenMetric("Status", "Ready", "ok"),
                     ),
                     items = listOf(
                         ai.sol.next.core.ui.SolGenerativeUiSpec.GenCheckItem(
-                            text = if (exported.ok) "已保存至 ${exported.displayPath}" else "已保存到应用内小应用库",
-                            detail = "离线单文件 HTML5 + JS",
+                            text = if (exported.ok) "Saved to ${exported.displayPath}" else "Saved to the in-app mini-app library",
+                            detail = "Offline single-file HTML5 + JS",
                             checked = true,
                         ),
                     ),
@@ -668,20 +602,20 @@ class SolNextApp : Application() {
                         val txt = runCatching {
                             cm?.primaryClip?.getItemAt(0)?.coerceToText(this@SolNextApp)?.toString().orEmpty()
                         }.getOrDefault("")
-                        if (txt.isBlank()) "当前剪贴板为空（或受系统后台隐私限制需回到前台读取）。"
-                        else "✓ 剪贴板内容（${txt.length}字）：\n${txt.take(2400)}"
+                        if (txt.isBlank()) "Clipboard is empty (or blocked by background privacy limits — return to the foreground to read it)."
+                        else "✓ Clipboard (${txt.length} chars):\n${txt.take(2400)}"
                     }
                     "copy_clipboard", "copy", "write_clipboard" -> {
                         if (content.isBlank()) {
-                            "执行失败：copy_clipboard 缺少 content"
+                            "Failed: copy_clipboard needs content"
                         } else {
                             cm?.setPrimaryClip(android.content.ClipData.newPlainText(title.ifBlank { "Sol Next" }, content))
-                            "✓ 已复制到系统剪贴板（${content.length}字）"
+                            "✓ Copied to system clipboard (${content.length} chars)"
                         }
                     }
                     "save_file", "export_file" -> {
                         if (content.isBlank()) {
-                            "执行失败：save_file 缺少 content"
+                            "Failed: save_file needs content"
                         } else {
                             val cleanFile = filename.trim().ifBlank {
                                 val slug = title.replace(Regex("""[^\p{L}\p{N}_-]+"""), "_").trim('_').take(24).ifBlank { "SolNext_Note" }
@@ -700,22 +634,22 @@ class SolNextApp : Application() {
                                 mimeType = mime,
                                 content = content,
                             )
-                            if (res.ok) res.message else "执行失败：${res.message}"
+                            if (res.ok) res.message else "Failed: ${res.message}"
                         }
                     }
                     "share_text", "share" -> {
                         if (content.isBlank()) {
-                            "执行失败：share_text 缺少 content"
+                            "Failed: share_text needs content"
                         } else {
                             val ok = ai.sol.next.personal.SolReportExporter.sharePlainText(
                                 context = this@SolNextApp,
-                                title = title.ifBlank { "Sol Next 分享" },
+                                title = title.ifBlank { "Sol Next share" },
                                 content = content,
                             )
-                            if (ok) "✓ 已拉起系统分享面板" else "执行失败：拉起系统分享面板失败"
+                            if (ok) "✓ System share sheet opened" else "Failed: could not open the system share sheet"
                         }
                     }
-                    else -> "不支持的 device_clipboard_file op：$op"
+                    else -> "Unsupported device_clipboard_file op: $op"
                 }
             },
         )
@@ -808,8 +742,6 @@ class SolNextApp : Application() {
 
     val liveVoice: ai.sol.next.voice.SolLiveVoiceEngine by lazy { ai.sol.next.voice.SolLiveVoiceEngine(this) }
 
-    val otaManager: ai.sol.next.os.SolOtaManager by lazy { ai.sol.next.os.SolOtaManager(this) }
-
     private val _routerStats = MutableStateFlow(SolMeshClient.RouterTelemetry(false))
     val routerStats: StateFlow<SolMeshClient.RouterTelemetry> = _routerStats.asStateFlow()
 
@@ -858,7 +790,7 @@ class SolNextApp : Application() {
                 val offscreenOk = runCatching { localVirtualScreen.startHeadlessIndependentDisplay() }.getOrDefault(false)
                 if (offscreenOk) {
                     session.bindVirtualFrameSource(localVirtualScreen.liveFrames)
-                    session.updateVirtualDisplayState(true, "鸿蒙免ADB后台独立屏")
+                    session.updateVirtualDisplayState(true, "Background virtual display (no ADB)")
                 } else {
                     localVirtualScreen.activateSandboxMode()
                 }
@@ -910,11 +842,6 @@ class SolNextApp : Application() {
                 }
                 initIoTask.await()
                 val tlsWarmTask = async(Dispatchers.IO) { runCatching { mesh.warmConnections() } }
-                val authRefreshTask = async(Dispatchers.IO) {
-                    if (accountAuth.isSignedIn) {
-                        runCatching { accountAuth.refreshSession() }
-                    }
-                }
                 val wirelessAutoTask = async(Dispatchers.IO) {
                     if (wirelessAdb.state.value.paired && !bgHelper.connected.value) {
                         runCatching { wirelessAdb.connectAndLaunchHelper(silent = true) }
@@ -929,15 +856,12 @@ class SolNextApp : Application() {
                             routineStore.routines.value,
                         )
                     }
-                    runCatching { calls.refreshReadiness(probeShellAudio = false) }
                 }
                 tlsWarmTask.await()
-                authRefreshTask.await()
                 // Never fire a paid KV-Cache POST on cold start (avoids burning BYOK tokens before any user input
                 // and avoids HTTP 400s on models like o1/o3/gpt-5). TLS/QUIC pool is already warm above!
                 wirelessAutoTask.await()
                 perceptionTask.await()
-                runCatching { otaManager.startAutonomousChecks() }
             }
         }
     }
@@ -950,7 +874,8 @@ class SolNextApp : Application() {
 
     private suspend fun refreshTelemetrySuspend() {
         coroutineScope {
-            val hasDirectKey = settings.customApiKey.value.isNotBlank() || SolModelCredentials.hasDeepseekKey()
+            // SOLOMON FORK: BYOK-only (built-in DeepSeek vault key removed).
+            val hasDirectKey = settings.customApiKey.value.isNotBlank()
             val routerTask = async {
                 if (hasDirectKey) {
                     SolMeshClient.RouterTelemetry(false)

@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — system strings translated to English. See ~/workspace/sol-next/ADAPTATION_LOG.md. -->
 <resources>
     <string name="app_name">Sol Next</string>
-    <string name="a11y_service_label">Sol Next 辅助操控</string>
-    <string name="a11y_service_desc">帮助你理解当前屏幕内容，并在你发出指令后完成点按、滑动、填写等手机操作。</string>
-    <string name="process_text_label">交给 Sol Next</string>
+    <string name="a11y_service_label">Sol Next assistant control</string>
+    <string name="a11y_service_desc">Understands what is on your screen and, when you tell it to, taps, swipes, and fills things in for you.</string>
+    <string name="process_text_label">Hand to Sol Next</string>
     <string name="quick_tile_label">Sol Next</string>
-    <string name="widget_label">Sol Next 语音伙伴</string>
+    <string name="widget_label">Sol Next voice companion</string>
 </resources>

@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.canvas.v8
 
@@ -134,12 +135,12 @@ fun SolTaskReportArchiveSheet(
             }
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = "历史报告文档",
+                    text = "History report documents",
                     style = SolType.Title.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
                     color = DawnTokens.Ink,
                 )
                 Text(
-                    text = "共 ${reports.size} 份永久文档 · 支持自由选字、修改、导出与删除",
+                    text = "${reports.size} permanent documents · free text selection, editing, export and deletion",
                     style = SolType.Micro.copy(fontSize = 11.5.sp),
                     color = DawnTokens.Ink3,
                 )
@@ -149,18 +150,18 @@ fun SolTaskReportArchiveSheet(
                     .heightIn(min = 42.dp)
                     .clip(SolShapes.Pill)
                     .background(Color(0xFFEFF2F7))
-                    .dawnPressable(onClick = onDismiss, label = "收起", pressedScale = 0.92f)
+                    .dawnPressable(onClick = onDismiss, label = "Collapse", pressedScale = 0.92f)
                     .padding(horizontal = 14.dp, vertical = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("收起", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = DawnTokens.Ink2)
+                Text("Collapse", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = DawnTokens.Ink2)
             }
         }
 
         DawnTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            label = "按关键词或轮次检索（如：第1轮 / 订单 / 金额）",
+            label = "Search by keyword or round (e.g. Round 1 / order / amount)",
             singleLine = true,
         )
 
@@ -172,12 +173,12 @@ fun SolTaskReportArchiveSheet(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ArchiveFilterPill(
-                label = "当前会话 (${threadReports.size})",
+                label = "Current session (${threadReports.size})",
                 selected = effectiveScopeCurrent,
                 onClick = { scopeCurrentThread = true },
             )
             ArchiveFilterPill(
-                label = "全部历史 (${reports.size})",
+                label = "All history (${reports.size})",
                 selected = !effectiveScopeCurrent,
                 onClick = { scopeCurrentThread = false },
             )
@@ -188,7 +189,7 @@ fun SolTaskReportArchiveSheet(
                         .background(DawnTokens.GreenSoft)
                         .dawnPressable(
                             onClick = {
-                                val title = if (effectiveScopeCurrent) "当前会话任务报告合集" else "Sol Next 历史报告全集"
+                                val title = if (effectiveScopeCurrent) "Current session task report collection" else "Full Sol Next history report collection"
                                 onBatchExportReports(filtered, title)
                             },
                             pressedScale = 0.94f,
@@ -196,7 +197,7 @@ fun SolTaskReportArchiveSheet(
                         .padding(horizontal = 11.dp, vertical = 7.dp),
                 ) {
                     Text(
-                        "导出全部 (.md)",
+                        "Export all (.md)",
                         style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
                         color = DawnTokens.Green,
                     )
@@ -217,7 +218,7 @@ fun SolTaskReportArchiveSheet(
                         .padding(horizontal = 11.dp, vertical = 7.dp),
                 ) {
                     Text(
-                        "AI汇总全轮",
+                        "AI summary of all rounds",
                         style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
                         color = Color.White,
                     )
@@ -234,12 +235,12 @@ fun SolTaskReportArchiveSheet(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = if (reports.isEmpty()) "暂无已归档的任务报告" else "未找到匹配「$searchQuery」的报告",
+                    text = if (reports.isEmpty()) "No archived task reports yet" else "No report matching “$searchQuery”",
                     style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
                     color = DawnTokens.Ink,
                 )
                 Text(
-                    text = "每完成一轮任务，完整报告都会自动归档到这里，支持随时修改、导出为 Markdown/TXT/HTML、分享或删除。",
+                    text = "Every finished round is archived here automatically — edit, export as Markdown/TXT/HTML, share or delete any time.",
                     style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 18.sp),
                     color = DawnTokens.Ink3,
                 )
@@ -255,7 +256,7 @@ fun SolTaskReportArchiveSheet(
                     val expanded = expandedId == rec.id
                     val timeStr = remember(rec.createdAtMs, rec.updatedAtMs) {
                         val base = runCatching { SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(rec.createdAtMs)) }.getOrDefault("")
-                        if (rec.updatedAtMs > rec.createdAtMs + 2_000L) "$base · 已编辑" else base
+                        if (rec.updatedAtMs > rec.createdAtMs + 2_000L) "$base · Edited" else base
                     }
                     Column(
                         Modifier
@@ -283,7 +284,7 @@ fun SolTaskReportArchiveSheet(
                                     .padding(horizontal = 9.dp, vertical = 3.dp),
                             ) {
                                 Text(
-                                    text = "第 ${rec.roundIndex} 轮",
+                                    text = "Round ${rec.roundIndex}",
                                     style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
                                     color = DawnTokens.Blue,
                                 )
@@ -294,7 +295,7 @@ fun SolTaskReportArchiveSheet(
                                 color = DawnTokens.Ink3,
                             )
                             Text(
-                                text = "${rec.reportText.length} 字",
+                                text = "${rec.reportText.length} chars",
                                 style = SolType.Micro.copy(fontSize = 11.sp, fontFeatureSettings = "tnum"),
                                 color = DawnTokens.Ink3,
                             )
@@ -306,7 +307,7 @@ fun SolTaskReportArchiveSheet(
                                     .background(if (rec.partial) DawnTokens.Amber else if (rec.verified) DawnTokens.Green else DawnTokens.Ink3),
                             )
                             Text(
-                                text = if (expanded) "收起 ▴" else "全文 ▾",
+                                text = if (expanded) "Collapse ▴" else "Full text ▾",
                                 style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
                                 color = DawnTokens.Blue,
                             )
@@ -356,29 +357,29 @@ fun SolTaskReportArchiveSheet(
                                         .horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    ArchiveActionPill("修改 / AI改写", DawnTokens.BlueSoft, DawnTokens.Blue) {
+                                    ArchiveActionPill("Edit / AI rewrite", DawnTokens.BlueSoft, DawnTokens.Blue) {
                                         onEditReport(rec)
                                     }
-                                    ArchiveActionPill("导出 / 分享", DawnTokens.GreenSoft, DawnTokens.Green) {
+                                    ArchiveActionPill("Export / share", DawnTokens.GreenSoft, DawnTokens.Green) {
                                         onExportSingleReport(rec)
                                     }
-                                    ArchiveActionPill("复制全文", Color(0xFFEFF2F7), DawnTokens.Ink2) {
+                                    ArchiveActionPill("Copy full text", Color(0xFFEFF2F7), DawnTokens.Ink2) {
                                         onCopyReport(rec.reportText)
                                     }
-                                    ArchiveActionPill("朗读", DawnTokens.BlueSoft, DawnTokens.Blue) {
+                                    ArchiveActionPill("Read aloud", DawnTokens.BlueSoft, DawnTokens.Blue) {
                                         onSpeakReport(rec.reportText)
                                     }
-                                    ArchiveActionPill("推到飞书", Color(0xFFE8F1FE), Color(0xFF1F5BD8)) {
-                                        onPushToFeishu("第${rec.roundIndex}轮 · ${rec.title}", rec.reportText)
+                                    ArchiveActionPill("Push to Feishu", Color(0xFFE8F1FE), Color(0xFF1F5BD8)) {
+                                        onPushToFeishu("Round ${rec.roundIndex} · ${rec.title}", rec.reportText)
                                     }
-                                    ArchiveActionPill("发到微信", DawnTokens.GreenSoft, DawnTokens.Green) {
-                                        onPushToWechat("第${rec.roundIndex}轮 · ${rec.title}", rec.reportText)
+                                    ArchiveActionPill("Send to WeChat", DawnTokens.GreenSoft, DawnTokens.Green) {
+                                        onPushToWechat("Round ${rec.roundIndex} · ${rec.title}", rec.reportText)
                                     }
-                                    ArchiveActionPill("基于此轮追问", DawnTokens.GoldSoft, DawnTokens.Amber) {
+                                    ArchiveActionPill("Ask a follow-up on this round", DawnTokens.GoldSoft, DawnTokens.Amber) {
                                         onDismiss()
                                         onFollowUpReport(rec)
                                     }
-                                    ArchiveActionPill("删除", DawnTokens.RedSoft, DawnTokens.Red) {
+                                    ArchiveActionPill("Delete", DawnTokens.RedSoft, DawnTokens.Red) {
                                         onRequestDeleteReport(rec)
                                     }
                                 }
@@ -411,24 +412,24 @@ fun SolReportEditorDialog(
         val fn = onAiRewrite ?: return
         if (rewriting) return
         rewriting = true
-        rewriteHint = "AI 正在按「$label」改写报告…"
+        rewriteHint = "AI is rewriting the report as “$label”…"
         fn(title, body, instruction) { ok, res ->
             rewriting = false
             if (ok) {
                 body = res
-                rewriteHint = "✓ 已按「$label」完成改写，可继续自由微调后点击保存"
+                rewriteHint = "✓ Rewritten as “$label” — keep fine-tuning freely, then tap Save"
             } else {
-                rewriteHint = "改写失败：$res"
+                rewriteHint = "Rewrite failed: $res"
             }
         }
     }
 
     DawnDialog(
-        title = "自由编辑与 AI 改写报告",
-        subtitle = "修改将同步保存至任务页与永久历史文档（当前 ${body.length} 字）",
+        title = "Edit freely & AI rewrite",
+        subtitle = "Edits save to the task page and the permanent archive (currently ${body.length} chars)",
         onDismiss = onDismiss,
-        dismissText = "取消",
-        confirmText = "保存修改",
+        dismissText = "Cancel",
+        confirmText = "Save changes",
         confirmEnabled = body.trim().isNotEmpty() && !rewriting,
         onConfirm = { onSave(title.trim(), body.trim()) },
     ) {
@@ -446,14 +447,14 @@ fun SolReportEditorDialog(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
-                    ArchiveActionPill("✨ 精简成核心要点", DawnTokens.BlueSoft, DawnTokens.Blue) {
-                        runRewrite("精简核心要点", "保留全部关键数字、结论与事实，精简成 5~8 条重点清晰的 Markdown 摘要")
+                    ArchiveActionPill("✨ Condense to key points", DawnTokens.BlueSoft, DawnTokens.Blue) {
+                        runRewrite("Condense to key points", "Keep all key numbers, conclusions and facts, condense into a clear 5–8 point Markdown summary")
                     }
-                    ArchiveActionPill("📋 转为待办清单", DawnTokens.GreenSoft, DawnTokens.Green) {
-                        runRewrite("转为待办清单", "将这份报告整理成可执行、带优先级的 `- [ ]` 行动待办清单")
+                    ArchiveActionPill("📋 Turn into a to-do list", DawnTokens.GreenSoft, DawnTokens.Green) {
+                        runRewrite("Turn into a to-do list", "Turn this report into an actionable, prioritized `- [ ]` to-do list")
                     }
-                    ArchiveActionPill("📝 润色成汇报稿", DawnTokens.GoldSoft, DawnTokens.Amber) {
-                        runRewrite("润色汇报稿", "将这份报告润色成专业、得体、可直接发飞书或微信群的正式工作汇报")
+                    ArchiveActionPill("📝 Polish into a briefing", DawnTokens.GoldSoft, DawnTokens.Amber) {
+                        runRewrite("Polish briefing", "Polish this report into a professional, polished formal briefing ready to post to Feishu or a WeChat group")
                     }
                 }
             }
@@ -461,19 +462,19 @@ fun SolReportEditorDialog(
                 Text(
                     text = hint,
                     style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
-                    color = if (hint.startsWith("改写失败")) DawnTokens.Red else DawnTokens.Blue,
+                    color = if (hint.startsWith("Rewrite failed")) DawnTokens.Red else DawnTokens.Blue,
                 )
             }
             DawnTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = "报告标题",
+                label = "Report title",
                 singleLine = true,
             )
             DawnTextField(
                 value = body,
                 onValueChange = { body = it },
-                label = "报告正文（支持 Markdown，可自由增删修改）",
+                label = "Report body (Markdown supported — add, remove or edit freely)",
                 singleLine = false,
                 maxLines = 12,
             )
@@ -494,11 +495,11 @@ fun SolReportExportDialog(
     onShareFile: () -> Unit,
 ) {
     DawnDialog(
-        title = "导出或分享报告文档",
-        subtitle = "导出文件将直接保存至手机「下载/SolNext/」目录，免授权开箱即用",
+        title = "Export or share the report",
+        subtitle = "Exported files save straight to the phone's “Downloads/SolNext/” folder — no permission needed",
         onDismiss = onDismiss,
-        dismissText = "关闭",
-        confirmText = "系统分享给其他 App",
+        dismissText = "Close",
+        confirmText = "Share to other apps",
         onConfirm = {
             onDismiss()
             onShareFile()
@@ -506,15 +507,15 @@ fun SolReportExportDialog(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "文档：「${reportTitle.take(40)}」",
+                text = "Document: “${reportTitle.take(40)}”",
                 style = SolType.Micro.copy(fontSize = 12.sp),
                 color = DawnTokens.Ink2,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             ExportFormatRow(
-                title = "导出为 Markdown 文档 (.md)",
-                subtitle = "保留完整标题、加粗与列表，适合 Obsidian / Notion / 飞书文档",
+                title = "Export as Markdown (.md)",
+                subtitle = "Keeps full titles, bold and lists — great for Obsidian / Notion / Feishu docs",
                 accent = DawnTokens.Blue,
                 bg = DawnTokens.BlueSoft,
                 onClick = {
@@ -523,8 +524,8 @@ fun SolReportExportDialog(
                 },
             )
             ExportFormatRow(
-                title = "导出为纯文本 (.txt)",
-                subtitle = "自动去除排版符号，适合直接复制发微信、短信或系统备忘录",
+                title = "Export as plain text (.txt)",
+                subtitle = "Strips formatting — paste straight into WeChat, SMS or system notes",
                 accent = DawnTokens.Green,
                 bg = DawnTokens.GreenSoft,
                 onClick = {
@@ -533,8 +534,8 @@ fun SolReportExportDialog(
                 },
             )
             ExportFormatRow(
-                title = "导出为精美网页 (.html)",
-                subtitle = "手机浏览器打开即可美观阅读或一键打印存为 PDF",
+                title = "Export as a styled web page (.html)",
+                subtitle = "Open in the phone browser to read nicely or print to PDF in one tap",
                 accent = DawnTokens.Amber,
                 bg = DawnTokens.GoldSoft,
                 onClick = {
@@ -581,7 +582,7 @@ private fun ExportFormatRow(
                 .background(bg)
                 .padding(horizontal = 9.dp, vertical = 4.dp),
         ) {
-            Text("导出", style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold), color = accent)
+            Text("Export", style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold), color = accent)
         }
     }
 }

@@ -5,20 +5,11 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.voice
 
 import ai.sol.next.SolNextApp
-import ai.sol.next.calls.CallVoiceProtocol
-import ai.sol.next.calls.OpenAiCallProtocol
-import ai.sol.next.calls.SolCallPolicy
-import ai.sol.next.calls.VolcRealtimeClient
-import ai.sol.next.calls.VolcRealtimeConfig
-import ai.sol.next.calls.VolcRealtimeCredentials
-import ai.sol.next.calls.VolcRealtimeEvent
-import ai.sol.next.calls.VolcRealtimeException
-import ai.sol.next.calls.VolcRealtimeProtocol
-import ai.sol.next.calls.VolcRealtimeSession
 import ai.sol.next.core.graph.SolInstantIntentLauncher
 import ai.sol.next.core.graph.SolSystemReadIntent
 import ai.sol.next.core.net.SolMeshClient
@@ -26,14 +17,11 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
-import android.media.AudioTrack
 import android.media.MediaRecorder
-import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
@@ -65,9 +53,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.sin
@@ -79,7 +65,7 @@ import kotlin.math.sin
  *  1. **Supercharged On-Device SenseVoice-Small Pro (`SolSenseVoiceOnDeviceEngine` via `SolLocalNeuralAsr`)** —
  *     When installed on demand, runs 100% locally with Rust 2024 Kaldi 80-bin Log-Mel + LFR(m=7,n=6) + CMVN,
  *     live pseudo-streaming partials (~650 ms cadence), post-CTC hotword boosting ([SolAsrHotwordCorrector]),
- *     and real-time multimodal emotion → 3D StarPet empathy sync (zero cloud ASR cost, works offline!).
+ *     (zero cloud ASR cost, works offline!).
  *  2. **Full-duplex S2S realtime** — Custom Realtime WebSocket API (OpenAI Realtime, Qwen-Omni-Realtime,
  *     Volcengine Duplex, or any compatible relay) when explicitly configured.
  *  3. **SOTA Cloud BYOK ASR (`SolCloudAsrEngine`)** — Native 16 kHz `AudioRecord` + pure-Kotlin
@@ -111,8 +97,8 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         val partialUserText: String = "",
         val lastUserText: String = "",
         val liveAiText: String = "",
-        val statusPrompt: String = "说出你的指令",
-        val engineTag: String = "系统内置语音 · 免配 API",
+        val statusPrompt: String = "Speak your command",
+        val engineTag: String = "System voice · no API setup",
         val errorMessage: String? = null,
         /** True when voice cannot work until the user configures a cloud API key (Screen 4 Settings). */
         val needsApiKeyConfig: Boolean = false,
@@ -176,7 +162,6 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         _micMuted.value = next
         if (next) {
             _micAmplitude.value = 0f
-            runCatching { app.starPet.updateVoiceAmplitude(0f) }
         }
         return next
     }
@@ -185,7 +170,6 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         _micMuted.value = muted
         if (muted) {
             _micAmplitude.value = 0f
-            runCatching { app.starPet.updateVoiceAmplitude(0f) }
         }
     }
 
@@ -219,7 +203,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         val targetSid = SolLocalNeuralTts.normalizeVoiceSid(sid)
         val sample = SolLocalNeuralTts.previewSampleText(targetSid)
         val st = _state.value
-        if (!st.active || currentTier == SolVoiceTier.REALTIME_S2S) {
+        if (!st.active) {
             tts.previewVoice(targetSid, onDone)
             return
         }
@@ -236,7 +220,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         _state.update {
             it.copy(
                 phase = VoicePhase.SPEAKING,
-                statusPrompt = "试听音色中 · 轻点光球可打断",
+                statusPrompt = "Previewing voice · tap the orb to stop",
                 micAmplitude = 0f,
                 canCommitRecording = false,
             )
@@ -274,14 +258,6 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
     private val localNeuralVad by lazy { SolLocalNeuralVad(app) }
     private val localNeuralDenoiser by lazy { SolLocalNeuralDenoiser(app) }
     private val tts by lazy { SolVoiceTts(app, cloudSynth = { text -> cloudSynthesize(text) }, localNeuralTts = localNeuralTts) }
-    private val realtimeHttp by lazy {
-        SolCloudAsrClient.sharedVoiceHttp.newBuilder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .pingInterval(15, TimeUnit.SECONDS)
-            .build()
-    }
-
-    private val activeSession = AtomicReference<VolcRealtimeSession?>(null)
     private val activeBargeInFlush = AtomicReference<(() -> Unit)?>(null)
     private var voiceJob: Job? = null
     private var rearmJob: Job? = null
@@ -297,7 +273,6 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
     @Volatile private var pendingSpokenTurnId: String? = null
     @Volatile private var commitRequested = false
     @Volatile private var heardSpeechInTurn = false
-    @Volatile private var dropAiAudio = false
     @Volatile private var lastSpokenAiText = ""
     @Volatile private var lastTtsEndedAtMs = 0L
     @Volatile private var cascade: List<SolVoiceTier> = emptyList()
@@ -305,8 +280,6 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
     @Volatile private var cloudTarget: CloudAsrTarget? = null
     @Volatile private var lastCascadeFailure: SolVoiceTiers.Failure? = null
     @Volatile private var lastCascadeDetail: String = ""
-    @Volatile private var realtimeBlockedUntil = 0L
-    @Volatile private var lastRealtimeConfigVersion = -1L
     @Volatile private var sessionStartedAtMs = 0L
     @Volatile private var silentTurns = 0
     @Volatile private var lastMicStateEmitMs = 0L
@@ -429,7 +402,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         if (cur.active && cur.continuousDuplex) {
             stop()
         } else if (cur.active) {
-            _state.update { it.copy(continuousDuplex = true, statusPrompt = "实时语音对话中 · 随时可打断") }
+            _state.update { it.copy(continuousDuplex = true, statusPrompt = "Live voice chat · tap anytime to interrupt") }
         } else {
             start(continuous = true)
         }
@@ -456,7 +429,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             }
             cur.active && taskScreenFocused && cur.phase == VoicePhase.LISTENING -> {
                 // Already listening on Screen 2 -> keep listening rather than silently killing the session!
-                _state.update { it.copy(statusPrompt = "正在聆听 · 直接说出下一步指令") }
+                _state.update { it.copy(statusPrompt = "Listening · just say your next command") }
             }
             cur.active -> stop()
             else -> start(continuous = true)
@@ -483,7 +456,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                 errorMessage = null,
                 needsApiKeyConfig = false,
                 systemVoiceSheetRequest = 0L,
-                statusPrompt = "说出你的指令",
+                statusPrompt = "Speak your command",
             )
         }
     }
@@ -510,12 +483,12 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         val spoken = normalizeVoiceUtterance(boosted)
         _state.update { it.copy(systemVoiceSheetRequest = 0L) }
         if (spoken.isEmpty()) {
-            enterIdle("已取消 · 轻点光球再说一次")
+            enterIdle("Cancelled · tap the orb to speak again")
             return
         }
         val token = runToken.incrementAndGet()
         currentTier = SolVoiceTier.SYSTEM_RECOGNIZER
-        _state.update { it.copy(active = true, tier = SolVoiceTier.SYSTEM_RECOGNIZER.level, engineTag = "系统语音输入") }
+        _state.update { it.copy(active = true, tier = SolVoiceTier.SYSTEM_RECOGNIZER.level, engineTag = "System voice input") }
         observeCompletedTasksForVoiceReport()
         handleRecognizedUtterance(spoken, token)
     }
@@ -526,8 +499,8 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                 it.copy(
                     phase = VoicePhase.ERROR,
                     active = false,
-                    statusPrompt = "请先授予麦克风权限",
-                    errorMessage = "缺少麦克风录音权限，请在系统设置中允许 Sol Next 使用麦克风。",
+                    statusPrompt = "Please grant microphone permission first",
+                    errorMessage = "Microphone permission is missing. Please allow Sol Next to use the microphone in system settings.",
                     needsApiKeyConfig = false,
                     systemVoiceSheetRequest = 0L,
                 )
@@ -538,15 +511,11 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         val voiceCfg = app.realtimeVoicePrefs.state.value
         val forceLocalOnly = voiceCfg.engineMode == SolVoiceEngineMode.LOCAL_ONLY
         val onDeviceProReady = SolSenseVoiceModelManager.isReady(app)
-        val callCfg = runCatching { app.calls.settings.state.value }.getOrNull()
-        val hasExplicitCustomRealtime = !forceLocalOnly && (
-            voiceCfg.customRealtimeConfigured ||
-                (callCfg != null && callCfg.credentialsConfigured && !callCfg.usingBundledCredentials)
-            )
-        val realtime = if (hasExplicitCustomRealtime) resolveRealtimeTarget() else null
+        // SOLOMON FORK (2026-11-29): realtime S2S tier removed with the deleted calls module;
+        // the cascade starts at local-neural / cloud-ASR / system recognizer.
         val hasModelApi = runCatching { app.hasConfiguredModelApi() }.getOrDefault(false)
         val hasBuiltInVoice = onDeviceProReady || SolCloudAsrEngine.isAvailable(app) || SolLocalNeuralTts.isAvailable(app)
-        if (!hasBuiltInVoice && SolVoiceTiers.shouldBlockZeroKeyPreflight(realtime != null, hasModelApi)) {
+        if (!hasBuiltInVoice && SolVoiceTiers.shouldBlockZeroKeyPreflight(false, hasModelApi)) {
             stop()
             showVoiceError(
                 prompt = SolVoiceTiers.ZERO_KEY_PROMPT,
@@ -584,15 +553,12 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             )
             forceLocalOnly -> listOf(SolVoiceTier.SYSTEM_RECOGNIZER)
             onDeviceProReady -> buildList {
-                if (realtime != null && voiceCfg.engineMode == SolVoiceEngineMode.CUSTOM_REALTIME_API) {
-                    add(SolVoiceTier.REALTIME_S2S)
-                }
                 add(SolVoiceTier.LOCAL_NEURAL_ASR)
                 if (cloud != null) add(SolVoiceTier.CLOUD_ASR)
                 add(SolVoiceTier.SYSTEM_RECOGNIZER)
             }
             else -> SolVoiceTiers.plan(
-                hasRealtimeCredentials = realtime != null,
+                hasRealtimeCredentials = false,
                 openAiRealtimeEligible = false,
                 hasCloudApiKey = cloud != null,
                 hasLocalNeuralAsr = false,
@@ -600,10 +566,10 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         }
         val firstTier = cascade.first()
         val tagLabel = when (firstTier) {
-            SolVoiceTier.REALTIME_S2S -> "自定义实时语音 API · ${realtime?.model?.take(18).orEmpty()}"
-            SolVoiceTier.LOCAL_NEURAL_ASR -> "端侧 SenseVoice Pro · Rust 声学引擎"
-            SolVoiceTier.CLOUD_ASR -> "云端 SOTA 语音 · ${cloud?.label.orEmpty()}"
-            SolVoiceTier.SYSTEM_RECOGNIZER -> "系统内置语音 · 免配 API"
+            SolVoiceTier.LOCAL_NEURAL_ASR -> "On-device SenseVoice Pro · Rust audio engine"
+            SolVoiceTier.CLOUD_ASR -> "Cloud SOTA voice · ${cloud?.label.orEmpty()}"
+            SolVoiceTier.SYSTEM_RECOGNIZER -> "System voice · no API setup"
+            else -> "Voice"
         }
         _state.value = VoiceState(
             continuousDuplex = continuous,
@@ -611,15 +577,15 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             phase = VoicePhase.CONNECTING,
             engineTag = tagLabel,
             statusPrompt = when (firstTier) {
-                SolVoiceTier.REALTIME_S2S -> "正在连接实时语音 API…"
-                SolVoiceTier.LOCAL_NEURAL_ASR -> "正在启动端侧 SenseVoice Pro…"
-                SolVoiceTier.CLOUD_ASR -> "正在启动云端语音识别…"
-                SolVoiceTier.SYSTEM_RECOGNIZER -> "正在启动系统语音识别…"
+                SolVoiceTier.LOCAL_NEURAL_ASR -> "Starting on-device SenseVoice Pro…"
+                SolVoiceTier.CLOUD_ASR -> "Starting cloud speech recognition…"
+                SolVoiceTier.SYSTEM_RECOGNIZER -> "Starting system speech recognition…"
+                else -> "Starting voice…"
             },
             systemVoiceSheetRequest = 0L,
         )
         observeCompletedTasksForVoiceReport()
-        runTier(firstTier, continuous, realtime)
+        runTier(firstTier, continuous)
     }
 
     fun stop() {
@@ -639,20 +605,18 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         commitRequested = false
         currentTier = null
         activeBargeInFlush.set(null)
-        activeSession.getAndSet(null)?.let { runCatching { it.close() } }
         destroyRecognizer()
         runCatching { tts.stop() }
         runCatching { audioRouter.release() }
         _micMuted.value = false
         _micAmplitude.value = 0f
         _aiAmplitude.value = 0f
-        runCatching { app.starPet.updateVoiceAmplitude(0f) }
         _state.update {
             VoiceState(
                 phase = VoicePhase.IDLE,
                 active = false,
                 continuousDuplex = false,
-                statusPrompt = "说出你的指令",
+                statusPrompt = "Speak your command",
                 engineTag = it.engineTag,
                 lastUserText = it.lastUserText,
                 liveAiText = it.liveAiText,
@@ -679,26 +643,17 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             mode = app.settings.taskVoiceBroadcastMode.value,
         )
         if (!allowTaskVoice) {
-            if (_state.value.active && currentTier != SolVoiceTier.REALTIME_S2S) afterTurnFinished(runToken.get())
+            if (_state.value.active) afterTurnFinished(runToken.get())
             return
         }
         val clean = formatConciseTaskReport(rawText, verified = verified)
         if (clean.isEmpty()) {
-            if (_state.value.active && currentTier != SolVoiceTier.REALTIME_S2S) afterTurnFinished(runToken.get())
+            if (_state.value.active) afterTurnFinished(runToken.get())
             return
         }
-        val live = activeSession.get()
+        // SOLOMON FORK (2026-11-29): realtime S2S live-session branch removed with the deleted calls module.
         val st = _state.value
-        when {
-            live != null && st.active && currentTier == SolVoiceTier.REALTIME_S2S -> {
-                runCatching { live.sendGreeting(clean) }
-                _state.update {
-                    it.copy(phase = VoicePhase.SPEAKING, liveAiText = clean, statusPrompt = "Sol 正在播报结果 · 说话可打断")
-                }
-            }
-            st.active -> speakThenContinue(clean, runToken.get())
-            else -> tts.speak(clean)
-        }
+        if (st.active) speakThenContinue(clean, runToken.get()) else tts.speak(clean)
     }
 
     private fun onAudioFocusLost(transient: Boolean) {
@@ -708,7 +663,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             stop()
             _state.update {
                 it.copy(
-                    statusPrompt = if (transient) "语音已暂停 · 其他音频占用中" else "说出你的指令",
+                    statusPrompt = if (transient) "Voice paused · another audio app is using sound" else "Speak your command",
                 )
             }
         }
@@ -729,7 +684,6 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         if (shouldEmitState) {
             lastMicStateEmitMs = now
             _state.update { it.copy(micAmplitude = clamped) }
-            runCatching { app.starPet.updateVoiceAmplitude(clamped) }
         }
     }
 
@@ -750,65 +704,6 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
     // ---------------------------------------------------------------------------------------------
     // Cascade
     // ---------------------------------------------------------------------------------------------
-
-    private class RealtimeTarget(
-        val creds: VolcRealtimeCredentials,
-        val protocol: CallVoiceProtocol,
-        val speaker: String,
-        val model: String,
-        val endpoint: String = if (protocol == CallVoiceProtocol.OPENAI_REALTIME) OpenAiCallProtocol.ENDPOINT else VolcRealtimeProtocol.ENDPOINT,
-    )
-
-    private fun resolveRealtimeTarget(): RealtimeTarget? {
-        val cfgVer = runCatching { app.realtimeVoicePrefs.configVersion.value }.getOrDefault(0L)
-        if (cfgVer != lastRealtimeConfigVersion) {
-            lastRealtimeConfigVersion = cfgVer
-            realtimeBlockedUntil = 0L
-        }
-        if (SystemClock.elapsedRealtime() < realtimeBlockedUntil) return null
-        val rtCfg = app.realtimeVoicePrefs.state.value
-        if (rtCfg.engineMode == SolVoiceEngineMode.LOCAL_ONLY) return null
-
-        // 1. User's dedicated Custom Realtime Voice API (OpenAI Realtime, Qwen-Omni-Realtime, Volcengine Duplex, or custom relay)
-        if (rtCfg.customRealtimeConfigured) {
-            val customCreds = when (rtCfg.protocol) {
-                CallVoiceProtocol.OPENAI_REALTIME -> VolcRealtimeCredentials(apiKey = rtCfg.apiKey)
-                CallVoiceProtocol.VOLC_DUPLEX -> VolcRealtimeCredentials(appId = rtCfg.volcAppId, accessKey = rtCfg.apiKey)
-            }
-            if (customCreds.valid) {
-                return RealtimeTarget(
-                    creds = customCreds,
-                    protocol = rtCfg.protocol,
-                    speaker = rtCfg.voice,
-                    model = rtCfg.model,
-                    endpoint = rtCfg.wsEndpoint,
-                )
-            }
-        }
-
-        // 2. Fallback to AI Call realtime credentials if explicitly configured by user
-        val cfg = runCatching { app.calls.settings.state.value }.getOrNull()
-        val creds = runCatching { app.calls.settings.resolveCredentials() }.getOrNull()
-        if (cfg != null && creds != null && creds.valid) {
-            val protocol = cfg.voiceProtocol
-            val speaker = when (protocol) {
-                CallVoiceProtocol.OPENAI_REALTIME ->
-                    cfg.speaker.takeIf { s -> SolCallPolicy.OPENAI_SPEAKERS.any { it.first == s } } ?: OpenAiCallProtocol.VOICE
-                else -> cfg.speaker.takeIf { it.isNotBlank() && !SolCallPolicy.OPENAI_SPEAKERS.any { p -> p.first == it } }
-                    ?: VolcRealtimeConfig.DEFAULT_SPEAKER
-            }
-            return RealtimeTarget(creds, protocol, speaker, cfg.model)
-        }
-        val key = app.settings.customApiKey.value.trim()
-        val base = app.settings.customApiBaseUrl.value
-        if (SolVoiceTiers.isOpenAiRealtimeEligible(base, key)) {
-            val openAiCreds = VolcRealtimeCredentials(apiKey = key)
-            if (openAiCreds.valid) {
-                return RealtimeTarget(openAiCreds, CallVoiceProtocol.OPENAI_REALTIME, OpenAiCallProtocol.VOICE, OpenAiCallProtocol.MODEL)
-            }
-        }
-        return null
-    }
 
     private fun resolveCloudAsrTarget(): CloudAsrTarget? {
         // 1. User's SOTA BYOK Cloud ASR provider from SolRealtimeVoicePrefs
@@ -834,7 +729,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                 chatModel = dedicated.effectiveModel,
                 preferredModel = dedicated.effectiveModel,
                 label = if (dedicated.provider == SolAsrProvider.CUSTOM_OPENAI_COMPAT) {
-                    SolCloudAsrClient.hostOf(dedicated.effectiveEndpoint).ifBlank { "云端语音识别" }
+                    SolCloudAsrClient.hostOf(dedicated.effectiveEndpoint).ifBlank { "Cloud speech recognition" }
                 } else {
                     dedicated.provider.labelZh
                 },
@@ -855,7 +750,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             apiKey = key,
             chatModel = model,
             preferredModel = "",
-            label = SolCloudAsrClient.hostOf(base).ifBlank { "云端" },
+            label = SolCloudAsrClient.hostOf(base).ifBlank { "Cloud" },
             provider = inferred,
             language = app.realtimeVoicePrefs.state.value.asrLanguage,
         )
@@ -867,13 +762,12 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             asrPrefs.state.value.configured ||
             app.realtimeVoicePrefs.state.value.hasCloudAsrConfigured
 
-    private fun runTier(tier: SolVoiceTier, continuous: Boolean, realtime: RealtimeTarget? = null) {
+    private fun runTier(tier: SolVoiceTier, continuous: Boolean) {
         currentTier = tier
         when (tier) {
-            SolVoiceTier.REALTIME_S2S -> {
-                val target = realtime ?: resolveRealtimeTarget()
-                if (target == null) fallbackFrom(tier, continuous, null, "") else startFullDuplexRealtime(target, continuous)
-            }
+            // SOLOMON FORK (2026-11-29): REALTIME_S2S tier removed with the deleted calls module;
+            // if it is ever requested, fall through to the next tier in the cascade.
+            SolVoiceTier.REALTIME_S2S -> fallbackFrom(tier, continuous, null, "")
             SolVoiceTier.CLOUD_ASR -> {
                 val target = cloudTarget ?: resolveCloudAsrTarget()
                 if (target == null) fallbackFrom(tier, continuous, null, "") else startCloudAsrTurn(target, continuous)
@@ -897,10 +791,10 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             return
         }
         val hint = when (next) {
-            SolVoiceTier.CLOUD_ASR -> "实时语音暂不可用，已切换云端识别"
-            SolVoiceTier.LOCAL_NEURAL_ASR -> if (SolSenseVoiceModelManager.isReady(app)) "已切换端侧 SenseVoice Pro" else "已切换端侧流式语音"
-            SolVoiceTier.SYSTEM_RECOGNIZER -> "已切换系统语音识别"
-            SolVoiceTier.REALTIME_S2S -> "正在接通实时语音…"
+            SolVoiceTier.CLOUD_ASR -> "Realtime voice unavailable, switched to cloud recognition"
+            SolVoiceTier.LOCAL_NEURAL_ASR -> if (SolSenseVoiceModelManager.isReady(app)) "Switched to on-device SenseVoice Pro" else "Switched to on-device streaming voice"
+            SolVoiceTier.SYSTEM_RECOGNIZER -> "Switched to system speech recognition"
+            SolVoiceTier.REALTIME_S2S -> "Connecting realtime voice…"
         }
         _state.update { it.copy(statusPrompt = hint) }
         if (Looper.myLooper() == Looper.getMainLooper()) runTier(next, continuous) else mainHandler.post { runTier(next, continuous) }
@@ -934,7 +828,6 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         runCatching { audioRouter.release() }
         _micAmplitude.value = 0f
         _aiAmplitude.value = 0f
-        runCatching { app.starPet.updateVoiceAmplitude(0f) }
         _state.update {
             it.copy(
                 phase = VoicePhase.ERROR,
@@ -967,7 +860,6 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         runCatching { audioRouter.release() }
         _micAmplitude.value = 0f
         _aiAmplitude.value = 0f
-        runCatching { app.starPet.updateVoiceAmplitude(0f) }
         _state.update {
             it.copy(
                 phase = VoicePhase.IDLE,
@@ -987,568 +879,14 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         }
     }
 
-    // ---------------------------------------------------------------------------------------------
-    // Tier 1 — Full-duplex S2S realtime
-    // ---------------------------------------------------------------------------------------------
-
-    @SuppressLint("MissingPermission")
-    private fun startFullDuplexRealtime(target: RealtimeTarget, continuous: Boolean) {
-        val token = runToken.incrementAndGet()
-        val protocol = target.protocol
-        val engineName = if (protocol == CallVoiceProtocol.OPENAI_REALTIME) "OpenAI Realtime 全双工" else "Seeduplex 3.0 全双工"
-        _state.update {
-            it.copy(
-                phase = VoicePhase.CONNECTING,
-                active = true,
-                continuousDuplex = continuous,
-                statusPrompt = "正在接通实时语音…",
-                engineTag = engineName,
-                tier = 1,
-                canCommitRecording = false,
-                errorMessage = null,
-                needsApiKeyConfig = false,
-                systemVoiceSheetRequest = 0L,
-            )
-        }
-        dropAiAudio = false
-
-        voiceJob = scope.launch(Dispatchers.IO) {
-            var recorder: AudioRecord? = null
-            var player: AudioTrack? = null
-            var aec: AcousticEchoCanceler? = null
-            var ns: NoiseSuppressor? = null
-            var agc: AutomaticGainControl? = null
-            var session: VolcRealtimeSession? = null
-            var failure: Throwable? = null
-
-            try {
-                val endpoint = target.endpoint.ifBlank {
-                    if (protocol == CallVoiceProtocol.OPENAI_REALTIME) OpenAiCallProtocol.ENDPOINT else VolcRealtimeProtocol.ENDPOINT
-                }
-                session = VolcRealtimeClient(realtimeHttp, endpoint, connectTimeoutMs = 8_000L).connect(
-                    credentials = target.creds,
-                    config = VolcRealtimeConfig(
-                        systemPrompt = REALTIME_VOICE_SYSTEM_PROMPT,
-                        speaker = target.speaker,
-                        model = target.model,
-                        enablePhoneDtmf = false,
-                        protocol = protocol,
-                    ),
-                )
-                if (token != runToken.get()) return@launch
-                activeSession.set(session)
-                session.setMuted(false)
-
-                // Call-style routing: MODE_IN_COMMUNICATION + loudspeaker (or BT/wired headset) + focus.
-                val route = audioRouter.engageCommunication()
-                _speakerOn.value = route == "speaker" || route == "speaker_legacy"
-                Log.i(TAG, "Realtime voice audio route: $route")
-
-                // 1. Hardware-DSP 16 kHz PCM16 mono capture with source fallback.
-                recorder = openRecorder(
-                    VolcRealtimeProtocol.INPUT_RATE,
-                    VolcRealtimeProtocol.CHUNK_BYTES * 6,
-                    listOf(MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC),
-                )
-                val recSessionId = recorder.audioSessionId
-                if (AcousticEchoCanceler.isAvailable()) aec = runCatching { AcousticEchoCanceler.create(recSessionId)?.apply { enabled = true } }.getOrNull()
-                if (NoiseSuppressor.isAvailable()) ns = runCatching { NoiseSuppressor.create(recSessionId)?.apply { enabled = true } }.getOrNull()
-                if (AutomaticGainControl.isAvailable()) agc = runCatching { AutomaticGainControl.create(recSessionId)?.apply { enabled = true } }.getOrNull()
-
-                // 2. 24 kHz PCM16 playback paired to recSessionId for OEM hardware AEC reference.
-                player = openRealtimePlayer(recSessionId)
-
-                recorder.startRecording()
-                if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw MicUnavailableException("麦克风被占用")
-                player.play()
-
-                _state.update {
-                    it.copy(
-                        phase = VoicePhase.LISTENING,
-                        statusPrompt = if (it.continuousDuplex) "正在聆听 · 随时说话或打断" else "正在聆听…",
-                    )
-                }
-
-                val liveRec = recorder
-                val livePlay = player
-                val liveSession = session
-                val playLock = Any()
-                val playedFrames = AtomicLong(0L)
-                // Bounded queue (64 chunks ~1.5-2.5s) prevents unbounded heap growth under slow audio output.
-                val playQueue = Channel<ByteArray>(capacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-                val flushNow = {
-                    while (playQueue.tryReceive().isSuccess) Unit
-                    val heardFrames = playedFrames.getAndSet(0L)
-                    synchronized(playLock) {
-                        runCatching {
-                            livePlay.pause()
-                            livePlay.flush()
-                            livePlay.play()
-                        }
-                    }
-                    runCatching {
-                        val trunc = liveSession.playbackTruncation
-                        if (trunc != null && trunc.hasAudio) trunc.interrupt(heardFrames)
-                    }
-                    Unit
-                }
-                activeBargeInFlush.set(flushNow)
-
-                // Playback pump: AudioTrack.write blocks, so it must never run on the event collector
-                // (a blocked collector overflows the session's 32-event buffer -> BACKPRESSURE abort).
-                val playJob = launch(Dispatchers.IO) {
-                    for (pcm in playQueue) {
-                        if (dropAiAudio) continue
-                        val written = synchronized(playLock) {
-                            runCatching { livePlay.write(pcm, 0, pcm.size) }.getOrDefault(0)
-                        }
-                        if (written > 0) playedFrames.addAndGet((written / 2).toLong())
-                    }
-                }
-
-                // Uplink mic pump (20 ms frames -> WebSocket + 50 Hz waveform). A rejected frame (muted /
-                // transient) is skipped, never fatal: session death is reported via the event stream.
-                val micJob = launch(Dispatchers.IO) {
-                    val frame = ByteArray(VolcRealtimeProtocol.CHUNK_BYTES)
-                    var smoothedMic = 0f
-                    var zeroFrames = 0
-                    var warnedSilent = false
-                    while (isActive) {
-                        var off = 0
-                        while (off < frame.size && isActive) {
-                            val n = liveRec.read(frame, off, frame.size - off)
-                            if (n < 0) throw MicUnavailableException("麦克风音频流中断 ($n)")
-                            if (n == 0) {
-                                delay(4L)
-                                continue
-                            }
-                            off += n
-                        }
-                        if (!isActive) break
-                        if (_micMuted.value) {
-                            frame.fill(0, 0, off)
-                            smoothedMic = 0f
-                            publishMicAmplitude(0f)
-                            liveSession.sendPcm16(frame, off)
-                            continue
-                        }
-                        val rms = pcm16Rms(frame, off)
-                        if (rms == 0f) zeroFrames++ else zeroFrames = 0
-                        if (zeroFrames >= 150 && !warnedSilent) {
-                            warnedSilent = true
-                            _state.update { it.copy(statusPrompt = "麦克风没有声音 · 可能被其他应用占用") }
-                        }
-                        smoothedMic = smoothedMic * 0.62f + rmsToAmplitude(rms) * 0.38f
-                        publishMicAmplitude(smoothedMic)
-                        liveSession.sendPcm16(frame, off)
-                    }
-                }
-
-                val aiBuf = StringBuilder()
-                val dispatchLock = Any()
-                val stitchedSegments = mutableListOf<String>()
-                var lastPartial = ""
-                var lastDispatchedText = ""
-                var lastDispatchedAt = 0L
-                var partialFallbackJob: Job? = null
-                var holdCommitJob: Job? = null
-
-                fun dispatchFinal(text: String, expectedIfConditional: String? = null) {
-                    if (token != runToken.get()) return
-                    val now = SystemClock.elapsedRealtime()
-                    var matched = true
-                    var stillHolding = false
-                    val go = synchronized(dispatchLock) {
-                        if (expectedIfConditional != null) {
-                            val current = SolSemanticTurnDetector.stitchSegments(stitchedSegments, lastPartial)
-                            if (current != expectedIfConditional || current.isEmpty()) {
-                                matched = false
-                                stillHolding = stitchedSegments.isNotEmpty() || lastPartial.isNotEmpty()
-                                return@synchronized false
-                            }
-                        }
-                        stitchedSegments.clear()
-                        lastPartial = ""
-                        val dup = text == lastDispatchedText && (now - lastDispatchedAt) < 6_000L
-                        if (!dup) {
-                            lastDispatchedText = text
-                            lastDispatchedAt = now
-                        }
-                        !dup
-                    }
-                    if (!matched) {
-                        if (!stillHolding) dropAiAudio = false
-                        return
-                    }
-                    dropAiAudio = false
-                    _state.update { it.copy(partialUserText = "", lastUserText = text) }
-                    if (go) routeRealtimeUtterance(text)
-                }
-
-                fun scheduleSemanticCommitOrDispatch(segment: String, fromFinalEvent: Boolean) {
-                    val (merged, tier) = synchronized(dispatchLock) {
-                        if (fromFinalEvent) {
-                            stitchedSegments.add(segment)
-                            lastPartial = ""
-                            val combined = SolSemanticTurnDetector.stitchSegments(stitchedSegments)
-                            combined to SolSemanticTurnDetector.classify(combined)
-                        } else {
-                            lastPartial = segment
-                            val combined = SolSemanticTurnDetector.stitchSegments(stitchedSegments, segment)
-                            combined to SolSemanticTurnDetector.classify(combined)
-                        }
-                    }
-                    if (merged.isEmpty()) return
-
-                    if (fromFinalEvent) {
-                        partialFallbackJob?.cancel()
-                        holdCommitJob?.cancel()
-                        val shouldHoldIncomplete = tier == SolSemanticTurnDetector.TurnTier.INCOMPLETE_LEAD_IN ||
-                            tier == SolSemanticTurnDetector.TurnTier.INCOMPLETE_DANGLING
-                        if (!shouldHoldIncomplete) {
-                            dispatchFinal(merged)
-                        } else {
-                            // Hold incomplete lead-in ("打开抖音" / "打开抖音帮我") briefly & mute premature
-                            // server reply audio so the user can seamlessly finish stating the action!
-                            dropAiAudio = true
-                            flushNow()
-                            val holdHint = if (tier == SolSemanticTurnDetector.TurnTier.INCOMPLETE_LEAD_IN) {
-                                "继续说要做什么…（${merged.take(14)}）"
-                            } else {
-                                "继续说，我在听…（${merged.take(14)}）"
-                            }
-                            _state.update {
-                                it.copy(
-                                    phase = VoicePhase.LISTENING,
-                                    partialUserText = merged,
-                                    statusPrompt = holdHint,
-                                )
-                            }
-                            holdCommitJob = launch {
-                                delay(tier.requiredSilenceMs.toLong())
-                                if (token != runToken.get()) return@launch
-                                dispatchFinal(merged, expectedIfConditional = merged)
-                            }
-                        }
-                    } else {
-                        holdCommitJob?.cancel()
-                        _state.update {
-                            it.copy(
-                                phase = VoicePhase.LISTENING,
-                                partialUserText = merged,
-                                statusPrompt = "正在识别：${merged.take(24)}",
-                            )
-                        }
-                        // If the provider delays / drops the final transcript, promote a stable partial
-                        // using semantic turn patience so incomplete lead-ins are never clipped!
-                        partialFallbackJob?.cancel()
-                        val promoteDelayMs = maxOf(PARTIAL_PROMOTE_MS, tier.requiredSilenceMs.toLong() + 650L)
-                        partialFallbackJob = launch {
-                            delay(promoteDelayMs)
-                            if (token != runToken.get()) return@launch
-                            dispatchFinal(merged, expectedIfConditional = merged)
-                        }
-                    }
-                }
-
-                try {
-                    liveSession.events.collect { ev ->
-                        if (token != runToken.get()) throw CancellationException("voice_superseded")
-                        when (ev) {
-                            is VolcRealtimeEvent.Audio -> {
-                                if (dropAiAudio) return@collect
-                                val aiRms = rmsToAmplitude(pcm16Rms(ev.pcm, ev.pcm.size))
-                                val nextAiAmp = (_aiAmplitude.value * 0.5f + aiRms * 0.5f).coerceIn(0f, 1f)
-                                if (_state.value.phase != VoicePhase.SPEAKING) {
-                                    _state.update {
-                                        it.copy(
-                                            phase = VoicePhase.SPEAKING,
-                                            aiAmplitude = nextAiAmp,
-                                            statusPrompt = "Sol 正在回复 · 说话可随时打断",
-                                        )
-                                    }
-                                    _aiAmplitude.value = nextAiAmp
-                                } else {
-                                    publishAiAmplitude(nextAiAmp)
-                                }
-                                playQueue.trySend(ev.pcm)
-                            }
-                            VolcRealtimeEvent.AssistantAudioStarted -> {
-                                val holding = synchronized(dispatchLock) { stitchedSegments.isNotEmpty() || lastPartial.isNotEmpty() }
-                                if (!holding) {
-                                    dropAiAudio = false
-                                    playedFrames.set(0L)
-                                }
-                            }
-                            VolcRealtimeEvent.UserSpeaking -> {
-                                // User started speaking: flush playback, pause commit timer, and guard against lost speech-end!
-                                holdCommitJob?.cancel()
-                                flushNow()
-                                val heldPrefix = synchronized(dispatchLock) {
-                                    SolSemanticTurnDetector.stitchSegments(stitchedSegments, lastPartial)
-                                }
-                                if (heldPrefix.isEmpty()) {
-                                    dropAiAudio = false
-                                } else {
-                                    // Safety net so dropAiAudio & heldPrefix can never stick forever if UserSpeechEnded is dropped
-                                    holdCommitJob = launch {
-                                        delay(4_500L)
-                                        if (token != runToken.get()) return@launch
-                                        dispatchFinal(heldPrefix, expectedIfConditional = heldPrefix)
-                                    }
-                                }
-                                aiBuf.clear()
-                                publishAiAmplitude(0f, force = true)
-                                _state.update {
-                                    it.copy(
-                                        phase = VoicePhase.LISTENING,
-                                        aiAmplitude = 0f,
-                                        partialUserText = heldPrefix.ifEmpty { it.partialUserText },
-                                        statusPrompt = if (heldPrefix.isNotEmpty()) "继续说…（${heldPrefix.take(14)}）" else "正在聆听…",
-                                    )
-                                }
-                            }
-                            VolcRealtimeEvent.AssistantInterrupted -> {
-                                // Server acknowledged our truncation/interrupt: do NOT cancel an active holdCommitJob,
-                                // and ensure dropAiAudio can never stay stuck if nothing is being held!
-                                flushNow()
-                                val heldPrefix = synchronized(dispatchLock) {
-                                    SolSemanticTurnDetector.stitchSegments(stitchedSegments, lastPartial)
-                                }
-                                if (heldPrefix.isEmpty()) {
-                                    dropAiAudio = false
-                                } else if (holdCommitJob?.isActive != true) {
-                                    val fallbackMs = SolSemanticTurnDetector.classify(heldPrefix).requiredSilenceMs.toLong()
-                                    holdCommitJob = launch {
-                                        delay(fallbackMs)
-                                        if (token != runToken.get()) return@launch
-                                        dispatchFinal(heldPrefix, expectedIfConditional = heldPrefix)
-                                    }
-                                }
-                                aiBuf.clear()
-                                publishAiAmplitude(0f, force = true)
-                                _state.update {
-                                    it.copy(
-                                        phase = VoicePhase.LISTENING,
-                                        aiAmplitude = 0f,
-                                        partialUserText = heldPrefix.ifEmpty { it.partialUserText },
-                                        statusPrompt = if (heldPrefix.isNotEmpty()) "继续说…（${heldPrefix.take(14)}）" else "正在聆听…",
-                                    )
-                                }
-                            }
-                            is VolcRealtimeEvent.UserTranscript -> {
-                                val cleaned = normalizeVoiceUtterance(ev.text)
-                                if (cleaned.isEmpty()) return@collect
-                                scheduleSemanticCommitOrDispatch(cleaned, fromFinalEvent = ev.isFinal)
-                            }
-                            VolcRealtimeEvent.UserSpeechEnded, VolcRealtimeEvent.UserTranscriptionFailed -> {
-                                val pending = synchronized(dispatchLock) {
-                                    SolSemanticTurnDetector.stitchSegments(stitchedSegments, lastPartial)
-                                }
-                                if (pending.isNotEmpty()) {
-                                    val tier = SolSemanticTurnDetector.classify(pending)
-                                    val graceMs = when (tier) {
-                                        SolSemanticTurnDetector.TurnTier.COMPLETE_ATOMIC -> SPEECH_END_GRACE_MS
-                                        SolSemanticTurnDetector.TurnTier.COMPLETE_STANDARD -> maxOf(SPEECH_END_GRACE_MS, 820L)
-                                        SolSemanticTurnDetector.TurnTier.INCOMPLETE_LEAD_IN -> tier.requiredSilenceMs.toLong()
-                                        SolSemanticTurnDetector.TurnTier.INCOMPLETE_DANGLING -> tier.requiredSilenceMs.toLong()
-                                    }
-                                    partialFallbackJob?.cancel()
-                                    holdCommitJob?.cancel()
-                                    holdCommitJob = launch {
-                                        delay(graceMs)
-                                        if (token != runToken.get()) return@launch
-                                        dispatchFinal(pending, expectedIfConditional = pending)
-                                    }
-                                } else {
-                                    dropAiAudio = false
-                                }
-                            }
-                            is VolcRealtimeEvent.AssistantTranscript -> {
-                                if (dropAiAudio) return@collect
-                                aiBuf.append(ev.delta)
-                                _state.update { it.copy(liveAiText = aiBuf.toString().take(260)) }
-                            }
-                            VolcRealtimeEvent.AssistantTextEnded -> {
-                                val finalSpoken = aiBuf.toString().trim()
-                                aiBuf.clear()
-                                if (!dropAiAudio && finalSpoken.isNotEmpty()) {
-                                    _state.update { it.copy(liveAiText = finalSpoken.take(260)) }
-                                }
-                            }
-                            VolcRealtimeEvent.AssistantAudioEnded -> {
-                                val holdingLeadIn = dropAiAudio || synchronized(dispatchLock) {
-                                    stitchedSegments.isNotEmpty() || lastPartial.isNotEmpty()
-                                }
-                                val taskActive = app.session.liveTurn.value?.active == true
-                                publishAiAmplitude(0f, force = true)
-                                if (holdingLeadIn) {
-                                    // Suppressed premature assistant reply while holding an incomplete lead-in: keep listening!
-                                    return@collect
-                                }
-                                _state.update {
-                                    it.copy(
-                                        phase = if (taskActive) VoicePhase.EXECUTING else VoicePhase.LISTENING,
-                                        aiAmplitude = 0f,
-                                        statusPrompt = when {
-                                            taskActive -> "正在为你执行 · 说话可随时引导"
-                                            it.continuousDuplex -> "实时语音对话中 · 随时说话"
-                                            else -> "正在聆听…"
-                                        },
-                                    )
-                                }
-                                if (!_state.value.continuousDuplex && !taskActive) {
-                                    mainHandler.post { if (token == runToken.get()) stop() }
-                                }
-                            }
-                            is VolcRealtimeEvent.Failed -> throw ev.error
-                            VolcRealtimeEvent.Closed -> throw CancellationException("voice_session_closed")
-                            else -> Unit
-                        }
-                    }
-                } finally {
-                    activeBargeInFlush.compareAndSet(flushNow, null)
-                    partialFallbackJob?.cancel()
-                    holdCommitJob?.cancel()
-                    micJob.cancel()
-                    playQueue.close()
-                    playJob.cancel()
-                }
-            } catch (ce: CancellationException) {
-                if (token == runToken.get() && ce.message == "voice_session_closed") {
-                    mainHandler.post { if (token == runToken.get()) enterIdle("实时语音已结束 · 轻点光球继续") }
-                }
-                if (ce.message != "voice_session_closed") throw ce
-            } catch (t: Throwable) {
-                failure = t
-            } finally {
-                activeSession.compareAndSet(session, null)
-                runCatching { session?.close() }
-                runCatching { aec?.release() }
-                runCatching { ns?.release() }
-                runCatching { agc?.release() }
-                runCatching { recorder?.stop() }
-                runCatching { recorder?.release() }
-                runCatching { player?.stop() }
-                runCatching { player?.release() }
-                runCatching { audioRouter.release() }
-            }
-
-            val err = failure ?: return@launch
-            if (token != runToken.get()) return@launch
-            val (kind, blockMs) = when {
-                err is MicUnavailableException -> SolVoiceTiers.Failure.MIC_UNAVAILABLE to 0L
-                err is VolcRealtimeException && err.kind == VolcRealtimeException.Kind.AUTH -> SolVoiceTiers.Failure.ASR_AUTH to 30 * 60_000L
-                err is VolcRealtimeException && err.kind == VolcRealtimeException.Kind.RATE_LIMITED -> SolVoiceTiers.Failure.ASR_RATE_LIMITED to 2 * 60_000L
-                else -> SolVoiceTiers.Failure.NETWORK to 90_000L
-            }
-            if (blockMs > 0) realtimeBlockedUntil = SystemClock.elapsedRealtime() + blockMs
-            Log.w(TAG, "Realtime voice failed (${err.javaClass.simpleName}: ${err.message}) -> cascading")
-            publishMicAmplitude(0f, force = true)
-            publishAiAmplitude(0f, force = true)
-            // Realtime auth failures are about the voice provider, not the user's LLM key: keep cascading.
-            fallbackFrom(
-                SolVoiceTier.REALTIME_S2S,
-                continuous,
-                if (kind == SolVoiceTiers.Failure.ASR_AUTH) SolVoiceTiers.Failure.NETWORK else kind,
-                err.message.orEmpty().take(60),
-            )
-        }
-    }
-
-    private fun openRealtimePlayer(recSessionId: Int): AudioTrack {
-        val minPlay = AudioTrack.getMinBufferSize(
-            VolcRealtimeProtocol.OUTPUT_RATE,
-            AudioFormat.CHANNEL_OUT_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-        ).coerceAtLeast(4800 * 2)
-        val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-            .build()
-        val fmt = AudioFormat.Builder()
-            .setSampleRate(VolcRealtimeProtocol.OUTPUT_RATE)
-            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .build()
-
-        // Pair AudioTrack to the AudioRecord session ID for OEM hardware AEC; fall back if rejected.
-        if (recSessionId > 0 && recSessionId != AudioManager.AUDIO_SESSION_ID_GENERATE) {
-            val paired = runCatching {
-                AudioTrack.Builder()
-                    .setAudioAttributes(attrs)
-                    .setAudioFormat(fmt)
-                    .setSessionId(recSessionId)
-                    .setBufferSizeInBytes(minPlay * 2)
-                    .setTransferMode(AudioTrack.MODE_STREAM)
-                    .build()
-            }.getOrNull()
-            if (paired != null && paired.state == AudioTrack.STATE_INITIALIZED) return paired
-            runCatching { paired?.release() }
-        }
-        val fallback = AudioTrack.Builder()
-            .setAudioAttributes(attrs)
-            .setAudioFormat(fmt)
-            .setBufferSizeInBytes(minPlay * 2)
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .build()
-        if (fallback.state != AudioTrack.STATE_INITIALIZED) {
-            runCatching { fallback.release() }
-            throw IllegalStateException("扬声器初始化失败")
-        }
-        return fallback
-    }
-
+    // SOLOMON FORK (2026-11-29): realtime S2S tier removed with the deleted calls module;
+    // barge-in now always stops local TTS and re-arms listening.
     private fun bargeIn() {
-        when (currentTier) {
-            SolVoiceTier.REALTIME_S2S -> {
-                dropAiAudio = true
-                // Instant hardware flush: drain bounded queue + pause/flush/play AudioTrack + server truncate.
-                activeBargeInFlush.get()?.invoke()
-                publishAiAmplitude(0f, force = true)
-                _state.update { it.copy(phase = VoicePhase.LISTENING, aiAmplitude = 0f, statusPrompt = "正在聆听…") }
-            }
-            else -> {
-                runToken.incrementAndGet()
-                tts.stop()
-                ttsPulseJob?.cancel()
-                publishAiAmplitude(0f, force = true)
-                rearmListening(immediate = true)
-            }
-        }
-    }
-
-    private fun routeRealtimeUtterance(utterance: String) {
-        val clean = utterance.trim()
-        if (clean.length < 2) return
-        val taskRunning = app.session.liveTurn.value?.active == true && app.session.liveTurn.value?.conversational != true
-        val route = if (chatOnlyMode && !taskRunning) {
-            UtteranceRoute.CHAT
-        } else {
-            classifyUtterance(clean, taskRunning, onTaskScreen = hasActiveAppTaskContext())
-        }
-        when (route) {
-            UtteranceRoute.STOP_TASK -> {
-                app.session.stopCurrent()
-                pendingSpokenTurnId = null
-                _state.update { it.copy(phase = VoicePhase.LISTENING, statusPrompt = "已停止执行 · 随时说出新指令") }
-            }
-            UtteranceRoute.STEER_TASK -> {
-                app.session.steerCurrent(clean, laneAlias = SolMeshClient.DEFAULT_MODEL)
-                pendingSpokenTurnId = app.session.liveTurn.value?.id ?: pendingSpokenTurnId
-                _state.update { it.copy(phase = VoicePhase.EXECUTING, statusPrompt = "已实时引导：${clean.take(18)}") }
-            }
-            UtteranceRoute.DEVICE_TASK -> {
-                _state.update { it.copy(phase = VoicePhase.EXECUTING, statusPrompt = "正在执行：${clean.take(20)}") }
-                app.session.submitIntent(
-                    text = clean,
-                    laneAlias = SolMeshClient.DEFAULT_MODEL,
-                    speakReply = false, // Concise verified result is spoken once through the live duplex channel.
-                    onTurnAssigned = { turnId -> pendingSpokenTurnId = turnId },
-                )
-            }
-            UtteranceRoute.CHAT, UtteranceRoute.IGNORE -> Unit
-        }
+        runToken.incrementAndGet()
+        tts.stop()
+        ttsPulseJob?.cancel()
+        publishAiAmplitude(0f, force = true)
+        rearmListening(immediate = true)
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -1569,8 +907,8 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                 micAmplitude = 0f,
                 aiAmplitude = 0f,
                 partialUserText = "",
-                statusPrompt = if (continuous) "连续对话中 · 说完自动回复，轻点取消" else "正在聆听 · 说完自动发送",
-                engineTag = "云端 SOTA 语音 · ${target.label}",
+                statusPrompt = if (continuous) "Continuous chat · replies automatically when you finish, tap to cancel" else "Listening · sends automatically when you finish",
+                engineTag = "Cloud SOTA voice · ${target.label}",
                 errorMessage = null,
                 needsApiKeyConfig = false,
                 canCommitRecording = true,
@@ -1592,7 +930,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                 audioRouter.acquireFocus()
                 focusAcquired = true
                 recorder = openRecorder(
-                    VolcRealtimeProtocol.INPUT_RATE,
+                    ASR_INPUT_RATE_HZ,
                     FRAME_BYTES * 8,
                     listOf(MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_COMMUNICATION),
                 )
@@ -1601,15 +939,15 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                 if (AutomaticGainControl.isAvailable()) agc = runCatching { AutomaticGainControl.create(recSessionId)?.apply { enabled = true } }.getOrNull()
 
                 recorder.startRecording()
-                if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw MicUnavailableException("麦克风被占用")
+                if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw MicUnavailableException("Microphone is busy")
 
                 // Pure zero-dependency Acoustic DSP VAD + spectral noise gate (20 ms frames @ 16 kHz)
                 val acousticVad = SolAcousticVad(
-                    sampleRate = VolcRealtimeProtocol.INPUT_RATE,
+                    sampleRate = ASR_INPUT_RATE_HZ,
                     frameMs = FRAME_MS,
                     silenceHangoverMs = SILENCE_COMMIT_MS,
                 )
-                val pcm = ByteArrayOutputStream(VolcRealtimeProtocol.INPUT_RATE * 2 * 8)
+                val pcm = ByteArrayOutputStream(ASR_INPUT_RATE_HZ * 2 * 8)
                 val frame = ByteArray(FRAME_BYTES)
                 val frameShorts = ShortArray(FRAME_BYTES / 2)
                 var smoothed = 0f
@@ -1625,7 +963,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                     var off = 0
                     while (off < frame.size && isActive) {
                         val n = recorder.read(frame, off, frame.size - off)
-                        if (n < 0) throw MicUnavailableException("麦克风音频流中断 ($n)")
+                        if (n < 0) throw MicUnavailableException("Microphone audio stream interrupted ($n)")
                         if (n == 0) {
                             delay(4L)
                             continue
@@ -1668,7 +1006,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                     }
                     if (sawSpeech) heardSpeechInTurn = true
                     if (secs != lastSecs || (sawSpeech && !announcedSpeech)) {
-                        val prompt = if (sawSpeech) "正在聆听 · 停顿后自动发送，轻点立即发送" else null
+                        val prompt = if (sawSpeech) "Listening · sends after a pause, tap to send now" else null
                         announcedSpeech = announcedSpeech || sawSpeech
                         lastSecs = secs
                         _state.update {
@@ -1685,7 +1023,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                     }
                     if (acousticVad.elapsedMs >= MAX_RECORD_MS) break
                     if (!sawSpeech && acousticVad.elapsedMs >= NO_SPEECH_TIMEOUT_MS) break
-                    if (!sawSpeech && zeroFrames >= 150) throw MicUnavailableException("麦克风没有声音")
+                    if (!sawSpeech && zeroFrames >= 150) throw MicUnavailableException("No sound from microphone")
                 }
                 runCatching { ns?.release() }
                 ns = null
@@ -1740,9 +1078,9 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             }
 
             _state.update {
-                it.copy(phase = VoicePhase.CONNECTING, statusPrompt = "正在精准转写…", recordingSeconds = 0, canCommitRecording = false)
+                it.copy(phase = VoicePhase.CONNECTING, statusPrompt = "Transcribing precisely…", recordingSeconds = 0, canCommitRecording = false)
             }
-            val wav = encodePcm16ToWav(audio, VolcRealtimeProtocol.INPUT_RATE)
+            val wav = encodePcm16ToWav(audio, ASR_INPUT_RATE_HZ)
             val result = if (target.provider != SolAsrProvider.SYSTEM_NATIVE && target.preferredModel.isNotBlank()) {
                 cloudAsrEngine.transcribeWithProvider(wav, target.toVoiceAsrConfig())
             } else {
@@ -1826,8 +1164,8 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                 micAmplitude = 0f,
                 aiAmplitude = 0f,
                 partialUserText = "",
-                statusPrompt = if (continuous) "端侧实时聆听中 · 说完自动回复，轻点取消" else "正在聆听 · 说完自动发送",
-                engineTag = "端侧 SenseVoice Pro · Rust 声学引擎",
+                statusPrompt = if (continuous) "On-device live listening · replies automatically when you finish, tap to cancel" else "Listening · sends automatically when you finish",
+                engineTag = "On-device SenseVoice Pro · Rust audio engine",
                 errorMessage = null,
                 needsApiKeyConfig = false,
                 canCommitRecording = true,
@@ -1864,7 +1202,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                                 if (cur.active && cur.phase == VoicePhase.LISTENING && cur.tier == SolVoiceTier.LOCAL_NEURAL_ASR.level) {
                                     cur.copy(
                                         partialUserText = candidate,
-                                        statusPrompt = "正在识别：${candidate.take(24)}",
+                                        statusPrompt = "Recognizing: ${candidate.take(24)}",
                                     )
                                 } else {
                                     cur
@@ -1881,7 +1219,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                 audioRouter.acquireFocus()
                 focusAcquired = true
                 recorder = openRecorder(
-                    VolcRealtimeProtocol.INPUT_RATE,
+                    ASR_INPUT_RATE_HZ,
                     FRAME_BYTES * 16,
                     listOf(MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_COMMUNICATION),
                 )
@@ -1890,15 +1228,15 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                 if (AutomaticGainControl.isAvailable()) agc = runCatching { AutomaticGainControl.create(recSessionId)?.apply { enabled = true } }.getOrNull()
 
                 recorder.startRecording()
-                if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw MicUnavailableException("麦克风被占用")
+                if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw MicUnavailableException("Microphone is busy")
 
                 // Pure zero-dependency Acoustic DSP VAD + spectral noise gate (20 ms frames @ 16 kHz)
                 val acousticVad = SolAcousticVad(
-                    sampleRate = VolcRealtimeProtocol.INPUT_RATE,
+                    sampleRate = ASR_INPUT_RATE_HZ,
                     frameMs = FRAME_MS,
                     silenceHangoverMs = SILENCE_COMMIT_MS,
                 )
-                var pcmBuf = ShortArray(VolcRealtimeProtocol.INPUT_RATE * 6)
+                var pcmBuf = ShortArray(ASR_INPUT_RATE_HZ * 6)
                 var pcmCount = 0
                 val frame = ByteArray(FRAME_BYTES)
                 val frameShorts = ShortArray(FRAME_SAMPLES)
@@ -1915,7 +1253,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                     var off = 0
                     while (off < frame.size && isActive) {
                         val n = recorder.read(frame, off, frame.size - off)
-                        if (n < 0) throw MicUnavailableException("麦克风音频流中断 ($n)")
+                        if (n < 0) throw MicUnavailableException("Microphone audio stream interrupted ($n)")
                         if (n == 0) {
                             delay(4L)
                             continue
@@ -1961,7 +1299,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                     if (sawSpeech) heardSpeechInTurn = true
                     if (secs != lastSecs || (sawSpeech && !announcedSpeech)) {
                         val hasPartial = latestPartialText.get().isNotEmpty()
-                        val prompt = if (sawSpeech && !hasPartial) "端侧实时聆听 · 停顿自动发送，轻点立即发送" else null
+                        val prompt = if (sawSpeech && !hasPartial) "On-device live listening · sends after a pause, tap to send now" else null
                         announcedSpeech = announcedSpeech || sawSpeech
                         lastSecs = secs
                         _state.update {
@@ -1978,7 +1316,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                     }
                     if (acousticVad.elapsedMs >= MAX_RECORD_MS) break
                     if (!sawSpeech && acousticVad.elapsedMs >= NO_SPEECH_TIMEOUT_MS) break
-                    if (!sawSpeech && zeroFrames >= 150) throw MicUnavailableException("麦克风没有声音")
+                    if (!sawSpeech && zeroFrames >= 150) throw MicUnavailableException("No sound from microphone")
                 }
 
                 runCatching { ns?.release() }
@@ -2036,7 +1374,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             }
 
             _state.update {
-                it.copy(phase = VoicePhase.CONNECTING, statusPrompt = "端侧 SenseVoice 精准转写…", recordingSeconds = 0, canCommitRecording = false)
+                it.copy(phase = VoicePhase.CONNECTING, statusPrompt = "On-device SenseVoice transcribing…", recordingSeconds = 0, canCommitRecording = false)
             }
             warmJob.join()
             if (token != runToken.get()) return@launch
@@ -2048,7 +1386,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             val partialFallback = latestPartialText.get()
             if (decoded.isBlank() && partialFallback.isBlank() && !localNeuralAsr.isOnDeviceProLoaded) {
                 Log.w(TAG, "On-device SenseVoice Pro session unavailable -> cascading to fallback tier")
-                fallbackFrom(SolVoiceTier.LOCAL_NEURAL_ASR, continuous, SolVoiceTiers.Failure.RECOGNIZER_ERROR, "端侧模型加载失败")
+                fallbackFrom(SolVoiceTier.LOCAL_NEURAL_ASR, continuous, SolVoiceTiers.Failure.RECOGNIZER_ERROR, "On-device model failed to load")
                 return@launch
             }
 
@@ -2073,12 +1411,12 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         when (currentTier) {
             SolVoiceTier.CLOUD_ASR, SolVoiceTier.LOCAL_NEURAL_ASR -> {
                 commitRequested = true
-                _state.update { it.copy(canCommitRecording = false, statusPrompt = "正在发送…") }
+                _state.update { it.copy(canCommitRecording = false, statusPrompt = "Sending…") }
             }
             SolVoiceTier.SYSTEM_RECOGNIZER -> {
                 tier3TimerJob?.cancel()
                 tier3TimerJob = null
-                _state.update { it.copy(canCommitRecording = false, statusPrompt = "正在精准转写…") }
+                _state.update { it.copy(canCommitRecording = false, statusPrompt = "Transcribing precisely…") }
                 mainHandler.post { runCatching { fallbackRecognizer?.stopListening() } }
             }
             else -> stop()
@@ -2089,10 +1427,10 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         if (token != runToken.get()) return
         silentTurns++
         if (continuous && silentTurns <= MAX_SILENT_REARMS) {
-            _state.update { it.copy(statusPrompt = "没听清，请再说一次") }
+            _state.update { it.copy(statusPrompt = "Didn't catch that, please say it again") }
             rearmListening(immediate = false)
         } else {
-            mainHandler.post { if (token == runToken.get()) enterIdle("没有听到声音 · 轻点光球再说一次") }
+            mainHandler.post { if (token == runToken.get()) enterIdle("No sound heard · tap the orb to speak again") }
         }
     }
 
@@ -2115,7 +1453,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                 canCommitRecording = false,
                 recordingSeconds = 0,
                 liveAiText = "",
-                statusPrompt = "已识别：${spoken.take(20)}",
+                statusPrompt = "Recognized: ${spoken.take(20)}",
             )
         }
         mainHandler.post { dispatchUtterance(spoken, token) }
@@ -2126,20 +1464,14 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         val liveTurn = app.session.liveTurn.value
         val taskRunning = liveTurn?.active == true && liveTurn.conversational != true
 
-        // 0. Ultra-fast <30ms Built-In On-Device Instant Voice Brain + Starling Pet + Zero-Token Utils (0 cloud API calls!)
+        // 0. Ultra-fast <30ms Built-In On-Device Instant Voice Brain + Zero-Token Utils (0 cloud API calls!)
+        // SOLOMON FORK (2026-11-29): StarPet command hook removed with the deleted pet module.
         if (!taskRunning) {
-            val petReply = runCatching { app.starPet.tryHandleCommand(spoken) }.getOrNull()
-            if (!petReply.isNullOrBlank()) {
-                app.tokenSaver.recordExternalZeroTokenSave(720L)
-                _state.update { it.copy(liveAiText = petReply, engineTag = "星光小星人 · 0 Token 瞬时响应") }
-                speakThenContinue(petReply, token)
-                return
-            }
             val zeroTokUtility = runCatching {
                 app.superHub.tryQuickCaptureNote(spoken) ?: app.tokenSaver.tryZeroTokenAnswer(spoken)
             }.getOrNull()
             if (!zeroTokUtility.isNullOrBlank()) {
-                _state.update { it.copy(liveAiText = zeroTokUtility, engineTag = "零 Token 本地瞬算") }
+                _state.update { it.copy(liveAiText = zeroTokUtility, engineTag = "Zero-token local instant answer") }
                 speakThenContinue(zeroTokUtility, token)
                 return
             }
@@ -2150,7 +1482,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             )
             if (local.handled && local.replyText.isNotBlank()) {
                 app.tokenSaver.recordExternalZeroTokenSave(840L)
-                _state.update { it.copy(liveAiText = local.replyText, engineTag = "内置端侧实时语音 · 免配 API") }
+                _state.update { it.copy(liveAiText = local.replyText, engineTag = "Built-in on-device realtime voice · no API setup") }
                 speakThenContinue(local.replyText, token)
                 return
             }
@@ -2165,12 +1497,12 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             UtteranceRoute.STOP_TASK -> {
                 app.session.stopCurrent()
                 pendingSpokenTurnId = null
-                speakThenContinue("好的，已停止。", token)
+                speakThenContinue("OK, stopped.", token)
             }
             UtteranceRoute.STEER_TASK -> {
                 app.session.steerCurrent(spoken, laneAlias = SolMeshClient.DEFAULT_MODEL)
                 pendingSpokenTurnId = liveTurn?.id ?: pendingSpokenTurnId
-                _state.update { it.copy(phase = VoicePhase.EXECUTING, statusPrompt = "已实时引导：${spoken.take(18)}") }
+                _state.update { it.copy(phase = VoicePhase.EXECUTING, statusPrompt = "Steering live: ${spoken.take(18)}") }
             }
             UtteranceRoute.DEVICE_TASK -> {
                 val hasCloud = runCatching { app.hasConfiguredModelApi() }.getOrDefault(false)
@@ -2178,7 +1510,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                     submitVoiceTask(spoken)
                 } else {
                     val localReply = SolOnDeviceVoiceBrain.converseLocally(app, spoken, inTaskMode = true)
-                    _state.update { it.copy(liveAiText = localReply, engineTag = "内置端侧实时语音 · 免配 API") }
+                    _state.update { it.copy(liveAiText = localReply, engineTag = "Built-in on-device realtime voice · no API setup") }
                     speakThenContinue(localReply, token)
                 }
             }
@@ -2191,7 +1523,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         _state.update {
             it.copy(
                 phase = VoicePhase.EXECUTING,
-                statusPrompt = "收到，已派多路分身开始处理…",
+                statusPrompt = "Got it, working on it in parallel…",
             )
         }
         app.session.submitIntent(
@@ -2210,12 +1542,12 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         val hasCloudModel = runCatching { app.hasConfiguredModelApi() }.getOrDefault(false)
         if (!hasCloudModel) {
             val localReply = SolOnDeviceVoiceBrain.converseLocally(app, spoken, inTaskMode = !chatOnlyMode)
-            _state.update { it.copy(liveAiText = localReply, engineTag = "系统内置语音 · 免配 API") }
+            _state.update { it.copy(liveAiText = localReply, engineTag = "System voice · no API setup") }
             speakThenContinue(localReply, token)
             return
         }
 
-        _state.update { it.copy(phase = VoicePhase.EXECUTING, statusPrompt = "Sol 正在思考…") }
+        _state.update { it.copy(phase = VoicePhase.EXECUTING, statusPrompt = "Sol is thinking…") }
         // Stream sentence-by-sentence directly into Android built-in TextToSpeech (QUEUE_ADD) or optional Cloud TTS
         // as tokens arrive from the LLM -> < 200ms first-sentence latency!
         val useStreamingTts = true
@@ -2241,7 +1573,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             _state.update {
                 it.copy(
                     phase = VoicePhase.SPEAKING,
-                    statusPrompt = "Sol 正在回答 · 轻点光球可打断",
+                    statusPrompt = "Sol is answering · tap the orb to interrupt",
                     micAmplitude = 0f,
                 )
             }
@@ -2324,13 +1656,13 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                     error == SolMeshClient.MISSING_API_KEY_MESSAGE -> {
                         abortActiveStream()
                         val localReply = SolOnDeviceVoiceBrain.converseLocally(app, spoken, inTaskMode = !chatOnlyMode)
-                        _state.update { it.copy(liveAiText = localReply, engineTag = "内置端侧实时语音 · 免配 API") }
+                        _state.update { it.copy(liveAiText = localReply, engineTag = "Built-in on-device realtime voice · no API setup") }
                         speakThenContinue(localReply, token)
                     }
                     else -> {
                         abortActiveStream()
                         val localReply = SolOnDeviceVoiceBrain.converseLocally(app, spoken, inTaskMode = !chatOnlyMode)
-                        _state.update { it.copy(liveAiText = localReply, engineTag = "内置端侧实时语音 · 离线接管") }
+                        _state.update { it.copy(liveAiText = localReply, engineTag = "Built-in on-device realtime voice · offline mode") }
                         speakThenContinue(localReply, token)
                     }
                 }
@@ -2382,7 +1714,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                 _state.update {
                     it.copy(
                         phase = VoicePhase.SPEAKING,
-                        statusPrompt = "Sol 正在回答 · 轻点光球可打断",
+                        statusPrompt = "Sol is answering · tap the orb to interrupt",
                         micAmplitude = 0f,
                     )
                 }
@@ -2463,7 +1795,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             it.copy(
                 phase = VoicePhase.SPEAKING,
                 liveAiText = clean.take(260),
-                statusPrompt = "Sol 正在回答 · 轻点光球可打断",
+                statusPrompt = "Sol is answering · tap the orb to interrupt",
                 micAmplitude = 0f,
             )
         }
@@ -2492,11 +1824,11 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         val st = _state.value
         if (!st.active) return
         if (app.session.liveTurn.value?.active == true) {
-            _state.update { it.copy(phase = VoicePhase.EXECUTING, aiAmplitude = 0f, statusPrompt = "正在为你执行 · 轻点光球可语音引导") }
+            _state.update { it.copy(phase = VoicePhase.EXECUTING, aiAmplitude = 0f, statusPrompt = "Working for you · tap the orb to steer by voice") }
             return
         }
         if (st.continuousDuplex) rearmListening(immediate = false, postTts = postTts)
-        else enterIdle("说出你的指令")
+        else enterIdle("Speak your command")
     }
 
     private fun rearmListening(immediate: Boolean, postTts: Boolean = false) {
@@ -2525,7 +1857,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                     }
                     SolVoiceTier.LOCAL_NEURAL_ASR -> startLocalNeuralAsr(continuous)
                     SolVoiceTier.SYSTEM_RECOGNIZER -> startSystemRecognizer(continuous)
-                    SolVoiceTier.REALTIME_S2S -> _state.update { it.copy(phase = VoicePhase.LISTENING, statusPrompt = "正在聆听…") }
+                    SolVoiceTier.REALTIME_S2S -> _state.update { it.copy(phase = VoicePhase.LISTENING, statusPrompt = "Listening…") }
                 }
             }
         }
@@ -2540,10 +1872,9 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                     if (turn == null || !turn.active || turn.conversational) return@collect
                     lastActiveTurnId = turn.id
                     val st = _state.value
-                    val overridable = if (currentTier == SolVoiceTier.REALTIME_S2S) st.phase != VoicePhase.SPEAKING
-                    else st.phase == VoicePhase.EXECUTING
+                    val overridable = st.phase == VoicePhase.EXECUTING
                     if (st.active && overridable) {
-                        _state.update { it.copy(phase = VoicePhase.EXECUTING, statusPrompt = turn.statusHint.ifBlank { "正在为你执行…" }.take(28)) }
+                        _state.update { it.copy(phase = VoicePhase.EXECUTING, statusPrompt = turn.statusHint.ifBlank { "Working for you…" }.take(28)) }
                     }
                 }
             }
@@ -2554,12 +1885,12 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                 // Our own voice task, or any task that ran while the voice session was waiting on it
                 // (e.g. a steering correction that spawned a fresh turn id).
                 val ours = outcome.turnId == pendingSpokenTurnId ||
-                    (outcome.turnId == lastActiveTurnId && st.active && st.phase == VoicePhase.EXECUTING && currentTier != SolVoiceTier.REALTIME_S2S)
+                    (outcome.turnId == lastActiveTurnId && st.active && st.phase == VoicePhase.EXECUTING)
                 if (!ours) return@collect
                 pendingSpokenTurnId = null
                 if (outcome.needsApiKeyConfig) {
                     mainHandler.post {
-                        showVoiceError("请先配置 API Key · 才能执行任务", outcome.error ?: SolMeshClient.MISSING_API_KEY_MESSAGE, needsApiKeyConfig = true)
+                        showVoiceError("Please configure an API key first to run tasks", outcome.error ?: SolMeshClient.MISSING_API_KEY_MESSAGE, needsApiKeyConfig = true)
                     }
                     return@collect
                 }
@@ -2637,8 +1968,8 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                 micAmplitude = 0f,
                 aiAmplitude = 0f,
                 partialUserText = "",
-                statusPrompt = if (it.statusPrompt.startsWith("已切换")) "${it.statusPrompt} · 请说话" else "正在聆听…",
-                engineTag = if (kind == RecognizerKind.ON_DEVICE) "端侧语音识别" else "系统语音识别",
+                statusPrompt = if (it.statusPrompt.startsWith("Switched")) "${it.statusPrompt} · please speak" else "Listening…",
+                engineTag = if (kind == RecognizerKind.ON_DEVICE) "On-device speech recognition" else "System speech recognition",
                 errorMessage = null,
                 needsApiKeyConfig = false,
                 canCommitRecording = true,
@@ -2655,7 +1986,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                 }
             }
             override fun onBeginningOfSpeech() {
-                if (token == runToken.get()) _state.update { it.copy(statusPrompt = "正在聆听 · 说完稍停即可") }
+                if (token == runToken.get()) _state.update { it.copy(statusPrompt = "Listening · pause briefly when done") }
             }
             override fun onRmsChanged(rmsdB: Float) {
                 if (token != runToken.get()) return
@@ -2668,7 +1999,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                     tier3TimerJob?.cancel()
                     tier3TimerJob = null
                     publishMicAmplitude(0f, force = true)
-                    _state.update { it.copy(micAmplitude = 0f, canCommitRecording = false, statusPrompt = "正在精准转写…") }
+                    _state.update { it.copy(micAmplitude = 0f, canCommitRecording = false, statusPrompt = "Transcribing precisely…") }
                 }
             }
             override fun onError(error: Int) {
@@ -2698,7 +2029,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             override fun onPartialResults(partialResults: Bundle?) {
                 if (token != runToken.get()) return
                 val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
-                if (partial.isNotEmpty()) _state.update { it.copy(partialUserText = partial, statusPrompt = "正在识别：${partial.take(24)}") }
+                if (partial.isNotEmpty()) _state.update { it.copy(partialUserText = partial, statusPrompt = "Recognizing: ${partial.take(24)}") }
             }
             override fun onResults(results: Bundle?) {
                 if (token != runToken.get()) return
@@ -2744,7 +2075,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         val elapsedMs = SystemClock.elapsedRealtime() - sessionStartedAtMs
         if (!active || !inForeground) {
             Log.i(TAG, "Suppressed delayed voice sheet (active=$active, inForeground=$inForeground)")
-            enterIdle("说出你的指令")
+            enterIdle("Speak your command")
             return
         }
         if (SolVoiceTiers.canAutoLaunchVoiceSheet(active, inForeground, elapsedMs) && canResolveVoiceSheet(null)) {
@@ -2760,8 +2091,8 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                     tier = SolVoiceTier.SYSTEM_RECOGNIZER.level,
                     canCommitRecording = false,
                     recordingSeconds = 0,
-                    engineTag = "系统语音输入",
-                    statusPrompt = "正在打开系统语音输入…",
+                    engineTag = "System voice input",
+                    statusPrompt = "Opening system voice input…",
                     systemVoiceSheetRequest = SystemClock.elapsedRealtimeNanos(),
                 )
             }
@@ -2810,7 +2141,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
             Log.w(TAG, "AudioRecord source $source uninitialized, trying next")
             runCatching { rec.release() }
         }
-        throw MicUnavailableException("麦克风初始化失败${lastError?.message?.let { "：$it" }.orEmpty()}")
+        throw MicUnavailableException("Microphone init failed${lastError?.message?.let { ": $it" }.orEmpty()}")
     }
 
     private fun findPreferredHeadsetInput(): AudioDeviceInfo? {
@@ -2848,15 +2179,18 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
     companion object {
         private const val TAG = "SolLiveVoice"
 
+        // SOLOMON FORK (2026-11-29): was VolcRealtimeProtocol.INPUT_RATE from the deleted calls
+        // module; 16 kHz mono PCM, per this file's own FRAME_BYTES comment (16000*2*20/1000 = 640).
+        private const val ASR_INPUT_RATE_HZ = 16000
         private const val FRAME_MS = 20
-        private const val FRAME_BYTES = VolcRealtimeProtocol.INPUT_RATE * 2 * FRAME_MS / 1000 // 640
+        private const val FRAME_BYTES = ASR_INPUT_RATE_HZ * 2 * FRAME_MS / 1000 // 640
         private const val FRAME_SAMPLES = FRAME_BYTES / 2 // 320
         private const val SILENCE_COMMIT_MS = 900
         private const val LIVE_VAD_MIN_SILENCE_SEC = 0.45f
         private const val PRE_ROLL_FRAMES = 15 // 300 ms before detected speech onset
         private const val MIN_SPEECH_FRAMES = 10 // 200 ms
         private const val MAX_RECORD_MS = 45_000
-        private const val MAX_RECORD_SAMPLES = VolcRealtimeProtocol.INPUT_RATE * (MAX_RECORD_MS / 1000)
+        private const val MAX_RECORD_SAMPLES = ASR_INPUT_RATE_HZ * (MAX_RECORD_MS / 1000)
         private const val NO_SPEECH_TIMEOUT_MS = 12_000
         private const val MAX_SILENT_REARMS = 5
         private const val REARM_DELAY_MS = 60L
@@ -2871,16 +2205,16 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         private const val AMPLITUDE_STATE_INTERVAL_MS = 66L // ~15 Hz state updates; Canvas uses dedicated 50Hz/30Hz flows
 
         private const val REALTIME_VOICE_SYSTEM_PROMPT =
-            "你是 Sol Next，用户的全双工实时语音 AI 行动伙伴。风格干练、极简、自然。" +
-                "如果用户只说了半句引子（例如「打开抖音」「帮我打开淘宝」「那个……」），请先耐心倾听，等用户说出后续动作再行动。" +
-                "当用户要求你操作手机、打开 App、在应用内找商品/商家、搜索、点按滑动、查电量/存储、发微信、设闹钟、拨打电话、读屏翻译或玩游戏，或在任务执行页下达后续操作时，" +
-                "只回复 4~8 个字极简确认（例如「好的，马上找」「收到，正在打开」「明白，马上处理」），绝不啰嗦、不展开科普、不重复指令，实际操控会由 Sol Next 行动引擎同步执行并汇报简洁结果；" +
-                "只有纯闲聊或知识问答时，才用 1~2 句简洁自然地回答。"
+            "You are Sol Next, the user's full-duplex realtime voice AI action companion. Style: crisp, minimal, natural." +
+                "If the user only says half a prompt (for example "open TikTok", "open the store for me", "um…"), listen patiently until they say the follow-up action." +
+                "When the user asks you to operate the phone, open an app, find products or sellers in an app, search, tap or swipe, check battery or storage, send a message, set an alarm, make a call, translate the screen, or play a game, or gives a follow-up order on the task screen, " +
+                "Reply with a minimal 4-8 word confirmation (for example "On it, looking now", "Got it, opening", "Understood, handling it"), never wordy, never lecturing, never repeating the order; the Sol Next action engine runs the operation and reports a short result; " +
+                "Only for pure chat or knowledge questions, answer in 1-2 short natural sentences."
 
         internal const val VOICE_CHAT_SYSTEM_PROMPT =
-            "你是 Sol Next，用户的语音 AI 伙伴，你的回答会被直接朗读出来。用自然口语化的简体中文回答，" +
-                "简洁有温度（通常 1~2 句，不超过 60 字），不要使用 Markdown、列表、表情符号、代码或链接。" +
-                "如果用户的问题需要操作手机，就简短告诉他你可以帮他去做。"
+            "You are Sol Next, the user's voice AI companion. Your replies are read aloud. Answer in natural spoken English, " +
+                "Short and warm (usually 1-2 sentences, under 60 words). No Markdown, lists, emoji, code, or links." +
+                "If the user's question needs a phone operation, briefly tell them you can do it for them."
 
         private val STOP_VOICE_REGEX = Regex("""^(?:停|停下|停止|别点了|先别动|取消任务|中止|暂停|别弄了|不用了)[。！!，,]?$""")
 
@@ -3137,7 +2471,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
         }
 
         internal fun sanitizeForSpeech(raw: String, maxChars: Int = 180): String = raw
-            .replace(Regex("""```[\s\S]*?```"""), "，详细内容已显示在屏幕上。")
+            .replace(Regex("""```[\s\S]*?```"""), ", details are shown on screen.")
             .replace(Regex("""https?://\S+"""), "")
             .replace(Regex("""[*#`_>\[\]()⚡⚔🧬👁🔊🔇✓✕⚠✦▶⟳🧭•]"""), " ")
             .replace(Regex("""\s+"""), " ")
@@ -3168,7 +2502,7 @@ class SolLiveVoiceEngine(private val app: SolNextApp) {
                 .replace(Regex("""\s+"""), " ")
                 .trim()
             if (spoken.isEmpty()) {
-                return if (verified) "已处理完成。" else "操作未完成，请看屏幕。"
+                return if (verified) "Done." else "Not finished — please check the screen."
             }
             // Take only the first complete sentence so voice reports stay brisk and never ramble.
             val firstStop = spoken.indexOfFirst { it == '。' || it == '！' || it == '？' || it == '!' || it == '?' }

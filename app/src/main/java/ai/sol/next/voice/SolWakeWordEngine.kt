@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.voice
 
@@ -284,7 +285,7 @@ class SolWakeWordController(private val app: SolNextApp) {
     }
 
     /**
-     * Instant zero-ONNX wake entry point for Bluetooth headset button, Car voice key, or Floating Pet tap.
+     * Instant zero-ONNX wake entry point for Bluetooth headset button, Car voice key, or orb tap.
      * Plays crisp wake feedback and immediately opens continuous hands-free voice (or executes [followUpCommand]).
      */
     fun triggerManualWake(source: String = "tap", followUpCommand: String = "") {
@@ -346,16 +347,13 @@ class SolWakeWordController(private val app: SolNextApp) {
 
     private fun isMicBusyBySol(): Boolean {
         val liveActive = runCatching { app.liveVoice.state.value.active }.getOrDefault(false)
-        val callActive = runCatching {
-            app.calls.state.value.phase != ai.sol.next.calls.CallPhase.IDLE
-        }.getOrDefault(false)
         val speakerBusy = runCatching { app.voiceSpeaker.speaking.value }.getOrDefault(false)
         val noticeBusy = runCatching { app.notificationReader.speaking.value }.getOrDefault(false)
-        return liveActive || callActive || speakerBusy || noticeBusy
+        return liveActive || speakerBusy || noticeBusy
     }
 
-    private fun isOpenMediaPlaying(): Boolean =
-        runCatching { app.openMedia.state.value.isAudioPlaying }.getOrDefault(false)
+    // SOLOMON FORK (2026-11-29): media module deleted; no media playback is ever tracked here.
+    private fun isOpenMediaPlaying(): Boolean = false
 
     private fun inspectAudioInputRoute(
         am: AudioManager,
@@ -387,7 +385,7 @@ class SolWakeWordController(private val app: SolNextApp) {
         }
 
         if (btMicEnabled && (bleInput != null || bleComm != null)) {
-            val label = if (btName.isNotBlank()) "🎧 $btName (BLE 宽带蓝牙)" else "🎧 BLE 宽带蓝牙耳机"
+            val label = if (btName.isNotBlank()) "🎧 $btName (BLE wideband Bluetooth)" else "🎧 BLE wideband Bluetooth headset"
             return WakeMicRoute(
                 inputDevice = bleInput,
                 commDevice = bleComm,
@@ -401,7 +399,7 @@ class SolWakeWordController(private val app: SolNextApp) {
 
         if (btMicEnabled && (scoInput != null || scoComm != null)) {
             if (!openMediaPlaying) {
-                val label = if (btName.isNotBlank()) "🎧 $btName (蓝牙耳机)" else "🎧 蓝牙耳机"
+                val label = if (btName.isNotBlank()) "🎧 $btName (Bluetooth headset)" else "🎧 Bluetooth headset"
                 return WakeMicRoute(
                     inputDevice = scoInput,
                     commDevice = scoComm,
@@ -419,7 +417,7 @@ class SolWakeWordController(private val app: SolNextApp) {
                     routeKind = MicRouteKind.WIRED_OR_USB_HEADSET,
                     bluetoothConnected = true,
                     bluetoothName = btName,
-                    activeMicLabel = "🎧 有线/USB 耳机",
+                    activeMicLabel = "🎧 Wired/USB headset",
                     scoAvoidedForMusic = true,
                 )
             }
@@ -429,7 +427,7 @@ class SolWakeWordController(private val app: SolNextApp) {
                 routeKind = MicRouteKind.BUILTIN_MIC,
                 bluetoothConnected = true,
                 bluetoothName = btName,
-                activeMicLabel = "🎙️ 手机麦克风 (音乐播放避让)",
+                activeMicLabel = "🎙️ Phone microphone (music ducking)",
                 scoAvoidedForMusic = true,
             )
         }
@@ -441,7 +439,7 @@ class SolWakeWordController(private val app: SolNextApp) {
                 routeKind = MicRouteKind.WIRED_OR_USB_HEADSET,
                 bluetoothConnected = btConnected,
                 bluetoothName = btName,
-                activeMicLabel = "🎧 有线/USB 耳机",
+                activeMicLabel = "🎧 Wired/USB headset",
                 scoAvoidedForMusic = false,
             )
         }
@@ -483,7 +481,7 @@ class SolWakeWordController(private val app: SolNextApp) {
                 inputDevice = null,
                 commDevice = null,
                 routeKind = MicRouteKind.BUILTIN_MIC,
-                activeMicLabel = if (requestedRoute.scoAvoidedForMusic) "🎙️ 手机麦克风 (音乐播放避让)" else DEFAULT_MIC_LABEL,
+                activeMicLabel = if (requestedRoute.scoAvoidedForMusic) "🎙️ Phone microphone (music ducking)" else DEFAULT_MIC_LABEL,
             )
         }
 
@@ -960,15 +958,8 @@ class SolWakeWordController(private val app: SolNextApp) {
         )
         _events.tryEmit(WakeEvent(alias = alias, followUpCommand = normalizedFollowUp))
 
-        runCatching { app.starPet.onWakeTriggered(normalizedFollowUp) }
-
+        // SOLOMON FORK (2026-11-29): StarPet wake hook removed with the deleted pet module.
         if (normalizedFollowUp.isNotBlank()) {
-            val petReply = runCatching { app.starPet.tryHandleCommand(normalizedFollowUp) }.getOrNull()
-            if (!petReply.isNullOrBlank()) {
-                runCatching { app.tokenSaver.recordExternalZeroTokenSave(720L) }
-                app.voiceSpeaker.speak(petReply, force = true)
-                return
-            }
             val quickHubReply = runCatching {
                 app.superHub.tryQuickCaptureNote(normalizedFollowUp)
                     ?: app.tokenSaver.tryZeroTokenAnswer(normalizedFollowUp)
@@ -1029,7 +1020,7 @@ class SolWakeWordController(private val app: SolNextApp) {
 
     private companion object {
         const val TAG = "SolWakeWord"
-        const val DEFAULT_MIC_LABEL = "🎙️ 手机麦克风"
+        const val DEFAULT_MIC_LABEL = "🎙️ Phone microphone"
         const val TYPE_BLE_HEADSET = 26 // AudioDeviceInfo.TYPE_BLE_HEADSET (API 31+)
         const val SAMPLE_RATE = SolAcousticVad.DEFAULT_SAMPLE_RATE
         const val FRAME_MS = SolAcousticVad.DEFAULT_FRAME_MS // 20 ms

@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.canvas.orbit
 
@@ -157,7 +158,7 @@ fun SolOrbitLiveVoiceScreen(
     }
     val activeVoiceSid = neuralVoiceSid ?: collectedSid
     val activeVoiceLabel = remember(activeVoiceSid) {
-        SolSettingsStore.NEURAL_VOICE_OPTIONS.firstOrNull { it.first == activeVoiceSid }?.second ?: "自然女声"
+        SolSettingsStore.NEURAL_VOICE_OPTIONS.firstOrNull { it.first == activeVoiceSid }?.second ?: "Natural female voice"
     }
 
     var optionsMenuOpen by remember { mutableStateOf(false) }
@@ -193,15 +194,15 @@ fun SolOrbitLiveVoiceScreen(
     }
 
     val phaseCueText = when {
-        micMuted -> "麦克风已静音 · 轻点恢复"
-        isError -> "语音暂未连接"
-        isSpeaking -> "正在回复 · 随时开口可打断"
-        isTaskRunning -> "后台任务执行中 · 随时说话调整"
-        voiceState.phase == SolLiveVoiceEngine.VoicePhase.CONNECTING -> "正在建立语音连接…"
-        voiceState.phase == SolLiveVoiceEngine.VoicePhase.EXECUTING -> "正在思考…"
-        isListening && voiceState.partialUserText.isNotBlank() -> "正在倾听"
-        isListening -> "正在聆听 · 随时开口可打断"
-        else -> "云端高精识别 · 系统自然音色"
+        micMuted -> "Microphone muted \u00b7 tap to unmute"
+        isError -> "Voice not connected yet"
+        isSpeaking -> "Replying \u00b7 speak anytime to interrupt"
+        isTaskRunning -> "Background task running \u00b7 speak anytime to adjust"
+        voiceState.phase == SolLiveVoiceEngine.VoicePhase.CONNECTING -> "Connecting voice\u2026"
+        voiceState.phase == SolLiveVoiceEngine.VoicePhase.EXECUTING -> "Thinking\u2026"
+        isListening && voiceState.partialUserText.isNotBlank() -> "Listening"
+        isListening -> "Listening \u00b7 speak anytime to interrupt"
+        else -> "Cloud high-precision recognition \u00b7 system natural voice"
     }
 
     val transcriptKind = when {
@@ -214,15 +215,15 @@ fun SolOrbitLiveVoiceScreen(
 
     val transcriptText = when (transcriptKind) {
         LiveTranscriptKind.ERROR -> voiceState.errorMessage?.takeIf { it.isNotBlank() }
-            ?: "轻点下方按钮重新连接语音"
+            ?: "Tap the button below to reconnect voice"
         LiveTranscriptKind.USER_LIVE -> voiceState.partialUserText
         LiveTranscriptKind.AI_LIVE -> voiceState.liveAiText
         LiveTranscriptKind.LAST_USER -> voiceState.lastUserText
         LiveTranscriptKind.PROMPT -> when {
-            micMuted -> "已静音，轻点左下角麦克风继续对话"
-            isListening -> "直接开口即可自然对话"
-            voiceState.active -> "云端高精识别 · 随时开口可打断"
-            else -> "轻点下方说话，随时开启自然对话"
+            micMuted -> "Muted \u2014 tap the microphone at the bottom left to continue"
+            isListening -> "Just speak to chat naturally"
+            voiceState.active -> "Cloud high-precision recognition \u00b7 speak anytime to interrupt"
+            else -> "Tap Speak below to start a natural conversation anytime"
         }
     }
 
@@ -278,10 +279,10 @@ fun SolOrbitLiveVoiceScreen(
                         .border(0.75.dp, Color(0x20FFFFFF), CircleShape)
                         .dawnPressable(
                             onClick = onReturnToChatKeepingVoice,
-                            label = "收起并返回对话",
+                            label = "Minimize & return to chat",
                             pressedScale = 0.92f,
                         )
-                        .semantics { contentDescription = "返回对话（保持语音）" }
+                        .semantics { contentDescription = "Back to chat (keep voice on)" }
                         .testTag("orbit-live-return-chat"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -305,7 +306,7 @@ fun SolOrbitLiveVoiceScreen(
                         reduceMotion = reduceMotion,
                     )
                     Text(
-                        text = "实时语音",
+                        text = "Live voice",
                         style = SolType.Micro.copy(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
@@ -327,10 +328,10 @@ fun SolOrbitLiveVoiceScreen(
                             .border(0.75.dp, Color(0x20FFFFFF), CircleShape)
                             .dawnPressable(
                                 onClick = { optionsMenuOpen = true },
-                                label = "语音选项与设置",
+                                label = "Voice options & settings",
                                 pressedScale = 0.92f,
                             )
-                            .semantics { contentDescription = "切换音色与语音设置，当前 $activeVoiceLabel" }
+                            .semantics { contentDescription = "Switch voice & voice settings, current: $activeVoiceLabel" }
                             .testTag("orbit-live-voice-sid"),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -344,7 +345,7 @@ fun SolOrbitLiveVoiceScreen(
                         shape = RoundedCornerShape(22.dp),
                     ) {
                         Text(
-                            text = "云端高精识别 · 系统自然音色",
+                            text = "Cloud high-precision recognition \u00b7 system natural voice",
                             style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
                             color = Color(0xFF93C5FD),
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -354,7 +355,7 @@ fun SolOrbitLiveVoiceScreen(
                         DropdownMenuItem(
                             text = {
                                 OrbitVoiceMenuRow(
-                                    label = "对话模式",
+                                    label = "Chat mode",
                                     selected = mode == SolOrbitMode.CHAT,
                                 )
                             },
@@ -366,7 +367,7 @@ fun SolOrbitLiveVoiceScreen(
                         DropdownMenuItem(
                             text = {
                                 OrbitVoiceMenuRow(
-                                    label = "任务协同模式",
+                                    label = "Task mode",
                                     selected = mode == SolOrbitMode.TASK,
                                 )
                             },
@@ -395,7 +396,7 @@ fun SolOrbitLiveVoiceScreen(
                                         size = 16.dp,
                                     )
                                     Text(
-                                        text = if (speakerOn) "扬声器外放（切换听筒）" else "听筒模式（切换扬声器）",
+                                        text = if (speakerOn) "Speaker on (switch to earpiece)" else "Earpiece mode (switch to speaker)",
                                         style = SolType.Body.copy(fontSize = 13.5.sp),
                                         color = Color(0xFFE2E8F0),
                                         maxLines = 1,
@@ -421,7 +422,7 @@ fun SolOrbitLiveVoiceScreen(
                                         size = 16.dp,
                                     )
                                     Text(
-                                        text = if (virtualScreen.active) "查看运行中的虚拟屏" else "打开后台虚拟屏",
+                                        text = if (virtualScreen.active) "View the running virtual screen" else "Open the background virtual screen",
                                         style = SolType.Body.copy(fontSize = 13.5.sp),
                                         color = Color(0xFFE2E8F0),
                                         maxLines = 1,
@@ -442,7 +443,7 @@ fun SolOrbitLiveVoiceScreen(
 
                         // Natural voice timbre selection
                         Text(
-                            text = "播发音色",
+                            text = "Voice",
                             style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
                             color = Color(0xFF94A3B8),
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -480,7 +481,7 @@ fun SolOrbitLiveVoiceScreen(
                                 ) {
                                     OrbitIcon(OrbitIconKind.TOOLS, Color(0xFF93C5FD), 16.dp)
                                     Text(
-                                        text = "模型与语音设置",
+                                        text = "Model & voice settings",
                                         style = SolType.Body.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
                                         color = Color(0xFFBFDBFE),
                                         maxLines = 1,
@@ -501,12 +502,12 @@ fun SolOrbitLiveVoiceScreen(
             if (hasTaskOverlay) {
                 Spacer(Modifier.height(4.dp))
                 OrbitLiveCompactTaskCapsule(
-                    taskTitle = liveTurn?.intentText?.take(28)?.ifBlank { "后台任务执行中" }
-                        ?: "后台虚拟屏 · ${virtualScreen.appName.ifBlank { "运行中" }}",
+                    taskTitle = liveTurn?.intentText?.take(28)?.ifBlank { "Background task running" }
+                        ?: "Background virtual screen \u00b7 ${virtualScreen.appName.ifBlank { "Running" }}",
                     stepHint = liveTurn?.statusHint?.ifBlank {
                         liveTurn.logs.lastOrNull()?.replace(Regex("""^\[\d{2}:\d{2}:\d{2}]\s*"""), "")
-                            ?: "正在独立虚拟屏执行…"
-                    } ?: "轻点查看实时画面",
+                            ?: "Running on the background virtual screen\u2026"
+                    } ?: "Tap to view the live screen",
                     stepCount = liveTurn?.logs?.size ?: 0,
                     isTaskRunning = isTaskRunning,
                     virtualFrameFlow = virtualFrameFlow,
@@ -517,7 +518,7 @@ fun SolOrbitLiveVoiceScreen(
                 if (isTaskRunning) {
                     Spacer(Modifier.height(8.dp))
                     val steeringChips = remember {
-                        listOf("换一个结果", "慢一点给我看", "汇报目前进展")
+                        listOf("Show another result", "Show me more slowly", "Report progress so far")
                     }
                     Row(
                         modifier = Modifier
@@ -604,7 +605,7 @@ fun SolOrbitLiveVoiceScreen(
                     exit = fadeOut(tween(if (reduceMotion) 0 else 120)),
                 ) {
                     Text(
-                        text = "前往配置模型与 API ›",
+                        text = "Go set up the model & API \u203a",
                         style = SolType.Micro.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                         color = Color(0xFFBFDBFE),
                         modifier = Modifier
@@ -612,7 +613,7 @@ fun SolOrbitLiveVoiceScreen(
                             .clip(SolShapes.Pill)
                             .background(Color(0x283B82F6))
                             .border(0.75.dp, Color(0x4D93C5FD), SolShapes.Pill)
-                            .dawnPressable(onClick = onOpenModelSettings, label = "配置模型与 API")
+                            .dawnPressable(onClick = onOpenModelSettings, label = "Set up model & API")
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
@@ -623,7 +624,7 @@ fun SolOrbitLiveVoiceScreen(
                     exit = fadeOut(tween(if (reduceMotion) 0 else 120)),
                 ) {
                     Text(
-                        text = "说完了 · 立即发送 ▸",
+                        text = "Done speaking \u00b7 send now \u25b8",
                         style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
                         color = Color(0xFFBFDBFE),
                         modifier = Modifier
@@ -631,7 +632,7 @@ fun SolOrbitLiveVoiceScreen(
                             .clip(SolShapes.Pill)
                             .background(Color(0x1CFFFFFF))
                             .border(0.75.dp, Color(0x3893C5FD), SolShapes.Pill)
-                            .dawnPressable(onClick = onCommitRecordingNow, label = "立即发送")
+                            .dawnPressable(onClick = onCommitRecordingNow, label = "Send now")
                             .padding(horizontal = 15.dp, vertical = 7.dp)
                             .testTag("orbit-live-commit-now"),
                     )
@@ -647,10 +648,10 @@ fun SolOrbitLiveVoiceScreen(
                 else -> OrbitIconKind.MIC
             }
             val primaryLabel = when {
-                isSpeaking -> "打断"
-                canCommitNow -> "发送"
-                voiceState.active -> "暂停"
-                else -> "说话"
+                isSpeaking -> "Interrupt"
+                canCommitNow -> "Send"
+                voiceState.active -> "Pause"
+                else -> "Speak"
             }
 
             Row(
@@ -665,7 +666,7 @@ fun SolOrbitLiveVoiceScreen(
                 // Left 64dp: Mute
                 OrbitLiveDockButton(
                     icon = if (micMuted) OrbitIconKind.MIC_OFF else OrbitIconKind.MIC,
-                    label = if (micMuted) "已静音" else "静音",
+                    label = if (micMuted) "Muted" else "Mute",
                     buttonSize = 64.dp,
                     iconSize = 24.dp,
                     containerColor = animateColorAsState(
@@ -724,7 +725,7 @@ fun SolOrbitLiveVoiceScreen(
                 // Right 64dp: Hang up
                 OrbitLiveDockButton(
                     icon = OrbitIconKind.CLOSE,
-                    label = "挂断",
+                    label = "End call",
                     buttonSize = 64.dp,
                     iconSize = 24.dp,
                     containerColor = Color(0xEBDC2626),
@@ -884,12 +885,12 @@ private fun OrbitLuminousHarmonicOrb(
     }
 
     val semanticState = when {
-        micMuted -> "语音已静音，轻点继续"
-        isSpeaking -> "Sol 正在说话，轻点打断"
-        isListening -> "正在聆听，轻点暂停或发送"
-        isThinking -> "正在思考"
-        isError -> "语音连接异常，轻点重试"
-        else -> "轻点开始实时语音"
+        micMuted -> "Voice muted \u2014 tap to continue"
+        isSpeaking -> "Sol is speaking \u2014 tap to interrupt"
+        isListening -> "Listening \u2014 tap to pause or send"
+        isThinking -> "Thinking"
+        isError -> "Voice connection failed \u2014 tap to retry"
+        else -> "Tap to start live voice"
     }
 
     Box(
@@ -1489,7 +1490,7 @@ private fun OrbitLiveCompactTaskCapsule(
             if (safeImage != null) {
                 Image(
                     bitmap = safeImage,
-                    contentDescription = "虚拟屏实时预览",
+                    contentDescription = "Virtual screen live preview",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -1514,9 +1515,9 @@ private fun OrbitLiveCompactTaskCapsule(
                 )
                 Text(
                     text = when {
-                        isTaskRunning && stepCount > 0 -> "后台执行中 · 第 $stepCount 步"
-                        isTaskRunning -> "后台执行中"
-                        else -> "独立虚拟屏就绪"
+                        isTaskRunning && stepCount > 0 -> "Running in background \u00b7 step $stepCount"
+                        isTaskRunning -> "Running in background"
+                        else -> "Background virtual screen ready"
                     },
                     style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
                     color = Color(0xFF93C5FD),
@@ -1542,7 +1543,7 @@ private fun OrbitLiveCompactTaskCapsule(
 
         if (isTaskRunning) {
             Text(
-                text = "停止",
+                text = "Stop",
                 style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
                 color = Color(0xFFFECACA),
                 maxLines = 1,

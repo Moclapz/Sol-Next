@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.personal
 
@@ -52,18 +53,18 @@ class SolCredentialVault internal constructor(
 
     fun listServiceDirectory(): String = synchronized(lock) {
         val items = readAllUnlocked()
-        if (items.isEmpty()) return "本机加密钥匙串暂无保存条目（可用 keychain_vault op=save 存入）"
+        if (items.isEmpty()) return "No entries saved in the on-device encrypted keychain yet (use keychain_vault op=save to add one)"
         buildString {
-            appendLine("本机硬件加密钥匙串目录（共 ${items.size} 项）：")
+            appendLine("On-device hardware-encrypted keychain directory (${items.size} items):")
             items.forEachIndexed { idx, r ->
-                appendLine("${idx + 1}. ${r.service} | 账号=${r.account.ifBlank { "-" }} | id=${r.id}")
+                appendLine("${idx + 1}. ${r.service} | account=${r.account.ifBlank { "-" }} | id=${r.id}")
             }
         }.trim()
     }
 
     fun save(service: String, account: String, secret: String, note: String = ""): CredentialRecord = synchronized(lock) {
         val cleanService = service.trim()
-        require(cleanService.isNotEmpty()) { "凭证服务名称不能为空" }
+        require(cleanService.isNotEmpty()) { "Credential service name must not be empty" }
         val items = readAllUnlocked().toMutableList()
         val now = System.currentTimeMillis()
         val existingIdx = items.indexOfFirst {

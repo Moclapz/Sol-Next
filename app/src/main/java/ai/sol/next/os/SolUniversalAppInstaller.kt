@@ -1,6 +1,7 @@
 /*
  * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (v9.5.0 Universal App Installer)
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.os
 
@@ -68,9 +69,9 @@ class SolUniversalAppInstaller(context: Context) {
         when (op.lowercase()) {
             "check_installed" -> {
                 val pkg = resolvePackage(appName, packageName)
-                if (pkg.isBlank()) "未在内置目录找到「$appName」的已知包名，可直接用 install_store 搜索商店安装。"
-                else if (isPackageInstalled(pkg)) "「${appName.ifBlank { pkg }}」($pkg) 已安装在手机上，可以直接打开使用。"
-                else "「${appName.ifBlank { pkg }}」($pkg) 尚未安装。"
+                if (pkg.isBlank()) "No known package name for "$appName" in the built-in catalogue — you can search the store directly with install_store."
+                else if (isPackageInstalled(pkg)) ""${appName.ifBlank { pkg }}" ($pkg) is already installed on the phone — you can open it directly."
+                else ""${appName.ifBlank { pkg }}" ($pkg) is not installed yet."
             }
             "install_store" -> openStoreToInstall(appName, packageName)
             "install_apk_url" -> downloadAndLaunchInstaller(apkUrl, appName)
@@ -84,7 +85,7 @@ class SolUniversalAppInstaller(context: Context) {
         val cleanName = appName.trim()
         val pkg = resolvePackage(cleanName, explicitPkg)
         if (pkg.isNotBlank() && isPackageInstalled(pkg)) {
-            return "「${cleanName.ifBlank { pkg }}」已经安装在手机上了，无需重复安装，可直接打开！"
+            return ""${cleanName.ifBlank { pkg }}" is already installed — no need to install again, just open it!"
         }
         val launcherCtx: Context = SolOsAccessibilityService.instance ?: appContext
         val uris = buildList {
@@ -109,18 +110,18 @@ class SolUniversalAppInstaller(context: Context) {
                 }.getOrDefault(false)
             }
             if (started) {
-                return "已直达手机应用商店安装页（${cleanName.ifBlank { pkg }}），请接着点击页面中的「安装 / 获取 / Install」按钮完成安装！"
+                return "Opened the app store install page on the phone (${cleanName.ifBlank { pkg }}) — now tap the "Install / Get" button on the page to finish installing!"
             }
         }
-        return "安装失败：手机未找到可用的应用商店，可提供官方 HTTPS APK 下载链接或 GitHub Release 仓库名让我为你下载安装。"
+        return "Install failed: no usable app store found on the phone. You can give me an official HTTPS APK download link or a GitHub Release repo name and I'll download and install it for you."
     }
 
     suspend fun downloadAndLaunchInstaller(rawUrl: String, displayName: String = ""): String = withContext(Dispatchers.IO) {
         val url = rawUrl.trim()
         val blocker = SolBrowserSafetyGuard.validateUrl(url)
-        if (blocker != null) return@withContext "安装失败：${blocker.reason}"
+        if (blocker != null) return@withContext "Install failed: ${blocker.reason}"
         if (!url.startsWith("https://", ignoreCase = true)) {
-            return@withContext "安装失败：为保护设备安全，仅允许通过 HTTPS 加密通道下载 APK。"
+            return@withContext "Install failed: to protect the device, APKs may only be downloaded over an encrypted HTTPS channel."
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !appContext.packageManager.canRequestPackageInstalls()) {
             val permIntent = Intent(
@@ -128,7 +129,7 @@ class SolUniversalAppInstaller(context: Context) {
                 Uri.parse("package:${appContext.packageName}"),
             ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
             runCatching { (SolOsAccessibilityService.instance ?: appContext).startActivity(permIntent) }
-            return@withContext "请先在系统弹出的页面中开启「允许来自此来源的应用」安装权限，开启后再次告诉我即可自动继续安装。"
+            return@withContext "Please enable "Allow apps from this source" on the system page that popped up, then tell me again and the install will continue automatically."
         }
         val outDir = File(appContext.cacheDir, "sol-updates").apply { mkdirs() }
         val safeBase = displayName.replace(Regex("[^A-Za-z0-9._-]"), "").take(24).ifBlank { "app" }
@@ -143,7 +144,7 @@ class SolUniversalAppInstaller(context: Context) {
                 .build()
             downloadClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                val body = resp.body ?: error("空响应体")
+                val body = resp.body ?: error("Empty response body")
                 body.byteStream().use { input ->
                     FileOutputStream(outFile).use { fos ->
                         val buf = ByteArray(16 * 1024)
@@ -151,7 +152,7 @@ class SolUniversalAppInstaller(context: Context) {
                             val n = input.read(buf)
                             if (n <= 0) break
                             bytes += n
-                            if (bytes > MAX_APK_BYTES) error("APK 超过 450MB 安全限制")
+                            if (bytes > MAX_APK_BYTES) error("APK exceeds the 450 MB safety limit")
                             sha.update(buf, 0, n)
                             fos.write(buf, 0, n)
                         }
@@ -161,18 +162,18 @@ class SolUniversalAppInstaller(context: Context) {
             true
         }.getOrElse { err ->
             outFile.delete()
-            return@withContext "安装失败：下载 APK 出错（${err.message}）"
+            return@withContext "Install failed: error downloading the APK (${err.message})"
         }
         if (!dlOk || !outFile.exists() || bytes < 10_000L) {
             outFile.delete()
-            return@withContext "安装失败：下载文件不完整或不是有效 APK 安装包。"
+            return@withContext "Install failed: the downloaded file is incomplete or not a valid APK package."
         }
         val digestHex = sha.digest().joinToString("") { "%02x".format(it) }.take(16)
         val launchErr = launchSystemPackageInstaller(outFile)
         if (launchErr != null) {
-            "APK 已下载（${bytes / (1024 * 1024)} MB · SHA256:$digestHex…），但拉起系统安装器失败：$launchErr"
+            "APK downloaded (${bytes / (1024 * 1024)} MB · SHA256:$digestHex…), but opening the system installer failed: $launchErr"
         } else {
-            "✓ APK 已安全下载（${(bytes / 1048576.0).let { "%.1f".format(it) }} MB · SHA256:$digestHex…）并拉起系统官方安装确认界面，请确认安装！"
+            "✓ APK downloaded safely (${(bytes / 1048576.0).let { \"%.1f\".format(it) }} MB · SHA256:$digestHex…) and the official system install confirmation is open — please confirm the install!"
         }
     }
 
@@ -184,7 +185,7 @@ class SolUniversalAppInstaller(context: Context) {
         val apks = dirs.flatMap { d -> d.listFiles()?.filter { it.isFile && it.name.endsWith(".apk", ignoreCase = true) }.orEmpty() }
             .sortedByDescending { it.lastModified() }
             .take(10)
-        if (apks.isEmpty()) return "未在下载目录找到本地 APK 文件。"
+        if (apks.isEmpty()) return "No local APK file found in the download directory."
         return apks.joinToString("\n") { f -> "• ${f.name} (${"%.1f".format(f.length() / 1048576.0)} MB)" }
     }
 
@@ -197,9 +198,9 @@ class SolUniversalAppInstaller(context: Context) {
         val target = dirs.flatMap { d -> d.listFiles()?.filter { it.isFile && it.name.endsWith(".apk", ignoreCase = true) }.orEmpty() }
             .sortedByDescending { it.lastModified() }
             .firstOrNull { clean.isBlank() || it.name.contains(clean, ignoreCase = true) }
-            ?: return "未找到匹配的本地 APK 文件：$clean"
+            ?: return "No matching local APK file found: $clean"
         val err = launchSystemPackageInstaller(target)
-        return if (err == null) "✓ 已拉起系统安装器安装「${target.name}」，请确认安装！" else "拉起安装器失败：$err"
+        return if (err == null) "✓ System installer opened to install "${target.name}" — please confirm the install!" else "Failed to open the installer: $err"
     }
 
     private fun launchSystemPackageInstaller(apkFile: File): String? {
@@ -219,7 +220,7 @@ class SolUniversalAppInstaller(context: Context) {
             val launcherCtx: Context = SolOsAccessibilityService.instance ?: appContext
             runCatching { launcherCtx.startActivity(intent) }.onFailure { appContext.startActivity(intent) }
             null
-        }.getOrElse { it.message ?: "未知错误" }
+        }.getOrElse { it.message ?: "Unknown error" }
     }
 
     private companion object {

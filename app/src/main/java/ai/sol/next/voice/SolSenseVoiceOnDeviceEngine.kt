@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.voice
 
@@ -112,8 +113,10 @@ object SolSenseVoiceModelManager {
 
     const val TOTAL_EXPECTED_BYTES = MODEL_EXPECTED_BYTES + TOKENS_EXPECTED_BYTES
 
-    const val PRIMARY_CDN_BASE =
-        "https://webui.67-230-181-51.sslip.io/assets/sol-updates/models/sensevoice-small-int8/"
+    // SOLOMON FORK (2026-11-29): author's server removed — empty base URL. The HF-Mirror
+    // fallback below is the only download source; a blank base is skipped in the mirror loop
+    // and the download fails gracefully (voice falls back to system TTS/ASR, never crashes).
+    const val PRIMARY_CDN_BASE = ""
     const val FALLBACK_MIRROR_BASE =
         "https://hf-mirror.com/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/"
 
@@ -132,7 +135,6 @@ object SolSenseVoiceModelManager {
     val MANIFEST: List<SenseVoiceArtifactSpec> = listOf(TOKENS_ARTIFACT, MODEL_ARTIFACT)
 
     val MIRRORS: List<Pair<String, String>> = listOf(
-        "China High-Speed CDN" to PRIMARY_CDN_BASE,
         "HF-Mirror" to FALLBACK_MIRROR_BASE,
     )
 
@@ -279,7 +281,7 @@ object SolSenseVoiceModelManager {
         onStatus: (SenseVoiceModelStatus) -> Unit = {},
     ): Boolean {
         if (!targetDir.exists() && !targetDir.mkdirs()) {
-            onStatus(SenseVoiceModelStatus.ERROR("无法创建模型存储目录: ${targetDir.absolutePath}"))
+            onStatus(SenseVoiceModelStatus.ERROR("Could not create the model storage directory: ${targetDir.absolutePath}"))
             return false
         }
 
@@ -325,10 +327,12 @@ object SolSenseVoiceModelManager {
             }
 
             var artifactDone = false
-            var lastError = "模型下载失败"
+            var lastError = "Model download failed"
 
             for ((mirrorName, baseUrl) in mirrors) {
                 if (cancelFlag.get() || !currentCoroutineContext().isActive) return false
+                // SOLOMON FORK (2026-11-29): skip emptied/removed mirror bases (author CDN).
+                if (baseUrl.isBlank()) continue
                 val normalizedBase = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
                 val url = normalizedBase + spec.fileName
                 var attempt = 0
@@ -380,7 +384,7 @@ object SolSenseVoiceModelManager {
                             var fileWritten = if (appendMode) existingBytes else 0L
                             val body = response.body
                             if (body == null) {
-                                lastError = "$mirrorName 返回空响应体 (${spec.fileName})"
+                                lastError = "$mirrorName returned an empty response body (${spec.fileName})"
                                 return@use MirrorAttemptOutcome.NEXT_MIRROR
                             }
 
@@ -450,7 +454,7 @@ object SolSenseVoiceModelManager {
                             emitProgress(force = true)
 
                             if (partFile.length() != spec.expectedBytes) {
-                                lastError = "$mirrorName 下载不完整 (${partFile.length()}/${spec.expectedBytes} B)"
+                                lastError = "$mirrorName download incomplete (${partFile.length()}/${spec.expectedBytes} B)"
                                 safeLogW(lastError)
                                 // Keep partial .part bytes so retry/fallback mirror resumes seamlessly!
                                 return@use MirrorAttemptOutcome.RETRY_SAME_MIRROR
@@ -459,14 +463,14 @@ object SolSenseVoiceModelManager {
                             onStatus(SenseVoiceModelStatus.VERIFYING)
                             val actualSha = sha256Hex(partFile)
                             if (!actualSha.equals(spec.expectedSha256, ignoreCase = true)) {
-                                lastError = "$mirrorName SHA-256 校验失败 (${spec.fileName})"
+                                lastError = "$mirrorName SHA-256 check failed (${spec.fileName})"
                                 safeLogW("$lastError: expected=${spec.expectedSha256}, actual=$actualSha")
                                 partFile.delete()
                                 return@use MirrorAttemptOutcome.NEXT_MIRROR
                             }
 
                             if (!renameAtomically(partFile, finalFile)) {
-                                lastError = "模型文件写入失败: ${finalFile.name}"
+                                lastError = "Model file write failed: ${finalFile.name}"
                                 return@use MirrorAttemptOutcome.NEXT_MIRROR
                             }
 
@@ -478,7 +482,7 @@ object SolSenseVoiceModelManager {
                         if (cancelFlag.get() || !currentCoroutineContext().isActive) {
                             MirrorAttemptOutcome.CANCELLED
                         } else {
-                            lastError = "$mirrorName 网络中断: ${e.message ?: e.javaClass.simpleName}"
+                            lastError = "$mirrorName network interrupted: ${e.message ?: e.javaClass.simpleName}"
                             safeLogW("$lastError (${spec.fileName}, attempt=$attempt)")
                             MirrorAttemptOutcome.RETRY_SAME_MIRROR
                         }

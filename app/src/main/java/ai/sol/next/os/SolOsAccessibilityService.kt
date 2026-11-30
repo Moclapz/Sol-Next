@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.os
 
@@ -502,7 +503,7 @@ class SolOsAccessibilityService : AccessibilityService() {
 
     fun dumpUiGraph(): String {
         val (w, h) = realDisplaySize()
-        val root = rootOnDisplay(Display.DEFAULT_DISPLAY) ?: return "当前无活动窗口"
+        val root = rootOnDisplay(Display.DEFAULT_DISPLAY) ?: return "No active window"
         return formatNodeTree(root, w, h, Display.DEFAULT_DISPLAY)
     }
 
@@ -575,7 +576,7 @@ class SolOsAccessibilityService : AccessibilityService() {
         out.append("d=").append(displayId)
             .append(" pkg=").append(root.packageName ?: _foregroundPkg.value)
             .append(' ').append(w).append('x').append(h)
-            .append(" (Rust剪枝 ").append(pruned.rawNodes).append("->").append(pruned.keptNodes)
+            .append(" (Rust prune ").append(pruned.rawNodes).append("->").append(pruned.keptNodes)
             .append(" -").append(pruned.savedPct).append('%')
             .append(' ').append(pruned.elapsedUs).append("us)")
         for (n in pruned.nodes) {
@@ -1389,7 +1390,7 @@ class SolOsAccessibilityService : AccessibilityService() {
         while (cur != null && hops < maxHops) {
             if (isActionClickCapable(cur, longPress = false) && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                 val labelHint = cached?.let { "[${it.index}]${it.label}" } ?: q
-                return "已通过系统控件树直接点击「$labelHint」"
+                return "Clicked directly via the system control tree "$labelHint""
             }
             cur = cur.parent
             hops++
@@ -1458,7 +1459,7 @@ class SolOsAccessibilityService : AccessibilityService() {
                 .ifEmpty { target.contentDescription?.toString()?.trim().orEmpty() }
                 .ifEmpty { target.viewIdResourceName?.substringAfterLast('/').orEmpty() }
                 .ifEmpty { "($xNorm,$yNorm)" }
-            return "已免触控控件树精准点击「${lbl.take(28)}」"
+            return "Precisely clicked via the touch-free control tree "${lbl.take(28)}""
         }
         return null
     }
@@ -1487,7 +1488,7 @@ class SolOsAccessibilityService : AccessibilityService() {
                     val label = "${node.text?.toString().orEmpty()} ${node.contentDescription?.toString().orEmpty()} ${node.viewIdResourceName.orEmpty()}".lowercase()
                     if ("返回" in label || "转到上一层级" in label || "navigate up" in label || "back" in label) {
                         if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                            return "已免触控点击左上角返回控件"
+                            return "Clicked the top-left back control touch-free"
                         }
                     }
                     if (fallbackIconNode == null && r.centerX() < (widthPx * 0.16f).roundToInt() && node.text.isNullOrBlank()) {
@@ -1500,7 +1501,7 @@ class SolOsAccessibilityService : AccessibilityService() {
             }
         }
         if (fallbackIconNode != null && fallbackIconNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-            return "已免触控点击左上角返回图标"
+            return "Clicked the top-left back icon touch-free"
         }
         return null
     }
@@ -1519,7 +1520,7 @@ class SolOsAccessibilityService : AccessibilityService() {
         while (cur != null && hops < 6) {
             if (cur.isLongClickable && cur.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)) {
                 val labelHint = cached?.let { "[${it.index}]${it.label}" } ?: q
-                return "已通过系统控件树原生一步长按「$labelHint」"
+                return "Long-pressed "$labelHint" natively in one step via the system control tree"
             }
             cur = cur.parent
             hops++
@@ -1827,7 +1828,7 @@ class SolOsAccessibilityService : AccessibilityService() {
                 if (!isGenuineDirectEditable(candidate)) {
                     return DirectSetTextOutcome(targetFoundEditable = false, verified = false)
                 }
-                resolvedLabel = "当前输入框"
+                resolvedLabel = "Current input field"
                 candidate!!
             }
         }
@@ -2388,8 +2389,8 @@ class SolOsAccessibilityService : AccessibilityService() {
         val stroke = GestureDescription.StrokeDescription(path, 0L, 48L)
         val desc = newGestureBuilder(displayId).addStroke(stroke).build()
         val ok = dispatchAsync(desc)
-        val tag = if (displayId > Display.DEFAULT_DISPLAY) "（后台独立虚拟屏#$displayId）" else ""
-        return if (ok) "已点击 ($xNorm, $yNorm)$tag" else "手势分发被系统取消"
+        val tag = if (displayId > Display.DEFAULT_DISPLAY) " (background independent virtual display #$displayId)" else ""
+        return if (ok) "Tapped ($xNorm, $yNorm)$tag" else "Gesture dispatch cancelled by system"
     }
 
     suspend fun performLongPressNorm(
@@ -2402,7 +2403,7 @@ class SolOsAccessibilityService : AccessibilityService() {
         val px = (xNorm.coerceIn(0, 999) * (w - 1) / 999f).coerceIn(1f, (w - 1).toFloat())
         val py = (yNorm.coerceIn(0, 999) * (h - 1) / 999f).coerceIn(1f, (h - 1).toFloat())
         val ok = performLongPressPx(px, py, durationMs, displayId)
-        return if (ok) "已精准长按 ($xNorm, $yNorm) ${durationMs.coerceIn(450L, 5_000L)}ms" else "长按手势被系统取消"
+        return if (ok) "Long-pressed precisely ($xNorm, $yNorm) ${durationMs.coerceIn(450L, 5_000L)}ms" else "Long-press gesture cancelled by system"
     }
 
     suspend fun performLongPressPx(
@@ -2423,14 +2424,14 @@ class SolOsAccessibilityService : AccessibilityService() {
         displayId: Int = Display.DEFAULT_DISPLAY,
     ): String {
         val q = query.trim()
-        if (q.isEmpty()) return "未找到长按目标：关键词为空"
+        if (q.isEmpty()) return "Not found: long-press target keyword is empty"
         if (nativeFirst && durationMs <= 950L) {
             performLongClickTextOnDisplay(displayId, q)?.let { return it }
         }
         val px = findTextCenterPxOnDisplay(displayId, q)
-            ?: return "未找到包含「$q」的可长按元素"
+            ?: return "No long-pressable element containing "$q" found"
         val ok = performLongPressPx(px.first.toFloat(), px.second.toFloat(), durationMs, displayId)
-        return if (ok) "已精准长按「$q」@px(${px.first},${px.second}) ${durationMs.coerceIn(450L, 5_000L)}ms" else "长按「$q」被系统取消"
+        return if (ok) "Long-pressed "$q" precisely @px(${px.first},${px.second}) ${durationMs.coerceIn(450L, 5_000L)}ms" else "Long-press on "$q" cancelled by system"
     }
 
     /**
@@ -2521,7 +2522,7 @@ class SolOsAccessibilityService : AccessibilityService() {
         val fx2 = (x2.coerceIn(0, 999) * (w - 1) / 999f).coerceIn(1f, (w - 1).toFloat())
         val fy2 = (y2.coerceIn(0, 999) * (h - 1) / 999f).coerceIn(1f, (h - 1).toFloat())
         val ok = performDragPx(fx1, fy1, fx2, fy2, holdMs, moveMs, settleMs, displayId)
-        return if (ok) "已一步精准拖动 ($x1,$y1)->($x2,$y2) (hold=${holdMs}ms settle=${settleMs}ms)" else "拖动被系统取消"
+        return if (ok) "Dragged in one precise step ($x1,$y1)->($x2,$y2) (hold=${holdMs}ms settle=${settleMs}ms)" else "Drag cancelled by system"
     }
 
     suspend fun performSwipeNorm(
@@ -2562,8 +2563,8 @@ class SolOsAccessibilityService : AccessibilityService() {
         }
         val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs.coerceIn(90L, 1200L))
         val ok = dispatchAsync(newGestureBuilder(displayId).addStroke(stroke).build())
-        val mode = if (curved != null) "Rust弧线" else "直线"
-        return if (ok) "已滑动($mode) ($x1,$y1)->($x2,$y2)" else "滑动被取消"
+        val mode = if (curved != null) "Rust arc" else "straight line"
+        return if (ok) "Swiped ($mode) ($x1,$y1)->($x2,$y2)" else "Swipe cancelled"
     }
 
     /** Zero-ADB 2-finger pinch via native Accessibility GestureDescription (full HarmonyOS multi-display support!). */
@@ -2595,8 +2596,8 @@ class SolOsAccessibilityService : AccessibilityService() {
             .addStroke(GestureDescription.StrokeDescription(p2, 0L, dur))
             .build()
         val ok = dispatchAsync(gesture)
-        val dir = if (scale >= 1f) "放大 ${"%.2f".format(scale)}x" else "缩小 ${"%.2f".format(scale)}x"
-        return if (ok) "已通过无障碍双指缩放（中心 $cxNorm,$cyNorm · $dir）" else "双指缩放被系统取消"
+        val dir = if (scale >= 1f) "Zoom in ${"%.2f".format(scale)}x" else "Zoom out ${"%.2f".format(scale)}x"
+        return if (ok) "Two-finger zoomed via Accessibility (center $cxNorm,$cyNorm · $dir)" else "Two-finger zoom cancelled by system"
     }
 
     /** Zero-ADB concurrent multi-touch (up to 4 fingers) via native Accessibility GestureDescription. */
@@ -2604,7 +2605,7 @@ class SolOsAccessibilityService : AccessibilityService() {
         tracks: List<ai.sol.next.core.graph.MultiTouchTrack>,
         displayId: Int = Display.DEFAULT_DISPLAY,
     ): String {
-        if (tracks.isEmpty()) return "多指轨迹为空"
+        if (tracks.isEmpty()) return "Multi-finger tracks are empty"
         val (w, h) = displaySizeFor(displayId)
         val builder = newGestureBuilder(displayId)
         var added = 0
@@ -2623,7 +2624,7 @@ class SolOsAccessibilityService : AccessibilityService() {
             added++
         }
         val ok = if (added > 0) dispatchAsync(builder.build()) else false
-        return if (ok) "已通过无障碍执行 $added 指并发触控（免无线调试满血支持）" else "多指并发触控被系统取消"
+        return if (ok) "Performed $added-finger concurrent touch via Accessibility (full support without wireless debugging)" else "Multi-finger concurrent touch cancelled by system"
     }
 
     /** Bilingual candidate click on [displayId] (Zero-ADB HarmonyOS / HyperOS parity!). */
@@ -2642,7 +2643,7 @@ class SolOsAccessibilityService : AccessibilityService() {
             if (px != null && w > 0 && h > 0) {
                 val nx = ((px.first.toFloat() / (w - 1).coerceAtLeast(1)) * 999f).roundToInt().coerceIn(0, 999)
                 val ny = ((px.second.toFloat() / (h - 1).coerceAtLeast(1)) * 999f).roundToInt().coerceIn(0, 999)
-                return performTapNorm(nx, ny, displayId) + " (元素「$q」)"
+                return performTapNorm(nx, ny, displayId) + " (element "$q")"
             }
         }
         return null
@@ -2654,17 +2655,17 @@ class SolOsAccessibilityService : AccessibilityService() {
         preferEditable: Boolean = false,
     ): String {
         val q = query.trim()
-        if (q.isEmpty()) return "未找到目标：点击关键词为空"
+        if (q.isEmpty()) return "Not found: tap keyword is empty"
         val roots = allAppRootsOnDisplay(displayId)
-        if (roots.isEmpty()) return "未找到目标：当前无活动窗口"
+        if (roots.isEmpty()) return "Not found: no active window"
         val (w, h) = displaySizeFor(displayId)
         val (indexedLive, cached) = resolveIndexedNode(displayId, roots, q, preferEditable)
         val target = indexedLive ?: findBestMatchingAcrossRoots(roots, q, preferEditable, w, h)
         if (target == null) {
             if (cached != null) {
-                return performTapNorm(cached.cx, cached.cy, displayId) + " (Rust索引[${cached.index}]「${cached.label}」)"
+                return performTapNorm(cached.cx, cached.cy, displayId) + " (Rust index [${cached.index}] "${cached.label}")"
             }
-            return "未找到包含「$q」的界面元素"
+            return "No UI element containing "$q" found"
         }
 
         if (preferEditable && target.isEditable && displayId == Display.DEFAULT_DISPLAY) {
@@ -2675,7 +2676,7 @@ class SolOsAccessibilityService : AccessibilityService() {
         while (cur != null && hops < 5) {
             if (cur.isClickable && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                 val hint = cached?.let { "[${it.index}]${it.label}" } ?: q
-                return "已原生点击「$hint」"
+                return "Natively clicked "$hint""
             }
             cur = cur.parent
             hops++
@@ -2685,9 +2686,9 @@ class SolOsAccessibilityService : AccessibilityService() {
         if (!r.isEmpty && w > 0 && h > 0) {
             val nx = ((r.centerX().toFloat() / (w - 1).coerceAtLeast(1)) * 999f).roundToInt().coerceIn(0, 999)
             val ny = ((r.centerY().toFloat() / (h - 1).coerceAtLeast(1)) * 999f).roundToInt().coerceIn(0, 999)
-            return performTapNorm(nx, ny, displayId) + " (元素「$q」)"
+            return performTapNorm(nx, ny, displayId) + " (element "$q")"
         }
-        return "未找到可点击坐标：「$q」"
+        return "No clickable coordinates found for "$q""
     }
 
     fun performTypeText(
@@ -2696,7 +2697,7 @@ class SolOsAccessibilityService : AccessibilityService() {
         clearFirst: Boolean = false,
     ): String {
         val ok = performTypeTextOnDisplay(displayId, text, clearFirst = clearFirst)
-        return if (ok) "已直接填入文本（${text.length}字）" else "未找到可编辑输入框或文本框拒绝写入"
+        return if (ok) "Text entered directly (${text.length} chars)" else "No editable input field found, or the text field refused the write"
     }
 
     private fun hasClickableAncestor(node: AccessibilityNodeInfo): Boolean {
@@ -3028,19 +3029,19 @@ class SolOsAccessibilityService : AccessibilityService() {
 
             override fun isConnected(): Boolean = instance != null
 
-            override fun readUiGraphSummary(): String = instance?.dumpUiGraph() ?: "OS 驱动未连接"
+            override fun readUiGraphSummary(): String = instance?.dumpUiGraph() ?: "OS driver not connected"
 
             override suspend fun tap(xNorm: Int, yNorm: Int): String =
-                instance?.performTapNorm(xNorm, yNorm) ?: "OS 驱动未连接"
+                instance?.performTapNorm(xNorm, yNorm) ?: "OS driver not connected"
 
             override suspend fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String =
-                instance?.performSwipeNorm(x1, y1, x2, y2, durationMs) ?: "OS 驱动未连接"
+                instance?.performSwipeNorm(x1, y1, x2, y2, durationMs) ?: "OS driver not connected"
 
             override suspend fun clickText(query: String): String =
-                instance?.performClickText(query) ?: "OS 驱动未连接"
+                instance?.performClickText(query) ?: "OS driver not connected"
 
             override suspend fun typeText(text: String): String =
-                instance?.performTypeText(text) ?: "OS 驱动未连接"
+                instance?.performTypeText(text) ?: "OS driver not connected"
 
             override suspend fun captureScreenSnapshot(): ScreenSnapshot? =
                 instance?.captureScreenSnapshot()
@@ -3052,13 +3053,13 @@ class SolOsAccessibilityService : AccessibilityService() {
                 openAppOnMain(app, query)
 
             override suspend fun globalAction(action: String): String {
-                val svc = instance ?: return "OS 驱动未连接"
+                val svc = instance ?: return "OS driver not connected"
                 val code = when (action.lowercase()) {
                     "back" -> GLOBAL_ACTION_BACK
                     "recents" -> GLOBAL_ACTION_RECENTS
                     else -> GLOBAL_ACTION_HOME
                 }
-                return if (svc.performGlobalAction(code)) "已执行系统动作：$action" else "系统动作失败：$action"
+                return if (svc.performGlobalAction(code)) "Performed system action: $action" else "Failed system action: $action"
             }
         }
 
@@ -3083,14 +3084,14 @@ class SolOsAccessibilityService : AccessibilityService() {
                             putExtra(AlarmClock.EXTRA_HOUR, m.groupValues[1].toInt().coerceIn(0, 23))
                             putExtra(AlarmClock.EXTRA_MINUTES, m.groupValues[2].toInt().coerceIn(0, 59))
                         }
-                        putExtra(AlarmClock.EXTRA_MESSAGE, "Sol Next 闹钟")
+                        putExtra(AlarmClock.EXTRA_MESSAGE, "Sol Next alarm")
                     }
                 }
                 "timer" -> {
                     val secs = Regex("""(\d+)""").find(t)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(5, 86400) ?: 60
                     Intent(AlarmClock.ACTION_SET_TIMER).apply {
                         putExtra(AlarmClock.EXTRA_LENGTH, secs)
-                        putExtra(AlarmClock.EXTRA_MESSAGE, "Sol Next 倒计时")
+                        putExtra(AlarmClock.EXTRA_MESSAGE, "Sol Next countdown")
                     }
                 }
                 "url" -> {
@@ -3109,20 +3110,20 @@ class SolOsAccessibilityService : AccessibilityService() {
                 else -> null
             }
             if (intent == null) {
-                return "不支持的语义意图：$kind（支持 settings/wifi/bluetooth/battery/alarm/timer/url/search/dial/camera）"
+                return "Unsupported semantic intent: $kind (supported: settings/wifi/bluetooth/battery/alarm/timer/url/search/dial/camera)"
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             return runCatching {
                 app.startActivity(intent)
-                "已直达系统语义意图：$k" + if (t.isNotEmpty()) " ($t)" else ""
+                "Directly reached system semantic intent: $k" + if (t.isNotEmpty()) " ($t)" else ""
             }.getOrElse { e ->
                 if (k == "wifi") {
                     runCatching {
                         app.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        "已打开系统 Wi-Fi 设置"
-                    }.getOrElse { "执行失败：${e.message}" }
+                        "Opened system Wi-Fi settings"
+                    }.getOrElse { "Failed: ${e.message}" }
                 } else {
-                    "执行失败：${e.message}"
+                    "Failed: ${e.message}"
                 }
             }
         }
@@ -3186,7 +3187,7 @@ class SolOsAccessibilityService : AccessibilityService() {
         }
 
         internal fun openAppOnMain(app: Context, query: String): String {
-            val (pkg, label) = resolveInstalledPackage(app, query) ?: return "未找到匹配「$query」的已安装应用"
+            val (pkg, label) = resolveInstalledPackage(app, query) ?: return "No installed app matching "$query" found"
             val intent = if (pkg == "com.android.settings") {
                 // Avoid Android 15 Settings trampoline (`Activity has been started, finishing`); land cleanly on Settings Home!
                 Intent(Settings.ACTION_SETTINGS).apply {
@@ -3197,7 +3198,7 @@ class SolOsAccessibilityService : AccessibilityService() {
                     )
                 }
             } else {
-                (app.packageManager.getLaunchIntentForPackage(pkg) ?: return "无法启动 $pkg").apply {
+                (app.packageManager.getLaunchIntentForPackage(pkg) ?: return "Cannot launch $pkg").apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
                 }
             }
@@ -3205,7 +3206,7 @@ class SolOsAccessibilityService : AccessibilityService() {
             val launcherCtx: Context = instance ?: app
             runCatching { launcherCtx.startActivity(intent) }
                 .onFailure { app.startActivity(intent) }
-            return "已打开「$label」($pkg)"
+            return "Opened "$label" ($pkg)"
         }
 
         internal fun listInstalledAppsSummary(app: Context, maxCount: Int = 40): String {
@@ -3217,8 +3218,8 @@ class SolOsAccessibilityService : AccessibilityService() {
                 .distinctBy { it.second }
                 .sortedBy { it.first }
                 .take(maxCount)
-            if (items.isEmpty()) return "未读取到已安装应用列表"
-            return "已安装应用(${items.size}): " + items.joinToString(" | ") { "${it.first}(${it.second})" }
+            if (items.isEmpty()) return "No installed app list read"
+            return "Installed apps (${items.size}): " + items.joinToString(" | ") { "${it.first}(${it.second})" }
         }
 
         private val SYSTEM_APP_CANDIDATES: Map<String, Pair<List<String>, List<String>>> = run {

@@ -5,10 +5,10 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.canvas.orbit
 
-import ai.sol.next.auth.SolSubscriptionOAuthManager
 import ai.sol.next.canvas.v8.SolOrbitLogoMark
 import ai.sol.next.core.net.SolProviderGateway
 import ai.sol.next.core.net.SolSharedHttp
@@ -180,7 +180,7 @@ internal fun OrbitModelDropdownMenu(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "免费内置",
+                                text = "Free built-in",
                                 style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                 color = palette.green,
                                 maxLines = 1,
@@ -192,7 +192,7 @@ internal fun OrbitModelDropdownMenu(
                             )
                         }
                         Text(
-                            text = "登录后免配 Key 即可畅享 · 极速对话与任务",
+                            text = "No API key needed \u00b7 fast chat & tasks",
                             style = SolType.Micro.copy(fontSize = 12.sp),
                             color = palette.ink3,
                             maxLines = 1,
@@ -205,8 +205,8 @@ internal fun OrbitModelDropdownMenu(
             OrbitDropdownModelRow(
                 palette = palette,
                 title = "DeepSeek Pro",
-                subtitle = "免费内置 · 复杂分析与长链路深度推理",
-                badge = "深度",
+                subtitle = "Free built-in \u00b7 complex analysis & long-chain deep reasoning",
+                badge = "Deep",
                 selected = activeProfileId == SolSettingsStore.BUILTIN_DEEPSEEK_PRO,
                 onClick = {
                     onSelectProfile(SolSettingsStore.BUILTIN_DEEPSEEK_PRO)
@@ -270,14 +270,14 @@ internal fun OrbitModelDropdownMenu(
                         OrbitIcon(OrbitIconKind.LAYERS, palette.blue, 15.dp)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "只换模型名字（保留当前接口与 Key）",
+                                text = "Switch only the model name (keep the current endpoint & key)",
                                 style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                 color = palette.blue,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "当前：${activeCustom.modelId}",
+                                text = "Current: ${activeCustom.modelId}",
                                 style = SolType.Micro.copy(fontSize = 12.sp),
                                 color = palette.ink3,
                                 maxLines = 1,
@@ -304,13 +304,13 @@ internal fun OrbitModelDropdownMenu(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "思考等级",
+                    text = "Thinking level",
                     style = SolType.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.Normal),
                     color = palette.ink,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = if (deepseekEffort == "high") "深度" else "最低",
+                    text = if (deepseekEffort == "high") "Deep" else "Lowest",
                     style = SolType.Micro.copy(fontSize = 12.5.sp),
                     color = palette.ink3,
                 )
@@ -326,7 +326,7 @@ internal fun OrbitModelDropdownMenu(
                 Column(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
                     OrbitEffortOptionRow(
                         palette = palette,
-                        label = "最低（极速默认 · 响应最快）",
+                        label = "Lowest (fast default \u00b7 quickest responses)",
                         selected = deepseekEffort != "high",
                         onClick = {
                             onSelectEffort("low")
@@ -335,7 +335,7 @@ internal fun OrbitModelDropdownMenu(
                     )
                     OrbitEffortOptionRow(
                         palette = palette,
-                        label = "深度（复杂规划与代码推理）",
+                        label = "Deep (complex planning & code reasoning)",
                         selected = deepseekEffort == "high",
                         onClick = {
                             onSelectEffort("high")
@@ -368,12 +368,12 @@ internal fun OrbitModelDropdownMenu(
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "添加模型服务商",
+                        text = "Add a model provider",
                         style = SolType.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                         color = palette.blue,
                     )
                     Text(
-                        text = "支持 Sub2API · New API · 深度链接导入 · OAuth",
+                        text = "Supports Sub2API \u00b7 New API \u00b7 deep-link import",
                         style = SolType.Micro.copy(fontSize = 12.sp),
                         color = palette.ink3,
                         maxLines = 1,
@@ -397,7 +397,7 @@ internal fun OrbitModelDropdownMenu(
                     OrbitIcon(OrbitIconKind.SETTINGS, palette.ink2, 16.dp)
                 }
                 Text(
-                    text = "模型与网关管理",
+                    text = "Model & gateway management",
                     style = SolType.Micro.copy(fontSize = 13.5.sp),
                     color = palette.ink2,
                 )
@@ -419,7 +419,6 @@ internal fun OrbitModelDropdownMenu(
 }
 
 internal fun profileBadgeLabel(profile: SolSettingsStore.CustomModelProfile): String {
-    if (profile.authMode == "subscription_oauth") return "订阅"
     return when (SolProviderGateway.normalizeProtocol(profile.protocol)) {
         SolProviderGateway.PROTO_SUB2API -> "Sub2API"
         SolProviderGateway.PROTO_NEWAPI -> "New API"
@@ -502,10 +501,10 @@ private fun OrbitDropdownModelRow(
                 onClick = onQuickSwapModel,
                 shape = SolShapes.Pill,
                 color = palette.blueContainer.copy(alpha = 0.62f),
-                modifier = Modifier.semantics { contentDescription = "只换模型名 $title" },
+                modifier = Modifier.semantics { contentDescription = "Switch model name only: $title" },
             ) {
                 Text(
-                    text = "换模型",
+                    text = "Swap model",
                     style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                     color = palette.blue,
                     maxLines = 1,
@@ -520,7 +519,7 @@ private fun OrbitDropdownModelRow(
                 onClick = onEdit,
                 modifier = Modifier
                     .size(26.dp)
-                    .semantics { contentDescription = "编辑服务商 $title" },
+                    .semantics { contentDescription = "Edit provider $title" },
             ) {
                 OrbitIcon(OrbitIconKind.EDIT, palette.ink3, 14.dp)
             }
@@ -531,7 +530,7 @@ private fun OrbitDropdownModelRow(
                 onClick = onDelete,
                 modifier = Modifier
                     .size(26.dp)
-                    .semantics { contentDescription = "删除自定义模型 $title" },
+                    .semantics { contentDescription = "Delete custom model $title" },
             ) {
                 OrbitIcon(OrbitIconKind.TRASH, palette.ink3, 14.dp)
             }
@@ -612,12 +611,12 @@ internal fun OrbitQuickModelIdDialog(
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
-                    text = "只换模型名字",
+                    text = "Switch model name only",
                     style = SolType.Title.copy(fontSize = 18.5.sp, fontWeight = FontWeight.SemiBold),
                     color = palette.ink,
                 )
                 Text(
-                    text = "${profile.displayName} · 保留接口与 API Key 不变",
+                    text = "${profile.displayName} \u00b7 endpoint & API key stay the same",
                     style = SolType.Micro.copy(fontSize = 12.sp),
                     color = palette.ink3,
                     maxLines = 1,
@@ -637,8 +636,8 @@ internal fun OrbitQuickModelIdDialog(
                 OutlinedTextField(
                     value = modelInput,
                     onValueChange = { modelInput = it },
-                    label = { Text("输入或选择 Model ID") },
-                    placeholder = { Text("如 claude-sonnet-4-6 / gpt-5.4 / deepseek-chat") },
+                    label = { Text("Type or pick a Model ID") },
+                    placeholder = { Text("e.g. claude-sonnet-4-6 / gpt-5.4 / deepseek-chat") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -652,7 +651,7 @@ internal fun OrbitQuickModelIdDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = fetchMsg ?: "点选下方模型或从网关实时拉取",
+                        text = fetchMsg ?: "Tap a model below or fetch live from the gateway",
                         style = SolType.Micro.copy(fontSize = 12.sp),
                         color = if (fetchMsg?.startsWith("✓") == true) palette.green else palette.ink3,
                         modifier = Modifier.weight(1f),
@@ -661,7 +660,7 @@ internal fun OrbitQuickModelIdDialog(
                         onClick = {
                             if (fetching) return@OutlinedButton
                             fetching = true
-                            fetchMsg = "正在拉取 /v1/models…"
+                            fetchMsg = "Fetching /v1/models\u2026"
                             scope.launch {
                                 val res = withContext(Dispatchers.IO) {
                                     SolProviderGateway.fetchGatewayModels(
@@ -682,7 +681,7 @@ internal fun OrbitQuickModelIdDialog(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier.testTag("orbit-quick-model-fetch-btn"),
                     ) {
-                        Text(if (fetching) "拉取中…" else "拉取模型", fontSize = 12.sp, maxLines = 1, softWrap = false)
+                        Text(if (fetching) "Fetching\u2026" else "Fetch models", fontSize = 12.sp, maxLines = 1, softWrap = false)
                     }
                 }
 
@@ -730,7 +729,7 @@ internal fun OrbitQuickModelIdDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         },
         confirmButton = {
             TextButton(
@@ -738,7 +737,7 @@ internal fun OrbitQuickModelIdDialog(
                 onClick = { onConfirmModelId(modelInput.trim()) },
                 modifier = Modifier.testTag("orbit-quick-model-confirm-btn"),
             ) {
-                Text("立即切换", fontWeight = FontWeight.SemiBold, color = palette.blue)
+                Text("Switch now", fontWeight = FontWeight.SemiBold, color = palette.blue)
             }
         },
     )
@@ -752,16 +751,13 @@ internal fun OrbitQuickModelIdDialog(
  *    - Live connectivity test + latency ms + New API / Sub2API quota balance lookup
  * 2. **一键导入 (`Deep-Link` Deep-Link / JSON)**:
  *    - Paste `ccswitch://v1/import?...`, `solnext://v1/import?...`, or JSON config to auto-fill everything.
- * 3. **订阅 OAuth (`OpenRouter PKCE` / `GitHub Models` / Subscription Token)**
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun OrbitAddCustomModelDialog(
     palette: OrbitPalette,
-    subscriptionOAuth: SolSubscriptionOAuthManager,
     editingProfile: SolSettingsStore.CustomModelProfile? = null,
     onDismiss: () -> Unit,
-    onLaunchedExternalOAuth: (String) -> Unit,
     onSave: (
         displayName: String,
         baseUrl: String,
@@ -779,17 +775,9 @@ internal fun OrbitAddCustomModelDialog(
     val isEditing = editingProfile != null
 
     var modeTab by remember(editingProfile?.id) {
-        mutableStateOf(
-            if (editingProfile?.authMode == "subscription_oauth") "subscription" else "api_key",
-        )
-    } // "api_key" | "import" | "subscription"
+        mutableStateOf("api_key")
+    } // "api_key" | "import"
 
-    var selectedSub by remember(editingProfile?.id) {
-        mutableStateOf(
-            SolSubscriptionOAuthManager.PROVIDERS.firstOrNull { it.id == editingProfile?.subscriptionProvider }
-                ?: SolSubscriptionOAuthManager.PROVIDERS.first(),
-        )
-    }
     var displayName by remember(editingProfile?.id) { mutableStateOf(editingProfile?.displayName.orEmpty()) }
     var baseUrl by remember(editingProfile?.id) {
         mutableStateOf(editingProfile?.baseUrl?.ifBlank { "https://api.deepseek.com/v1" } ?: "https://api.deepseek.com/v1")
@@ -853,22 +841,22 @@ internal fun OrbitAddCustomModelDialog(
                 SolOrbitLogoMark(size = 38.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        text = if (isEditing) "编辑模型服务商" else "添加模型服务商",
+                        text = if (isEditing) "Edit model provider" else "Add a model provider",
                         style = SolType.Title.copy(fontSize = 19.5.sp, fontWeight = FontWeight.SemiBold),
                         color = palette.ink,
                     )
                     Text(
-                        text = "深度适配 Sub2API · New API · OpenAI · Claude · 一键导入",
+                        text = "Deep support for Sub2API \u00b7 New API \u00b7 OpenAI \u00b7 Claude \u00b7 one-tap import",
                         style = SolType.Micro.copy(fontSize = 12.sp),
                         color = palette.ink3,
                     )
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("关闭", color = palette.ink2)
+                    Text("Close", color = palette.ink2)
                 }
             }
 
-            // 3-Tab Studio Switch: 中转与 API | 深度链接导入 | 订阅 OAuth
+            // 2-Tab Studio Switch: Gateways & API | One-tap import
             Sol3DSegmentedTrack(
                 isDark = palette.isDark,
                 trackColor = palette.surface,
@@ -876,9 +864,8 @@ internal fun OrbitAddCustomModelDialog(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 listOf(
-                    "api_key" to "中转与 API",
-                    "import" to "一键导入",
-                    "subscription" to "订阅 OAuth",
+                    "api_key" to "Gateways & API",
+                    "import" to "One-tap import",
                 ).forEach { (id, lbl) ->
                     val sel = modeTab == id
                     Surface(
@@ -925,7 +912,7 @@ internal fun OrbitAddCustomModelDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = "兼容 New API / Sub2API 导出的 ccswitch://v1/import?... 链接或 JSON 配置，粘贴后自动识别接口地址、密钥、协议与默认模型。",
+                            text = "Paste a ccswitch://v1/import?... link or JSON config exported from New API / Sub2API \u2014 the endpoint, key, protocol and default model are detected automatically.",
                             style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
                             color = palette.ink,
                         )
@@ -943,7 +930,7 @@ internal fun OrbitAddCustomModelDialog(
                             OutlinedTextField(
                                 value = importRaw,
                                 onValueChange = { importRaw = it; errorMsg = null },
-                                label = { Text("粘贴 ccswitch:// 链接或 JSON 配置") },
+                                label = { Text("Paste a ccswitch:// link or JSON config") },
                                 placeholder = { Text("ccswitch://v1/import?name=Sub2API&endpoint=https://.../v1&apiKey=...") },
                                 minLines = 3,
                                 maxLines = 5,
@@ -956,7 +943,7 @@ internal fun OrbitAddCustomModelDialog(
                                 onClick = {
                                     val parsed = SolProviderGateway.parseCcSwitchImport(importRaw)
                                     if (parsed == null) {
-                                        errorMsg = "未能识别该配置，请确认粘贴的是完整的 ccswitch:// 链接或 JSON 对象"
+                                        errorMsg = "Couldn\u2019t recognize that config \u2014 make sure you pasted a complete ccswitch:// link or JSON object"
                                     } else {
                                         displayName = parsed.displayName
                                         if (parsed.baseUrl.isNotBlank()) baseUrl = parsed.baseUrl
@@ -965,7 +952,7 @@ internal fun OrbitAddCustomModelDialog(
                                         protocol = parsed.protocol
                                         errorMsg = null
                                         testResultOk = true
-                                        testResultMsg = "✓ 已解析配置「${parsed.displayName}」（${SolProviderGateway.protocolDisplayLabel(parsed.protocol)}），核对后可测试或直接保存"
+                                        testResultMsg = "\u2713 Parsed \u201c${parsed.displayName}\u201d (${SolProviderGateway.protocolDisplayLabel(parsed.protocol)}) \u2014 check it, then test or save directly"
                                         modeTab = "api_key"
                                     }
                                 },
@@ -979,139 +966,10 @@ internal fun OrbitAddCustomModelDialog(
                                     .testTag("orbit-ccswitch-parse-btn"),
                             ) {
                                 Text(
-                                    text = "解析并填充到服务商配置",
+                                    text = "Parse & fill into provider settings",
                                     style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
                                 )
                             }
-                        }
-                    }
-                }
-
-                "subscription" -> {
-                    Text(
-                        text = "选择订阅服务商（支持 OAuth 一键网页授权与订阅令牌）",
-                        style = SolType.Micro.copy(fontSize = 12.5.sp),
-                        color = palette.ink3,
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SolSubscriptionOAuthManager.PROVIDERS.forEach { spec ->
-                            val sel = selectedSub.id == spec.id
-                            Sol3DSpatialCard(
-                                onClick = {
-                                    selectedSub = spec
-                                    displayName = spec.name
-                                    baseUrl = spec.baseUrl
-                                    modelId = spec.defaultModel
-                                    errorMsg = null
-                                },
-                                shape = RoundedCornerShape(18.dp),
-                                containerColor = if (sel) palette.blueContainer.copy(alpha = 0.58f) else palette.surface,
-                                borderColor = if (sel) palette.blue else palette.border,
-                                isDark = palette.isDark,
-                                accentTint = if (sel) palette.blue else Color.Unspecified,
-                                elevation = if (sel) 6.dp else 4.dp,
-                                interactiveTilt = true,
-                                maxTiltDeg = 4.5f,
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(
-                                            text = spec.name,
-                                            style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
-                                            color = palette.ink,
-                                            maxLines = 1,
-                                        )
-                                        Text(
-                                            text = spec.subtitle,
-                                            style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 17.sp),
-                                            color = palette.ink3,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    Text(
-                                        text = spec.badge,
-                                        style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                                        color = palette.onBlueContainer,
-                                        modifier = Modifier
-                                            .clip(SolShapes.Pill)
-                                            .background(palette.blueContainer)
-                                            .padding(horizontal = 9.dp, vertical = 3.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Sol3DFloatingPill(
-                        onClick = {
-                            val opened = subscriptionOAuth.openProviderPortal(context, selectedSub)
-                            if (opened) {
-                                val tip = if (selectedSub.supportsDirectPkce) {
-                                    "已打开 OpenRouter 网页授权，登录确认后将自动回调保存模型"
-                                } else {
-                                    "已打开 ${selectedSub.name} 授权页面，复制订阅 Token 后粘贴到下方即可"
-                                }
-                                onLaunchedExternalOAuth(tip)
-                                if (selectedSub.supportsDirectPkce) onDismiss()
-                            } else {
-                                errorMsg = "无法打开系统浏览器，请手动粘贴订阅 Token"
-                            }
-                        },
-                        containerColor = palette.blue,
-                        contentColor = palette.onBlue,
-                        isDark = palette.isDark,
-                        extruded = true,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = if (selectedSub.supportsDirectPkce) {
-                                "一键网页 OAuth 登录 ${selectedSub.name}"
-                            } else {
-                                "前往 ${selectedSub.name} 登录获取订阅令牌 ›"
-                            },
-                            style = SolType.BodyStrong.copy(fontSize = 14.sp),
-                        )
-                    }
-
-                    Sol3DSpatialCard(
-                        shape = RoundedCornerShape(22.dp),
-                        containerColor = palette.surface,
-                        borderColor = palette.border,
-                        isDark = palette.isDark,
-                        elevation = if (palette.isDark) 5.dp else 7.dp,
-                        contentPadding = PaddingValues(18.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            OutlinedTextField(
-                                value = apiKey,
-                                onValueChange = { apiKey = it; errorMsg = null },
-                                label = { Text("订阅 OAuth Token / 访问令牌（本地硬件加密）") },
-                                singleLine = true,
-                                visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
-                                trailingIcon = {
-                                    TextButton(onClick = { showSecret = !showSecret }) {
-                                        Text(if (showSecret) "隐藏" else "显示", fontSize = 12.sp, color = palette.blue)
-                                    }
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            OutlinedTextField(
-                                value = modelId.ifBlank { selectedSub.defaultModel },
-                                onValueChange = { modelId = it },
-                                label = { Text("默认模型 ID（可随时只改模型名）") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
                         }
                     }
                 }
@@ -1129,7 +987,7 @@ internal fun OrbitAddCustomModelDialog(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(
-                                text = "主流网关与服务商预设",
+                                text = "Popular gateway & provider presets",
                                 style = SolType.BodyStrong.copy(fontSize = 14.sp),
                                 color = palette.ink,
                             )
@@ -1192,14 +1050,14 @@ internal fun OrbitAddCustomModelDialog(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("接口协议", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = palette.ink2)
+                                Text("Wire protocol", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = palette.ink2)
                                 listOf(
-                                    SolProviderGateway.PROTO_AUTO to "自动识别",
+                                    SolProviderGateway.PROTO_AUTO to "Auto-detect",
                                     SolProviderGateway.PROTO_SUB2API to "Sub2API",
                                     SolProviderGateway.PROTO_NEWAPI to "New API",
                                     SolProviderGateway.PROTO_OPENAI to "OpenAI",
                                     SolProviderGateway.PROTO_OPENAI_RESPONSES to "Responses",
-                                    SolProviderGateway.PROTO_ANTHROPIC to "Claude 原生",
+                                    SolProviderGateway.PROTO_ANTHROPIC to "Claude native",
                                 ).forEach { (code, lbl) ->
                                     val selected = protocol == code
                                     Surface(
@@ -1239,7 +1097,7 @@ internal fun OrbitAddCustomModelDialog(
                             OutlinedTextField(
                                 value = displayName,
                                 onValueChange = { displayName = it; errorMsg = null },
-                                label = { Text("服务商名称（如 Sub2API / 我的 New API）") },
+                                label = { Text("Provider name (e.g. Sub2API / my New API)") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
@@ -1247,7 +1105,7 @@ internal fun OrbitAddCustomModelDialog(
                             OutlinedTextField(
                                 value = baseUrl,
                                 onValueChange = { baseUrl = it; errorMsg = null },
-                                label = { Text("API Base URL（自动补全 /v1）") },
+                                label = { Text("API Base URL (auto-appends /v1)") },
                                 placeholder = { Text("https://your-gateway.com/v1") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
@@ -1256,12 +1114,12 @@ internal fun OrbitAddCustomModelDialog(
                             OutlinedTextField(
                                 value = apiKey,
                                 onValueChange = { apiKey = it; errorMsg = null },
-                                label = { Text("API Key（硬件加密保存）") },
+                                label = { Text("API Key (stored with hardware encryption)") },
                                 singleLine = true,
                                 visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
                                     TextButton(onClick = { showSecret = !showSecret }) {
-                                        Text(if (showSecret) "隐藏" else "显示", fontSize = 12.sp, color = palette.blue)
+                                        Text(if (showSecret) "Hide" else "Show", fontSize = 12.sp, color = palette.blue)
                                     }
                                 },
                                 shape = RoundedCornerShape(14.dp),
@@ -1277,7 +1135,7 @@ internal fun OrbitAddCustomModelDialog(
                                 OutlinedTextField(
                                     value = modelId,
                                     onValueChange = { modelId = it; errorMsg = null },
-                                    label = { Text("模型名字 (Model ID)") },
+                                    label = { Text("Model name (Model ID)") },
                                     singleLine = true,
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.weight(1f),
@@ -1288,11 +1146,11 @@ internal fun OrbitAddCustomModelDialog(
                                         val cleanUrl = SolProviderGateway.normalizeGatewayBaseUrl(baseUrl)
                                         val cleanKey = SolSettingsStore.normalizeApiKey(apiKey)
                                         if (cleanUrl.isBlank()) {
-                                            fetchModelsMsg = "请先填写 Base URL"
+                                            fetchModelsMsg = "Enter the Base URL first"
                                             return@OutlinedButton
                                         }
                                         fetchingModels = true
-                                        fetchModelsMsg = "正在拉取…"
+                                        fetchModelsMsg = "Fetching\u2026"
                                         scope.launch {
                                             val res = withContext(Dispatchers.IO) {
                                                 SolProviderGateway.fetchGatewayModels(cleanUrl, cleanKey, protocol)
@@ -1310,7 +1168,7 @@ internal fun OrbitAddCustomModelDialog(
                                     contentPadding = PaddingValues(horizontal = 13.dp, vertical = 12.dp),
                                     modifier = Modifier.testTag("orbit-fetch-models-btn"),
                                 ) {
-                                    Text(if (fetchingModels) "拉取中…" else "拉取模型", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
+                                    Text(if (fetchingModels) "Fetching\u2026" else "Fetch models", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
                                 }
                             }
 
@@ -1327,7 +1185,7 @@ internal fun OrbitAddCustomModelDialog(
                                     OutlinedTextField(
                                         value = modelSearch,
                                         onValueChange = { modelSearch = it },
-                                        placeholder = { Text("筛选模型名（共 ${discoveredModels.size} 个）") },
+                                        placeholder = { Text("Filter model names (${discoveredModels.size} total)") },
                                         singleLine = true,
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier.fillMaxWidth(),
@@ -1373,16 +1231,16 @@ internal fun OrbitAddCustomModelDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("思考等级：", style = SolType.Micro.copy(fontSize = 12.5.sp), color = palette.ink2, maxLines = 1, softWrap = false)
+                    Text("Thinking level:", style = SolType.Micro.copy(fontSize = 12.5.sp), color = palette.ink2, maxLines = 1, softWrap = false)
                     FilterChip(
                         selected = effort == "low",
                         onClick = { effort = "low" },
-                        label = { Text("最低 · Flash", fontSize = 12.sp, maxLines = 1, softWrap = false) },
+                        label = { Text("Lowest \u00b7 Flash", fontSize = 12.sp, maxLines = 1, softWrap = false) },
                     )
                     FilterChip(
                         selected = effort == "high",
                         onClick = { effort = "high" },
-                        label = { Text("深度 · Pro", fontSize = 12.sp, maxLines = 1, softWrap = false) },
+                        label = { Text("Deep \u00b7 Pro", fontSize = 12.sp, maxLines = 1, softWrap = false) },
                     )
                 }
 
@@ -1393,7 +1251,7 @@ internal fun OrbitAddCustomModelDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "保存前可测速并自动检测 New API / Sub2API 余额",
+                        text = "Test speed and auto-check New API / Sub2API balance before saving",
                         style = SolType.Micro.copy(fontSize = 11.5.sp),
                         color = palette.ink3,
                         modifier = Modifier.weight(1f),
@@ -1401,20 +1259,19 @@ internal fun OrbitAddCustomModelDialog(
                     OutlinedButton(
                         onClick = {
                             val cleanKey = SolSettingsStore.normalizeApiKey(apiKey)
-                            val isSub = modeTab == "subscription"
-                            val rawUrl = (if (isSub) selectedSub.baseUrl else baseUrl).trim()
+                            val rawUrl = baseUrl.trim()
                             val cleanUrl = SolProviderGateway.normalizeGatewayBaseUrl(rawUrl)
                             val cleanModel = modelId.trim().ifBlank {
-                                if (isSub) selectedSub.defaultModel else SolSettingsStore.defaultModelForBaseUrl(cleanUrl)
+                                SolSettingsStore.defaultModelForBaseUrl(cleanUrl)
                             }
                             if (cleanUrl.isBlank()) {
                                 testResultOk = false
-                                testResultMsg = "请先填写 API Base URL"
+                                testResultMsg = "Enter the API Base URL first"
                                 return@OutlinedButton
                             }
                             if (cleanKey.isBlank()) {
                                 testResultOk = false
-                                testResultMsg = if (isSub) "请先粘贴订阅授权令牌后再测试" else "请先填写 API Key 后再测试"
+                                testResultMsg = "Enter the API Key first, then test"
                                 return@OutlinedButton
                             }
                             errorMsg = null
@@ -1455,7 +1312,7 @@ internal fun OrbitAddCustomModelDialog(
                             Spacer(Modifier.width(5.dp))
                         }
                         Text(
-                            text = if (testingConn) "测速中…" else "测试连接",
+                            text = if (testingConn) "Testing\u2026" else "Test connection",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -1501,33 +1358,30 @@ internal fun OrbitAddCustomModelDialog(
                         shape = SolShapes.Pill,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("取消", color = palette.ink2)
+                        Text("Cancel", color = palette.ink2)
                     }
                     Sol3DFloatingPill(
                         onClick = {
                             val cleanKey = SolSettingsStore.normalizeApiKey(apiKey)
-                            val isSub = modeTab == "subscription"
-                            val cleanUrl = SolProviderGateway.normalizeGatewayBaseUrl(
-                                (if (isSub) selectedSub.baseUrl else baseUrl).trim(),
-                            )
-                            val cleanModel = modelId.trim().ifBlank { selectedSub.defaultModel }
+                            val cleanUrl = SolProviderGateway.normalizeGatewayBaseUrl(baseUrl.trim())
+                            val cleanModel = modelId.trim().ifBlank { SolSettingsStore.defaultModelForBaseUrl(cleanUrl) }
                             if (cleanUrl.isBlank()) {
-                                errorMsg = "请填写 API Base URL"
+                                errorMsg = "Enter the API Base URL"
                                 return@Sol3DFloatingPill
                             }
                             if (cleanKey.isBlank() && !cleanUrl.contains("11434")) {
-                                errorMsg = if (isSub) "请粘贴订阅授权令牌，或先点击上方一键网页登录" else "请填写 API Key"
+                                errorMsg = "Enter the API Key"
                                 return@Sol3DFloatingPill
                             }
                             onSave(
-                                displayName.trim().ifBlank { if (isSub) selectedSub.name else cleanModel.ifBlank { "自定义模型" } },
+                                displayName.trim().ifBlank { cleanModel.ifBlank { "Custom model" } },
                                 cleanUrl,
                                 cleanModel,
                                 cleanKey,
                                 effort,
-                                if (isSub) "subscription_oauth" else "api_key",
-                                if (isSub) selectedSub.id else "",
-                                if (isSub) SolProviderGateway.PROTO_OPENAI else protocol,
+                                "api_key",
+                                "",
+                                protocol,
                                 discoveredModels,
                             )
                         },
@@ -1541,7 +1395,7 @@ internal fun OrbitAddCustomModelDialog(
                             .testTag("orbit-custom-model-save-btn"),
                     ) {
                         Text(
-                            text = if (isEditing) "保存修改并启用" else "保存并切换",
+                            text = if (isEditing) "Save changes & enable" else "Save & switch",
                             style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
                         )
                     }
@@ -1620,18 +1474,18 @@ private suspend fun probeCustomModelConnectivity(
         client.newCall(reqBuilder.build()).execute().use { resp ->
             val ms = ((System.nanoTime() - t0) / 1_000_000L).coerceAtLeast(1L)
             when {
-                resp.isSuccessful -> true to "✓ 连接成功 · ${ms} ms（$modelId）"
-                resp.code == 401 || resp.code == 403 -> false to "鉴权未通过 (HTTP ${resp.code})：请检查密钥或令牌"
-                resp.code == 404 -> false to "接口或模型不存在 (HTTP 404)：请检查 Base URL、协议与 Model ID"
-                resp.code == 429 -> false to "已连通但触发限流或余额不足 (HTTP 429 · ${ms} ms)"
-                else -> false to "服务返回异常状态 (HTTP ${resp.code} · ${ms} ms)"
+                resp.isSuccessful -> true to "\u2713 Connected \u00b7 ${ms} ms ($modelId)"
+                resp.code == 401 || resp.code == 403 -> false to "Authentication failed (HTTP ${resp.code}): check the key or token"
+                resp.code == 404 -> false to "Endpoint or model not found (HTTP 404): check the Base URL, protocol & Model ID"
+                resp.code == 429 -> false to "Connected but rate-limited or out of balance (HTTP 429 \u00b7 ${ms} ms)"
+                else -> false to "Service returned an error status (HTTP ${resp.code} \u00b7 ${ms} ms)"
             }
         }
     }.getOrElse { err ->
         val safeReason = sanitizeSecretFromMessage(err.message.orEmpty(), apiKey)
             .ifBlank { err.javaClass.simpleName }
             .take(96)
-        false to "网络连接失败：$safeReason"
+        false to "Network connection failed: $safeReason"
     }
 }
 

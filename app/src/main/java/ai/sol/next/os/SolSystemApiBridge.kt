@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.os
 
@@ -69,7 +70,7 @@ class SolSystemApiBridge(
             val ms = ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
             return@withContext DirectSystemApiOutcome(
                 title = domains.joinToString(" + ", transform = ::domainLabel),
-                summary = "$body\n（Android 本机读取 · ${ms}ms）",
+                summary = "$body\n(Read on-device on Android · ${ms}ms)",
                 domains = domains,
                 elapsedMs = ms,
             )
@@ -79,7 +80,7 @@ class SolSystemApiBridge(
         if (COMPOUND_SPLIT_REGEX.containsMatchIn(raw)) return@withContext null
         tryDirectSingle(raw)?.let { (title, summary, resolvedDomains) ->
             val ms = ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
-            DirectSystemApiOutcome(title, "$summary（Android 系统底层接口直操 · ${ms}ms）", resolvedDomains, ms)
+            DirectSystemApiOutcome(title, "$summary(direct Android system low-level interface · ${ms}ms)", resolvedDomains, ms)
         }
     }
 
@@ -87,7 +88,7 @@ class SolSystemApiBridge(
         // -1A. Zero-UI Notification RemoteInput Instant Reply (15ms, 0 LLM, 0 screen open!)
         parseDirectNotificationReply(raw)?.let { (sender, msg) ->
             ai.sol.next.personal.SolNoticeListenerService.replyToNotification(app, sender, msg)?.let { out ->
-                return Triple("通知零界面直回 → $sender", out, listOf("notification_reply"))
+                return Triple("Zero-UI notification reply → $sender", out, listOf("notification_reply"))
             }
         }
 
@@ -95,31 +96,31 @@ class SolSystemApiBridge(
         if (OTP_DIRECT_QUERY_REGEX.containsMatchIn(raw)) {
             val otpOut = zeroGui.readOtpUnified()
             if (otpOut.startsWith("✓")) {
-                return Triple("验证码直读", otpOut, listOf("otp"))
+                return Triple("OTP direct read", otpOut, listOf("otp"))
             }
         }
 
         // -1C. Zero-GUI ContentProvider Direct Reads (Contacts / Calendar / SMS — 100% offline, 0 LLM, 0 UI!)
         parseDirectContactQuery(raw)?.let { nameQ ->
             val out = zeroGui.queryContacts(nameQ)
-            if (out.startsWith("✓")) return Triple("零界面直查通讯录", out, listOf("contacts"))
+            if (out.startsWith("✓")) return Triple("Zero-UI contacts lookup", out, listOf("contacts"))
         }
         if (CALENDAR_DIRECT_QUERY_REGEX.containsMatchIn(raw)) {
             val days = if (raw.contains("本周") || raw.contains("一周") || raw.contains("这周")) 7 else 3
             val out = zeroGui.queryCalendarEvents(daysAhead = days)
-            if (out.startsWith("✓") || out.contains("暂无日历日程")) {
-                return Triple("零界面直查日程", out, listOf("calendar"))
+            if (out.startsWith("✓") || out.contains("No calendar events")) {
+                return Triple("Zero-UI calendar lookup", out, listOf("calendar"))
             }
         }
         if (SMS_DIRECT_QUERY_REGEX.containsMatchIn(raw)) {
             val out = zeroGui.readRecentSms()
-            if (out.startsWith("✓")) return Triple("零界面直读短信", out, listOf("sms"))
+            if (out.startsWith("✓")) return Triple("Zero-UI SMS read", out, listOf("sms"))
         }
 
         // 0. Direct OS switches, hardware controls, lock screen, timer, built-in assistant
         parseDirectSystemOperation(raw)?.let { (action, value, title) ->
             val res = control(action, value)
-            if (!res.startsWith("需要") && !res.startsWith("不支持") && !res.startsWith("未找到")) {
+            if (!res.startsWith("Needs") && !res.startsWith("Unsupported") && !res.startsWith("Not found")) {
                 return Triple(title, res, listOf("control"))
             }
         }
@@ -141,7 +142,7 @@ class SolSystemApiBridge(
 
         parseDirectAudioControl(raw)?.let { (action, value, title) ->
             val res = control(action, value)
-            if (res.startsWith("已")) return Triple(title, res, listOf("audio"))
+            if (!res.startsWith("System") && !res.startsWith("Unsupported")) return Triple(title, res, listOf("audio"))
         }
         return null
     }
@@ -159,32 +160,32 @@ class SolSystemApiBridge(
     suspend fun control(action: String, value: Int? = null): String = withContext(Dispatchers.IO) {
         val act = action.trim().lowercase(Locale.ROOT)
         when (act) {
-            "wifi_on" -> runShellToggle("svc wifi enable", "已通过系统底层接口开启 Wi-Fi")
-            "wifi_off" -> runShellToggle("svc wifi disable", "已通过系统底层接口关闭 Wi-Fi")
+            "wifi_on" -> runShellToggle("svc wifi enable", "Enabled Wi-Fi via the system low-level interface")
+            "wifi_off" -> runShellToggle("svc wifi disable", "Disabled Wi-Fi via the system low-level interface")
             "bluetooth_on" -> runShellToggleWithFallback(
                 primaryCmd = "cmd bluetooth_manager enable",
                 fallbackCmd = "svc bluetooth enable",
-                successMsg = "已通过系统底层接口开启蓝牙",
+                successMsg = "Enabled Bluetooth via the system low-level interface",
             )
             "bluetooth_off" -> runShellToggleWithFallback(
                 primaryCmd = "cmd bluetooth_manager disable",
                 fallbackCmd = "svc bluetooth disable",
-                successMsg = "已通过系统底层接口关闭蓝牙",
+                successMsg = "Disabled Bluetooth via the system low-level interface",
             )
-            "data_on" -> runShellToggle("svc data enable", "已通过系统底层接口开启移动数据")
-            "data_off" -> runShellToggle("svc data disable", "已通过系统底层接口关闭移动数据")
-            "airplane_on" -> runShellToggle("cmd connectivity airplane-mode enable", "已通过系统底层接口开启飞行模式")
-            "airplane_off" -> runShellToggle("cmd connectivity airplane-mode disable", "已通过系统底层接口关闭飞行模式")
-            "dark_mode_on" -> runShellToggle("cmd uimode night yes", "已通过系统底层接口切换为深色模式")
-            "dark_mode_off" -> runShellToggle("cmd uimode night no", "已通过系统底层接口切换为浅色模式")
-            "dnd_on" -> runShellToggle("cmd notification set_dnd on", "已通过系统底层接口开启免打扰模式")
-            "dnd_off" -> runShellToggle("cmd notification set_dnd off", "已通过系统底层接口关闭免打扰模式")
-            "power_saver_on" -> runShellToggle("settings put global low_power 1", "已通过系统底层接口开启省电模式")
-            "power_saver_off" -> runShellToggle("settings put global low_power 0", "已通过系统底层接口关闭省电模式")
-            "auto_rotate_on" -> writeSystemSettingOrShell(Settings.System.ACCELEROMETER_ROTATION, 1, "settings put system accelerometer_rotation 1", "已通过系统底层接口开启屏幕自动旋转")
-            "auto_rotate_off" -> writeSystemSettingOrShell(Settings.System.ACCELEROMETER_ROTATION, 0, "settings put system accelerometer_rotation 0", "已通过系统底层接口关闭屏幕自动旋转")
-            "auto_brightness_on" -> writeSystemSettingOrShell(Settings.System.SCREEN_BRIGHTNESS_MODE, 1, "settings put system screen_brightness_mode 1", "已通过系统底层接口开启自动亮度")
-            "auto_brightness_off" -> writeSystemSettingOrShell(Settings.System.SCREEN_BRIGHTNESS_MODE, 0, "settings put system screen_brightness_mode 0", "已通过系统底层接口切换为手动亮度")
+            "data_on" -> runShellToggle("svc data enable", "Enabled mobile data via the system low-level interface")
+            "data_off" -> runShellToggle("svc data disable", "Disabled mobile data via the system low-level interface")
+            "airplane_on" -> runShellToggle("cmd connectivity airplane-mode enable", "Enabled airplane mode via the system low-level interface")
+            "airplane_off" -> runShellToggle("cmd connectivity airplane-mode disable", "Disabled airplane mode via the system low-level interface")
+            "dark_mode_on" -> runShellToggle("cmd uimode night yes", "Switched to dark mode via the system low-level interface")
+            "dark_mode_off" -> runShellToggle("cmd uimode night no", "Switched to light mode via the system low-level interface")
+            "dnd_on" -> runShellToggle("cmd notification set_dnd on", "Enabled Do Not Disturb via the system low-level interface")
+            "dnd_off" -> runShellToggle("cmd notification set_dnd off", "Disabled Do Not Disturb via the system low-level interface")
+            "power_saver_on" -> runShellToggle("settings put global low_power 1", "Enabled battery saver via the system low-level interface")
+            "power_saver_off" -> runShellToggle("settings put global low_power 0", "Disabled battery saver via the system low-level interface")
+            "auto_rotate_on" -> writeSystemSettingOrShell(Settings.System.ACCELEROMETER_ROTATION, 1, "settings put system accelerometer_rotation 1", "Enabled auto-rotate via the system low-level interface")
+            "auto_rotate_off" -> writeSystemSettingOrShell(Settings.System.ACCELEROMETER_ROTATION, 0, "settings put system accelerometer_rotation 0", "Disabled auto-rotate via the system low-level interface")
+            "auto_brightness_on" -> writeSystemSettingOrShell(Settings.System.SCREEN_BRIGHTNESS_MODE, 1, "settings put system screen_brightness_mode 1", "Enabled auto-brightness via the system low-level interface")
+            "auto_brightness_off" -> writeSystemSettingOrShell(Settings.System.SCREEN_BRIGHTNESS_MODE, 0, "settings put system screen_brightness_mode 0", "Switched to manual brightness via the system low-level interface")
             "brightness_set" -> {
                 val pct = (value ?: 60).coerceIn(1, 100)
                 val rawVal = (pct * 255.0 / 100.0).roundToInt().coerceIn(1, 255)
@@ -192,17 +193,17 @@ class SolSystemApiBridge(
                     runCatching {
                         Settings.System.putInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
                         Settings.System.putInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS, rawVal)
-                        "已通过系统 Settings.System 原生接口将屏幕亮度设为 $pct%"
+                        "Set screen brightness to $pct% via the system Settings.System native interface"
                     }.getOrElse {
                         runShellToggle(
                             "settings put system screen_brightness_mode 0 && settings put system screen_brightness $rawVal",
-                            "已通过系统底层接口将屏幕亮度设为 $pct%",
+                            "Set screen brightness to $pct% via the system low-level interface",
                         )
                     }
                 } else {
                     runShellToggle(
                         "settings put system screen_brightness_mode 0 && settings put system screen_brightness $rawVal",
-                        "已通过系统底层接口将屏幕亮度设为 $pct%",
+                        "Set screen brightness to $pct% via the system low-level interface",
                     )
                 }
             }
@@ -219,8 +220,8 @@ class SolSystemApiBridge(
                 when {
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
                         SolOsAccessibilityService.instance?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) == true ->
-                        "已通过系统无障碍全局锁屏接口立即锁屏"
-                    else -> runShellToggle("input keyevent 26", "已通过系统底层按键接口锁屏")
+                        "Locked the screen immediately via the system Accessibility global lock interface"
+                    else -> runShellToggle("input keyevent 26", "Locked the screen via the system low-level key interface")
                 }
             }
             "torch_on", "flashlight_on" -> toggleTorch(true)
@@ -228,17 +229,17 @@ class SolSystemApiBridge(
             "assist", "system_assistant" -> launchBuiltInSystemAssistant()
             "quick_settings" -> {
                 val ok = SolOsAccessibilityService.instance?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS) == true
-                if (ok) "已复用系统无障碍接口展开快捷设置面板" else "需要开启无障碍服务以展开快捷设置面板"
+                if (ok) "Expanded the Quick Settings panel via the system Accessibility interface" else "Needs Accessibility service to expand the Quick Settings panel"
             }
             "notifications_shade" -> {
                 val ok = SolOsAccessibilityService.instance?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS) == true
-                if (ok) "已复用系统无障碍接口展开通知栏" else "需要开启无障碍服务以展开通知栏"
+                if (ok) "Expanded the notification shade via the system Accessibility interface" else "Needs Accessibility service to expand the notification shade"
             }
             "timer_seconds" -> setDirectClockTimer((value ?: 60).coerceIn(1, 86_400))
             "clipboard_read" -> readClipboard()
             else -> runCatching { controlAudio(act, value) }.getOrElse {
-                if (it is SecurityException) "系统拒绝调整音量/响铃模式（可能处于免打扰），该功能已在精简权限版中受限"
-                else "系统音量控制异常：${it.javaClass.simpleName}"
+                if (it is SecurityException) "System refused to adjust volume/ringer mode (possibly in Do Not Disturb) — this feature is limited in the reduced-permission build"
+                else "System volume control error: ${it.javaClass.simpleName}"
             }
         }
     }
@@ -252,22 +253,22 @@ class SolSystemApiBridge(
     }
 
     private fun runShellToggle(cmd: String, successMsg: String): String {
-        val res = shellRunner(cmd) ?: return "需要开启无线调试/后台助手以执行底层系统开关（$cmd）"
+        val res = shellRunner(cmd) ?: return "Needs wireless debugging / the background assistant to run low-level system toggles ($cmd)"
         return if (res.first == 0) successMsg
-        else "系统底层指令返回码 ${res.first}：${res.second.take(120)}"
+        else "System low-level command exit code ${res.first}: ${res.second.take(120)}"
     }
 
     private fun runShellToggleWithFallback(primaryCmd: String, fallbackCmd: String, successMsg: String): String {
-        val res = shellRunner(primaryCmd) ?: return "需要开启无线调试/后台助手以执行底层系统开关（$primaryCmd）"
+        val res = shellRunner(primaryCmd) ?: return "Needs wireless debugging / the background assistant to run low-level system toggles ($primaryCmd)"
         if (res.first == 0) return successMsg
         val fb = shellRunner(fallbackCmd)
         return if (fb != null && fb.first == 0) successMsg
-        else "系统底层指令返回码 ${res.first}：${res.second.take(120)}"
+        else "System low-level command exit code ${res.first}: ${res.second.take(120)}"
     }
 
     private fun controlAudio(act: String, value: Int?): String {
         val am = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            ?: return "系统 AudioManager 不可用"
+            ?: return "System AudioManager unavailable"
         val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         return when (act) {
             "volume_up" -> {
@@ -275,37 +276,37 @@ class SolSystemApiBridge(
                 val step = ((value ?: 15).coerceIn(5, 50) * maxVol / 100.0).roundToInt().coerceAtLeast(1)
                 val next = (cur + step).coerceAtMost(maxVol)
                 am.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
-                "已调高媒体音量至 ${(next * 100f / maxVol).roundToInt()}%（$next/$maxVol）"
+                "Raised media volume to ${(next * 100f / maxVol).roundToInt()}% ($next/$maxVol)"
             }
             "volume_down" -> {
                 val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
                 val step = ((value ?: 15).coerceIn(5, 50) * maxVol / 100.0).roundToInt().coerceAtLeast(1)
                 val next = (cur - step).coerceAtLeast(0)
                 am.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
-                "已调低媒体音量至 ${(next * 100f / maxVol).roundToInt()}%（$next/$maxVol）"
+                "Lowered media volume to ${(next * 100f / maxVol).roundToInt()}% ($next/$maxVol)"
             }
             "volume_set" -> {
                 val pct = (value ?: 50).coerceIn(0, 100)
                 val next = (pct * maxVol / 100.0).roundToInt().coerceIn(0, maxVol)
                 am.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
-                "已将媒体音量设为 ${pct}%（$next/$maxVol）"
+                "Set media volume to ${pct}% ($next/$maxVol)"
             }
             "mute" -> {
                 am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
                 runCatching { am.ringerMode = AudioManager.RINGER_MODE_SILENT }
-                "已静音并切换静音模式"
+                "Muted and switched to silent mode"
             }
             "unmute", "ringer_normal" -> {
                 runCatching { am.ringerMode = AudioManager.RINGER_MODE_NORMAL }
                 val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
                 if (cur == 0) am.setStreamVolume(AudioManager.STREAM_MUSIC, (maxVol * 0.5f).roundToInt().coerceAtLeast(1), 0)
-                "已恢复响铃模式（媒体音量 ${(am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100f / maxVol).roundToInt()}%）"
+                "Restored ring mode (media volume ${(am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100f / maxVol).roundToInt()}%)"
             }
             "vibrate" -> {
                 runCatching { am.ringerMode = AudioManager.RINGER_MODE_VIBRATE }
-                "已切换为振动模式"
+                "Switched to vibrate mode"
             }
-            else -> "不支持的系统底层控制指令：$act"
+            else -> "Unsupported system control command: $act"
         }
     }
 
@@ -333,7 +334,7 @@ class SolSystemApiBridge(
         }.getOrDefault(false)
         if (!ok) return null
         val hhmm = String.format(Locale.US, "%02d:%02d", hour, minute)
-        return "设置闹钟 $hhmm" to "已直接调用系统 AlarmClock 接口创建 $hhmm 闹钟（跳过冗余界面）"
+        return "Set alarm $hhmm" to "Created a $hhmm alarm directly via the system AlarmClock interface (skipped extra screens)"
     }
 
     private fun parseDirectDeepLinkIntent(raw: String): Pair<String, String>? {
@@ -345,7 +346,7 @@ class SolSystemApiBridge(
                     app.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$num")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     true
                 }.getOrDefault(false)
-                if (ok) return "拨号 $num" to "已通过系统 ACTION_DIAL 接口调起拨号盘 ($num)"
+                if (ok) return "Dial $num" to "Opened the dialer via the system ACTION_DIAL interface ($num)"
             }
         }
         val navMatch = Regex("^(?:请|帮我)?(?:导航到|地图搜索|高德地图搜|百度地图搜)(.{2,30}?)[。！!]?$").find(raw)
@@ -356,7 +357,7 @@ class SolSystemApiBridge(
                 app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$encoded")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 true
             }.getOrDefault(false)
-            if (ok) return "地图直达 $place" to "已通过系统 geo Deep-Link 接口直达地图定位「$place」"
+            if (ok) return "Map direct: $place" to "Jumped straight to the map location "$place" via the system geo Deep-Link interface"
         }
         val urlMatch = Regex("^(?:请|帮我)?(?:打开网址|访问网址|打开网页|访问)\\s*(https?://\\S+|[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}(?:/\\S*)?)[。！!]?$", RegexOption.IGNORE_CASE).find(raw)
         if (urlMatch != null) {
@@ -366,7 +367,7 @@ class SolSystemApiBridge(
                 app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fullUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 true
             }.getOrDefault(false)
-            if (ok) return "打开网页" to "已通过系统 ACTION_VIEW 接口直达 $fullUrl"
+            if (ok) return "Open web page" to "Opened $fullUrl directly via the system ACTION_VIEW interface"
         }
         return null
     }
@@ -380,33 +381,33 @@ class SolSystemApiBridge(
                 if (pkg != null && pkg.first != app.packageName && SAFE_PACKAGE_NAME_REGEX.matches(pkg.first)) {
                     val res = shellRunner("am force-stop ${pkg.first}")
                     if (res != null && res.first == 0) {
-                        return "强制关闭 ${pkg.second}" to "已通过系统 am force-stop 接口关闭「${pkg.second}」(${pkg.first})"
+                        return "Force-stop ${pkg.second}" to "Closed "${pkg.second}" via the system am force-stop interface (${pkg.first})"
                     }
                 }
             }
         }
 
         val settingsMap = mapOf(
-            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?(?:wifi|wi-fi|wlan|网络)设置(?:页面?)?[。！!]?$", RegexOption.IGNORE_CASE) to (Settings.ACTION_WIFI_SETTINGS to "Wi-Fi 设置"),
-            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?蓝牙设置(?:页面?)?[。！!]?$") to (Settings.ACTION_BLUETOOTH_SETTINGS to "蓝牙设置"),
-            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?电池设置(?:页面?)?[。！!]?$") to (Intent.ACTION_POWER_USAGE_SUMMARY to "电池设置"),
-            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?存储设置(?:页面?)?[。！!]?$") to (Settings.ACTION_INTERNAL_STORAGE_SETTINGS to "存储设置"),
-            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?显示设置(?:页面?)?[。！!]?$") to (Settings.ACTION_DISPLAY_SETTINGS to "显示设置"),
-            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?声音设置(?:页面?)?[。！!]?$") to (Settings.ACTION_SOUND_SETTINGS to "声音设置"),
-            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?(?:应用管理|应用列表|应用设置)(?:页面?)?[。！!]?$") to (Settings.ACTION_APPLICATION_SETTINGS to "应用管理"),
-            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?(?:通知设置|通知管理)(?:页面?)?[。！!]?$") to (Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS to "通知设置"),
-            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?设置(?:首页|页面?)?[。！!]?$") to (Settings.ACTION_SETTINGS to "系统设置"),
+            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?(?:wifi|wi-fi|wlan|网络)设置(?:页面?)?[。！!]?$", RegexOption.IGNORE_CASE) to (Settings.ACTION_WIFI_SETTINGS to "Wi-Fi settings"),
+            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?蓝牙设置(?:页面?)?[。！!]?$") to (Settings.ACTION_BLUETOOTH_SETTINGS to "Bluetooth settings"),
+            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?电池设置(?:页面?)?[。！!]?$") to (Intent.ACTION_POWER_USAGE_SUMMARY to "Battery settings"),
+            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?存储设置(?:页面?)?[。！!]?$") to (Settings.ACTION_INTERNAL_STORAGE_SETTINGS to "Storage settings"),
+            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?显示设置(?:页面?)?[。！!]?$") to (Settings.ACTION_DISPLAY_SETTINGS to "Display settings"),
+            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?声音设置(?:页面?)?[。！!]?$") to (Settings.ACTION_SOUND_SETTINGS to "Sound settings"),
+            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?(?:应用管理|应用列表|应用设置)(?:页面?)?[。！!]?$") to (Settings.ACTION_APPLICATION_SETTINGS to "App management"),
+            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?(?:通知设置|通知管理)(?:页面?)?[。！!]?$") to (Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS to "Notification settings"),
+            Regex("^(?:请|帮我)?(?:打开|进入)(?:系统)?设置(?:首页|页面?)?[。！!]?$") to (Settings.ACTION_SETTINGS to "System settings"),
         )
         for ((rx, pair) in settingsMap) {
             if (rx.matches(raw)) {
                 val (act, label) = pair
                 val bgOk = launchUriPreferringBg?.invoke(act, null) == true
-                if (bgOk) return "打开 $label" to "已在后台虚拟屏通过系统 Intent 接口直达「$label」"
+                if (bgOk) return "Open $label" to "Jumped straight to "$label" on the background virtual display via the system Intent interface"
                 val ok = runCatching {
                     app.startActivity(Intent(act).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     true
                 }.getOrDefault(false)
-                if (ok) return "打开 $label" to "已通过系统 Intent 接口直接打开「$label」"
+                if (ok) return "Open $label" to "Opened "$label" directly via the system Intent interface"
             }
         }
 
@@ -420,13 +421,13 @@ class SolSystemApiBridge(
                 if (resolved != null) {
                     val bgMsg = launchAppPreferringBg?.invoke(resolved.first)
                     if (!bgMsg.isNullOrBlank()) {
-                        return "启动 ${resolved.second}" to bgMsg
+                        return "Launch ${resolved.second}" to bgMsg
                     }
                     val intent = app.packageManager.getLaunchIntentForPackage(resolved.first)
                     if (intent != null) {
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         val ok = runCatching { app.startActivity(intent); true }.getOrDefault(false)
-                        if (ok) return "启动 ${resolved.second}" to "已通过系统 PackageManager 接口直接启动「${resolved.second}」(${resolved.first})"
+                        if (ok) return "Launch ${resolved.second}" to "Launched "${resolved.second}" directly via the system PackageManager interface (${resolved.first})"
                     }
                 }
             }
@@ -436,13 +437,13 @@ class SolSystemApiBridge(
 
     private fun toggleTorch(on: Boolean): String = runCatching {
         val cam = app.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
-            ?: return "设备不支持 CameraManager 手电筒接口"
+            ?: return "Device does not support the CameraManager flashlight interface"
         val id = cam.cameraIdList.firstOrNull { cid ->
             cam.getCameraCharacteristics(cid).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-        } ?: return "当前设备未检测到闪光灯硬件"
+        } ?: return "No flash hardware detected on this device"
         cam.setTorchMode(id, on)
-        if (on) "已通过系统底层 CameraManager 接口打开手电筒" else "已通过系统底层 CameraManager 接口关闭手电筒"
-    }.getOrElse { "手电筒控制异常：${it.javaClass.simpleName}" }
+        if (on) "Turned the flashlight on via the system CameraManager interface" else "Turned the flashlight off via the system CameraManager interface"
+    }.getOrElse { "Flashlight control error: ${it.javaClass.simpleName}" }
 
     private fun launchBuiltInSystemAssistant(): String = runCatching {
         val actions = listOf(Intent.ACTION_VOICE_COMMAND, Intent.ACTION_ASSIST)
@@ -451,12 +452,12 @@ class SolSystemApiBridge(
             val resolved = app.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
             if (resolved != null && resolved.activityInfo?.packageName != app.packageName) {
                 app.startActivity(intent)
-                val label = runCatching { resolved.loadLabel(app.packageManager).toString() }.getOrDefault("系统自带 AI 助手")
-                return "已复用手机系统接口直达「$label」($act)"
+                val label = runCatching { resolved.loadLabel(app.packageManager).toString() }.getOrDefault("Built-in system AI assistant")
+                return "Jumped straight to "$label" ($act) via the phone system interface"
             }
         }
-        "未检测到手机自带系统语音助手组件"
-    }.getOrElse { "调用系统自带助手异常：${it.javaClass.simpleName}" }
+        "No built-in system voice assistant component detected"
+    }.getOrElse { "Error calling the built-in system assistant: ${it.javaClass.simpleName}" }
 
     private fun setDirectClockTimer(seconds: Int): String = runCatching {
         val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
@@ -465,64 +466,64 @@ class SolSystemApiBridge(
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         app.startActivity(intent)
-        val label = if (seconds >= 60 && seconds % 60 == 0) "${seconds / 60} 分钟" else "${seconds} 秒"
-        "已直接调用手机系统时钟接口创建 $label 倒计时（跳过冗余界面）"
-    }.getOrElse { "调用系统时钟倒计时接口失败：${it.javaClass.simpleName}" }
+        val label = if (seconds >= 60 && seconds % 60 == 0) "${seconds / 60} min" else "${seconds} s"
+        "Created a $label countdown directly via the phone system clock interface (skipped extra screens)"
+    }.getOrElse { "Failed to call the system clock countdown interface: ${it.javaClass.simpleName}" }
 
     private fun readClipboard(): String = runCatching {
         val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         val txt = cm?.primaryClip?.getItemAt(0)?.coerceToText(app)?.toString()?.trim().orEmpty()
-        if (txt.isBlank()) "系统剪贴板当前为空或受后台隐私保护限制" else "当前剪贴板内容：${txt.take(240)}"
-    }.getOrElse { "剪贴板读取异常" }
+        if (txt.isBlank()) "System clipboard is empty or restricted by background privacy protection" else "Current clipboard content: ${txt.take(240)}"
+    }.getOrElse { "Clipboard read error" }
 
     private fun parseDirectSystemOperation(raw: String): Triple<String, Int?, String>? {
         val brightMatch = Regex("^(?:请|帮我)?(?:把|将)?(?:屏幕)?亮度(?:调到|设为|设置为|调整到|调至)\\s*(\\d{1,3})%?[。！!]?$").find(raw)
         if (brightMatch != null) {
             val pct = brightMatch.groupValues[1].toIntOrNull()?.coerceIn(1, 100) ?: return null
-            return Triple("brightness_set", pct, "亮度设为 $pct%")
+            return Triple("brightness_set", pct, "Brightness set to $pct%")
         }
         val minMatch = Regex("^(?:请|帮我)?(?:设|设置|定|开启|来)一个?\\s*(\\d{1,3})\\s*分钟(?:的)?(?:倒计时|计时器)[。！!]?$").find(raw)
         if (minMatch != null) {
             val mins = minMatch.groupValues[1].toIntOrNull()?.coerceIn(1, 720) ?: return null
-            return Triple("timer_seconds", mins * 60, "原生倒计时 ${mins}分钟")
+            return Triple("timer_seconds", mins * 60, "Native countdown ${mins} min")
         }
         val secMatch = Regex("^(?:请|帮我)?(?:设|设置|定|开启|来)一个?\\s*(\\d{1,4})\\s*秒(?:的)?(?:倒计时|计时器)[。！!]?$").find(raw)
         if (secMatch != null) {
             val secs = secMatch.groupValues[1].toIntOrNull()?.coerceIn(1, 86_400) ?: return null
-            return Triple("timer_seconds", secs, "原生倒计时 ${secs}秒")
+            return Triple("timer_seconds", secs, "Native countdown ${secs} s")
         }
         return when {
-            Regex("^(?:请|帮我)?(?:打开|开启)(?:wifi|wi-fi|wlan|无线网络)[。！!]?$", RegexOption.IGNORE_CASE).matches(raw) -> Triple("wifi_on", null, "开启 Wi-Fi")
-            Regex("^(?:请|帮我)?(?:关闭|关掉)(?:wifi|wi-fi|wlan|无线网络)[。！!]?$", RegexOption.IGNORE_CASE).matches(raw) -> Triple("wifi_off", null, "关闭 Wi-Fi")
-            Regex("^(?:请|帮我)?(?:打开|开启)蓝牙[。！!]?$").matches(raw) -> Triple("bluetooth_on", null, "开启蓝牙")
-            Regex("^(?:请|帮我)?(?:关闭|关掉)蓝牙[。！!]?$").matches(raw) -> Triple("bluetooth_off", null, "关闭蓝牙")
-            Regex("^(?:请|帮我)?(?:打开|开启)(?:移动数据|流量|蜂窝网络)[。！!]?$").matches(raw) -> Triple("data_on", null, "开启移动数据")
-            Regex("^(?:请|帮我)?(?:关闭|关掉)(?:移动数据|流量|蜂窝网络)[。！!]?$").matches(raw) -> Triple("data_off", null, "关闭移动数据")
-            Regex("^(?:请|帮我)?(?:打开|开启)飞行模式[。！!]?$").matches(raw) -> Triple("airplane_on", null, "开启飞行模式")
-            Regex("^(?:请|帮我)?(?:关闭|关掉)飞行模式[。！!]?$").matches(raw) -> Triple("airplane_off", null, "关闭飞行模式")
-            Regex("^(?:请|帮我)?(?:打开|开启|切到|切换为?)(?:深色模式|暗黑模式|夜间模式)[。！!]?$").matches(raw) -> Triple("dark_mode_on", null, "开启深色模式")
-            Regex("^(?:请|帮我)?(?:关闭|关掉)(?:深色模式|暗黑模式|夜间模式)[。！!]?$").matches(raw) -> Triple("dark_mode_off", null, "切换浅色模式")
-            Regex("^(?:请|帮我)?(?:打开|开启|切到|切换为?)(?:浅色模式|日间模式|亮色模式)[。！!]?$").matches(raw) -> Triple("dark_mode_off", null, "切换浅色模式")
-            Regex("^(?:请|帮我)?(?:打开|开启)免打扰(?:模式)?[。！!]?$").matches(raw) -> Triple("dnd_on", null, "开启免打扰")
-            Regex("^(?:请|帮我)?(?:关闭|关掉)免打扰(?:模式)?[。！!]?$").matches(raw) -> Triple("dnd_off", null, "关闭免打扰")
-            Regex("^(?:请|帮我)?(?:打开|开启)省电模式[。！!]?$").matches(raw) -> Triple("power_saver_on", null, "开启省电模式")
-            Regex("^(?:请|帮我)?(?:关闭|关掉)省电模式[。！!]?$").matches(raw) -> Triple("power_saver_off", null, "关闭省电模式")
-            Regex("^(?:请|帮我)?(?:打开|开启)自动旋转[。！!]?$").matches(raw) -> Triple("auto_rotate_on", null, "开启自动旋转")
-            Regex("^(?:请|帮我)?(?:关闭|关掉)自动旋转[。！!]?$").matches(raw) -> Triple("auto_rotate_off", null, "关闭自动旋转")
-            Regex("^(?:请|帮我)?(?:把)?(?:屏幕)?亮度(?:调高|调亮|加大|升高)(?:一点)?[。！!]?$").matches(raw) -> Triple("brightness_up", null, "调高亮度")
-            Regex("^(?:请|帮我)?(?:把)?(?:屏幕)?亮度(?:调低|调暗|减小|降低)(?:一点)?[。！!]?$").matches(raw) -> Triple("brightness_down", null, "调低亮度")
-            Regex("^(?:请|帮我)?(?:把)?(?:屏幕)?亮度(?:调到最高|最亮|拉满)[。！!]?$").matches(raw) -> Triple("brightness_set", 100, "亮度设为 100%")
-            Regex("^(?:请|帮我)?(?:打开|开启)自动亮度[。！!]?$").matches(raw) -> Triple("auto_brightness_on", null, "开启自动亮度")
-            Regex("^(?:请|帮我)?(?:关闭|关掉)自动亮度[。！!]?$").matches(raw) -> Triple("auto_brightness_off", null, "关闭自动亮度")
-            Regex("^(?:请|帮我)?(?:打开|开启)手电筒[。！!]?$").matches(raw) -> Triple("torch_on", null, "打开手电筒")
-            Regex("^(?:请|帮我)?(?:关闭|关掉)手电筒[。！!]?$").matches(raw) -> Triple("torch_off", null, "关闭手电筒")
-            Regex("^(?:请|帮我)?(?:立即)?(?:锁屏|锁定屏幕)[。！!]?$").matches(raw) -> Triple("lock_screen", null, "立即锁屏")
+            Regex("^(?:请|帮我)?(?:打开|开启)(?:wifi|wi-fi|wlan|无线网络)[。！!]?$", RegexOption.IGNORE_CASE).matches(raw) -> Triple("wifi_on", null, "Turn on Wi-Fi")
+            Regex("^(?:请|帮我)?(?:关闭|关掉)(?:wifi|wi-fi|wlan|无线网络)[。！!]?$", RegexOption.IGNORE_CASE).matches(raw) -> Triple("wifi_off", null, "Turn off Wi-Fi")
+            Regex("^(?:请|帮我)?(?:打开|开启)蓝牙[。！!]?$").matches(raw) -> Triple("bluetooth_on", null, "Turn on Bluetooth")
+            Regex("^(?:请|帮我)?(?:关闭|关掉)蓝牙[。！!]?$").matches(raw) -> Triple("bluetooth_off", null, "Turn off Bluetooth")
+            Regex("^(?:请|帮我)?(?:打开|开启)(?:移动数据|流量|蜂窝网络)[。！!]?$").matches(raw) -> Triple("data_on", null, "Turn on mobile data")
+            Regex("^(?:请|帮我)?(?:关闭|关掉)(?:移动数据|流量|蜂窝网络)[。！!]?$").matches(raw) -> Triple("data_off", null, "Turn off mobile data")
+            Regex("^(?:请|帮我)?(?:打开|开启)飞行模式[。！!]?$").matches(raw) -> Triple("airplane_on", null, "Turn on airplane mode")
+            Regex("^(?:请|帮我)?(?:关闭|关掉)飞行模式[。！!]?$").matches(raw) -> Triple("airplane_off", null, "Turn off airplane mode")
+            Regex("^(?:请|帮我)?(?:打开|开启|切到|切换为?)(?:深色模式|暗黑模式|夜间模式)[。！!]?$").matches(raw) -> Triple("dark_mode_on", null, "Turn on dark mode")
+            Regex("^(?:请|帮我)?(?:关闭|关掉)(?:深色模式|暗黑模式|夜间模式)[。！!]?$").matches(raw) -> Triple("dark_mode_off", null, "Switch to light mode")
+            Regex("^(?:请|帮我)?(?:打开|开启|切到|切换为?)(?:浅色模式|日间模式|亮色模式)[。！!]?$").matches(raw) -> Triple("dark_mode_off", null, "Switch to light mode")
+            Regex("^(?:请|帮我)?(?:打开|开启)免打扰(?:模式)?[。！!]?$").matches(raw) -> Triple("dnd_on", null, "Turn on Do Not Disturb")
+            Regex("^(?:请|帮我)?(?:关闭|关掉)免打扰(?:模式)?[。！!]?$").matches(raw) -> Triple("dnd_off", null, "Turn off Do Not Disturb")
+            Regex("^(?:请|帮我)?(?:打开|开启)省电模式[。！!]?$").matches(raw) -> Triple("power_saver_on", null, "Turn on battery saver")
+            Regex("^(?:请|帮我)?(?:关闭|关掉)省电模式[。！!]?$").matches(raw) -> Triple("power_saver_off", null, "Turn off battery saver")
+            Regex("^(?:请|帮我)?(?:打开|开启)自动旋转[。！!]?$").matches(raw) -> Triple("auto_rotate_on", null, "Turn on auto-rotate")
+            Regex("^(?:请|帮我)?(?:关闭|关掉)自动旋转[。！!]?$").matches(raw) -> Triple("auto_rotate_off", null, "Turn off auto-rotate")
+            Regex("^(?:请|帮我)?(?:把)?(?:屏幕)?亮度(?:调高|调亮|加大|升高)(?:一点)?[。！!]?$").matches(raw) -> Triple("brightness_up", null, "Raise brightness")
+            Regex("^(?:请|帮我)?(?:把)?(?:屏幕)?亮度(?:调低|调暗|减小|降低)(?:一点)?[。！!]?$").matches(raw) -> Triple("brightness_down", null, "Lower brightness")
+            Regex("^(?:请|帮我)?(?:把)?(?:屏幕)?亮度(?:调到最高|最亮|拉满)[。！!]?$").matches(raw) -> Triple("brightness_set", 100, "Brightness set to 100%")
+            Regex("^(?:请|帮我)?(?:打开|开启)自动亮度[。！!]?$").matches(raw) -> Triple("auto_brightness_on", null, "Turn on auto-brightness")
+            Regex("^(?:请|帮我)?(?:关闭|关掉)自动亮度[。！!]?$").matches(raw) -> Triple("auto_brightness_off", null, "Turn off auto-brightness")
+            Regex("^(?:请|帮我)?(?:打开|开启)手电筒[。！!]?$").matches(raw) -> Triple("torch_on", null, "Turn on flashlight")
+            Regex("^(?:请|帮我)?(?:关闭|关掉)手电筒[。！!]?$").matches(raw) -> Triple("torch_off", null, "Turn off flashlight")
+            Regex("^(?:请|帮我)?(?:立即)?(?:锁屏|锁定屏幕)[。！!]?$").matches(raw) -> Triple("lock_screen", null, "Lock screen now")
             Regex("^(?:请|帮我)?(?:呼出|打开|调用|唤醒)(?:手机自带)?(?:系统助手|语音助手|小爱同学|小布助手|蓝心小V|YOYO|Bixby)[。！!]?$", RegexOption.IGNORE_CASE).matches(raw) ->
-                Triple("assist", null, "调用手机自带助手")
+                Triple("assist", null, "Call the built-in phone assistant")
             Regex("^(?:请|帮我)?(?:展开|打开|下拉)(?:快捷设置|控制中心)[。！!]?$").matches(raw) ->
-                Triple("quick_settings", null, "展开快捷设置")
+                Triple("quick_settings", null, "Expand Quick Settings")
             Regex("^(?:请|帮我)?(?:展开|打开|下拉)通知栏[。！!]?$").matches(raw) ->
-                Triple("notifications_shade", null, "展开通知栏")
+                Triple("notifications_shade", null, "Expand notification shade")
             else -> null
         }
     }
@@ -540,15 +541,15 @@ class SolSystemApiBridge(
         "admin" -> readAdminCapabilities()
         "weekday" -> {
             val now = java.time.LocalDate.now()
-            "- **日期**：$now，${now.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.SIMPLIFIED_CHINESE)}"
+            "- **Date**: $now, ${now.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)}"
         }
-        else -> "- $domain: 未支持"
+        else -> "- $domain: unsupported"
     }
 
     private fun readAdminCapabilities(): String {
-        val writeSettings = if (Settings.System.canWrite(app)) "已授权 ✓" else "未授权"
-        val shellOk = if (shellRunner("id") != null) "uid=2000 底层特权在线 ✓" else "未连接（开启无线调试即可激活）"
-        return "- **系统特权状态**：修改系统设置 $writeSettings · 系统 Shell 助手 $shellOk"
+        val writeSettings = if (Settings.System.canWrite(app)) "Authorized ✓" else "Not authorized"
+        val shellOk = if (shellRunner("id") != null) "uid=2000 low-level privilege online ✓" else "Not connected (enable wireless debugging to activate)"
+        return "- **System privilege status**: modify system settings $writeSettings · system shell assistant $shellOk"
     }
 
     private fun readBattery(): String = runCatching {
@@ -561,28 +562,28 @@ class SolSystemApiBridge(
 
         val statusCode = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
         val statusText = when {
-            statusCode == BatteryManager.BATTERY_STATUS_CHARGING -> "充电中"
-            statusCode == BatteryManager.BATTERY_STATUS_FULL -> "已充满"
-            statusCode == BatteryManager.BATTERY_STATUS_DISCHARGING -> "未充电（使用电池中）"
-            statusCode == BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "未在充电"
-            runCatching { bm?.isCharging == true }.getOrDefault(false) -> "充电中"
-            else -> "未知"
+            statusCode == BatteryManager.BATTERY_STATUS_CHARGING -> "Charging"
+            statusCode == BatteryManager.BATTERY_STATUS_FULL -> "Fully charged"
+            statusCode == BatteryManager.BATTERY_STATUS_DISCHARGING -> "Not charging (on battery)"
+            statusCode == BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "Not charging"
+            runCatching { bm?.isCharging == true }.getOrDefault(false) -> "Charging"
+            else -> "Unknown"
         }
         val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
         val plugText = when {
-            plugged and BatteryManager.BATTERY_PLUGGED_AC != 0 -> "交流电源"
-            plugged and BatteryManager.BATTERY_PLUGGED_USB != 0 -> "USB 供电"
-            plugged and BatteryManager.BATTERY_PLUGGED_WIRELESS != 0 -> "无线充电"
+            plugged and BatteryManager.BATTERY_PLUGGED_AC != 0 -> "AC power"
+            plugged and BatteryManager.BATTERY_PLUGGED_USB != 0 -> "USB power"
+            plugged and BatteryManager.BATTERY_PLUGGED_WIRELESS != 0 -> "Wireless charging"
             else -> ""
         }
         val tempTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
-        val tempPart = if (tempTenths > -500 && tempTenths < 1200) " · 温度 ${String.format(Locale.US, "%.1f", tempTenths / 10.0)}°C" else ""
+        val tempPart = if (tempTenths > -500 && tempTenths < 1200) " · Temp ${String.format(Locale.US, "%.1f", tempTenths / 10.0)}°C" else ""
         val pm = app.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val saveMode = if (pm?.isPowerSaveMode == true) " · 省电模式已开启" else ""
+        val saveMode = if (pm?.isPowerSaveMode == true) " · Battery saver on" else ""
         val plugSuffix = if (plugText.isNotEmpty()) "（$plugText）" else ""
-        val pctStr = if (pct >= 0) "$pct%" else "未知"
-        "- **电池电量**：$pctStr · $statusText$plugSuffix$tempPart$saveMode"
-    }.getOrElse { "- **电池电量**：读取异常（${it.javaClass.simpleName}）" }
+        val pctStr = if (pct >= 0) "$pct%" else "Unknown"
+        "- **Battery**: $pctStr · $statusText$plugSuffix$tempPart$saveMode"
+    }.getOrElse { "- **Battery**: read error (${it.javaClass.simpleName})" }
 
     private fun readNetwork(): String = runCatching {
         val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -597,8 +598,8 @@ class SolSystemApiBridge(
         val transports = mutableListOf<String>()
         if (caps != null) {
             if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) transports += "Wi-Fi"
-            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) transports += "蜂窝移动网络"
-            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) transports += "以太网"
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) transports += "Cellular network"
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) transports += "Ethernet"
             if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) transports += "VPN"
         }
         val hasInternet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
@@ -613,15 +614,15 @@ class SolSystemApiBridge(
         val linkSpeed = wifiInfo?.linkSpeed?.takeIf { it > 0 }
 
         val parts = mutableListOf<String>()
-        parts += if (transports.isNotEmpty()) "已连接 ${transports.joinToString("+")}" else "当前无活跃网络连接"
-        if (validated) parts += "互联网已连通" else if (hasInternet) parts += "已接入网络"
-        parts += if (wifiEnabled) "Wi-Fi 已开启" else "Wi-Fi 已关闭"
+        parts += if (transports.isNotEmpty()) "Connected: ${transports.joinToString("+")}" else "No active network connection"
+        if (validated) parts += "Internet reachable" else if (hasInternet) parts += "Connected to a network"
+        parts += if (wifiEnabled) "Wi-Fi on" else "Wi-Fi off"
         if (rawSsid != null) parts += "SSID：$rawSsid"
-        if (linkSpeed != null) parts += "链路 ${linkSpeed} Mbps"
-        else if (downMbps != null) parts += "下行带宽约 ${downMbps} Mbps"
-        if (airplane) parts += "飞行模式已开启"
-        "- **网络状态**：${parts.joinToString(" · ")}"
-    }.getOrElse { "- **网络状态**：读取异常（${it.javaClass.simpleName}）" }
+        if (linkSpeed != null) parts += "Link ${linkSpeed} Mbps"
+        else if (downMbps != null) parts += "Downlink ~${downMbps} Mbps"
+        if (airplane) parts += "Airplane mode on"
+        "- **Network**: ${parts.joinToString(" · ")}"
+    }.getOrElse { "- **Network**: read error (${it.javaClass.simpleName})" }
 
     private fun readStorage(): String = runCatching {
         val stat = StatFs(Environment.getDataDirectory().path)
@@ -630,44 +631,44 @@ class SolSystemApiBridge(
         val usedBytes = (totalBytes - freeBytes).coerceAtLeast(0L)
         val gb = 1024.0 * 1024.0 * 1024.0
         val usedPct = (usedBytes * 100.0 / totalBytes).roundToInt()
-        "- **存储空间**：已用 ${String.format(Locale.US, "%.1f", usedBytes / gb)} GB / 总计 ${String.format(Locale.US, "%.1f", totalBytes / gb)} GB（剩余 ${String.format(Locale.US, "%.1f", freeBytes / gb)} GB · 使用率 $usedPct%）"
-    }.getOrElse { "- **存储空间**：读取异常" }
+        "- **Storage**: used ${String.format(Locale.US, "%.1f", usedBytes / gb)} GB / total ${String.format(Locale.US, "%.1f", totalBytes / gb)} GB (free ${String.format(Locale.US, "%.1f", freeBytes / gb)} GB · $usedPct% used)"
+    }.getOrElse { "- **Storage**: read error" }
 
     private fun readMemory(): String = runCatching {
         val am = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            ?: return "- **运行内存**：不可用"
+            ?: return "- **RAM**: unavailable"
         val info = ActivityManager.MemoryInfo()
         am.getMemoryInfo(info)
-        if (info.totalMem <= 0L) return "- **运行内存**：未知"
+        if (info.totalMem <= 0L) return "- **RAM**: unknown"
         val gb = 1024.0 * 1024.0 * 1024.0
         val total = info.totalMem / gb
         val avail = info.availMem / gb
         val used = (info.totalMem - info.availMem).coerceAtLeast(0L) / gb
-        val low = if (info.lowMemory) " · 内存紧张" else " · 流畅充裕"
-        "- **运行内存 (RAM)**：可用 ${String.format(Locale.US, "%.2f", avail)} GB / 总计 ${String.format(Locale.US, "%.2f", total)} GB（已用 ${String.format(Locale.US, "%.2f", used)} GB$low）"
-    }.getOrElse { "- **运行内存**：读取异常" }
+        val low = if (info.lowMemory) " · low memory" else " · plenty free"
+        "- **RAM**: free ${String.format(Locale.US, "%.2f", avail)} GB / total ${String.format(Locale.US, "%.2f", total)} GB (used ${String.format(Locale.US, "%.2f", used)} GB$low)"
+    }.getOrElse { "- **RAM**: read error" }
 
     private fun readAudio(): String = runCatching {
-        val am = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return "- **音量与声音**：不可用"
+        val am = app.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return "- **Volume & sound**: unavailable"
         fun pct(stream: Int): Int {
             val max = am.getStreamMaxVolume(stream).coerceAtLeast(1)
             return (am.getStreamVolume(stream) * 100f / max).roundToInt()
         }
         val ringer = when (am.ringerMode) {
-            AudioManager.RINGER_MODE_SILENT -> "静音"
-            AudioManager.RINGER_MODE_VIBRATE -> "振动"
-            else -> "响铃"
+            AudioManager.RINGER_MODE_SILENT -> "Silent"
+            AudioManager.RINGER_MODE_VIBRATE -> "Vibrate"
+            else -> "Ring"
         }
-        "- **声音与音量**：模式 $ringer · 媒体 ${pct(AudioManager.STREAM_MUSIC)}% · 铃声 ${pct(AudioManager.STREAM_RING)}% · 闹钟 ${pct(AudioManager.STREAM_ALARM)}%"
-    }.getOrElse { "- **声音与音量**：读取异常" }
+        "- **Sound & volume**: mode $ringer · media ${pct(AudioManager.STREAM_MUSIC)}% · ringtone ${pct(AudioManager.STREAM_RING)}% · alarm ${pct(AudioManager.STREAM_ALARM)}%"
+    }.getOrElse { "- **Sound & volume**: read error" }
 
     private fun readDisplay(): String = runCatching {
         val raw = Settings.System.getInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS, -1)
         val mode = Settings.System.getInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0)
-        val pct = if (raw in 0..255) "${(raw * 100f / 255f).roundToInt()}%" else "未知"
-        val autoText = if (mode == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC) "自动亮度已开启" else "手动亮度"
-        "- **屏幕显示**：当前亮度 $pct · $autoText"
-    }.getOrElse { "- **屏幕显示**：读取异常" }
+        val pct = if (raw in 0..255) "${(raw * 100f / 255f).roundToInt()}%" else "Unknown"
+        val autoText = if (mode == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC) "Auto-brightness on" else "Manual brightness"
+        "- **Display**: brightness $pct · $autoText"
+    }.getOrElse { "- **Display**: read error" }
 
     private fun readBluetooth(): String {
         val adapterState = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -678,31 +679,31 @@ class SolSystemApiBridge(
             null
         }
         val stateText = when (adapterState) {
-            true -> "已开启"
-            false -> "已关闭"
+            true -> "On"
+            false -> "Off"
             null -> {
                 val globalVal = runCatching {
                     Settings.Global.getInt(app.contentResolver, Settings.Global.BLUETOOTH_ON, -1)
                 }.getOrDefault(-1)
                 when {
-                    globalVal > 0 -> "已开启"
-                    globalVal == 0 -> "已关闭"
-                    else -> "设备不支持蓝牙或状态未知"
+                    globalVal > 0 -> "On"
+                    globalVal == 0 -> "Off"
+                    else -> "Device does not support Bluetooth or status unknown"
                 }
             }
         }
-        return "- **蓝牙状态**：$stateText"
+        return "- **Bluetooth**: $stateText"
     }
 
     private fun readDevice(): String =
-        "- **设备信息**：${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · 安全补丁 ${Build.VERSION.SECURITY_PATCH}"
+        "- **Device**: ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · security patch ${Build.VERSION.SECURITY_PATCH}"
 
     private fun readInstalledAppsSummary(): String = runCatching {
         val pm = app.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val count = pm.queryIntentActivities(intent, PackageManager.MATCH_ALL).size
-        "- **已安装应用**：共检测到 $count 个可启动应用"
-    }.getOrElse { "- **已安装应用**：读取异常" }
+        "- **Installed apps**: $count launchable apps detected"
+    }.getOrElse { "- **Installed apps**: read error" }
 
     private fun parseDirectAudioControl(raw: String): Triple<String, Int?, String>? {
         val lower = raw.lowercase(Locale.ROOT)
@@ -710,23 +711,23 @@ class SolSystemApiBridge(
         val setMatch = Regex("^(?:请|帮我)?(?:把|将)?(?:媒体)?音量(?:调到|设为|设置为|调整到|调至)\\s*(\\d{1,3})%?[。！!]?$").matchEntire(raw)
         if (setMatch != null) {
             val pct = setMatch.groupValues[1].toIntOrNull()?.coerceIn(0, 100) ?: return null
-            return Triple("volume_set", pct, "设置音量 $pct%")
+            return Triple("volume_set", pct, "Set volume $pct%")
         }
         return when {
             Regex("^(?:请|帮我)?(?:把手机|手机)?(?:开启|设为|切到|切换为?)?静音(?:模式)?[。！!]?$").matches(raw) ->
-                Triple("mute", null, "一键静音")
+                Triple("mute", null, "Mute in one tap")
             Regex("^(?:请|帮我)?(?:取消静音|恢复响铃|打开声音|恢复声音)[。！!]?$").matches(raw) ->
-                Triple("unmute", null, "恢复响铃")
+                Triple("unmute", null, "Restore ring")
             Regex("^(?:请|帮我)?(?:切到|切换为?|开启)?振动(?:模式)?[。！!]?$").matches(raw) ->
-                Triple("vibrate", null, "切换振动")
+                Triple("vibrate", null, "Switch to vibrate")
             Regex("^(?:请|帮我)?(?:把)?(?:媒体)?音量(?:调高|调大|加大|升高)(?:一点)?[。！!]?$").matches(raw) ->
-                Triple("volume_up", 15, "调高音量")
+                Triple("volume_up", 15, "Raise volume")
             Regex("^(?:请|帮我)?(?:把)?(?:媒体)?音量(?:调低|调小|减小|降低)(?:一点)?[。！!]?$").matches(raw) ->
-                Triple("volume_down", 15, "调低音量")
+                Triple("volume_down", 15, "Lower volume")
             Regex("^(?:请|帮我)?(?:把)?(?:媒体)?音量(?:调到最大|最大|拉满)[。！!]?$").matches(raw) ->
-                Triple("volume_set", 100, "音量设为 100%")
+                Triple("volume_set", 100, "Volume set to 100%")
             Regex("^(?:请|帮我)?(?:把)?(?:媒体)?音量(?:调到最小|最小)[。！!]?$").matches(raw) ->
-                Triple("volume_set", 0, "音量设为 0%")
+                Triple("volume_set", 0, "Volume set to 0%")
             else -> null
         }
     }
@@ -746,17 +747,17 @@ class SolSystemApiBridge(
     }
 
     private fun domainLabel(domain: String): String = when (domain) {
-        "battery" -> "电池电量"
-        "network" -> "网络状态"
-        "storage" -> "存储空间"
-        "memory" -> "运行内存"
-        "audio" -> "音量模式"
-        "display" -> "屏幕亮度"
-        "bluetooth" -> "蓝牙状态"
-        "device" -> "设备信息"
-        "apps" -> "已装应用"
-        "admin" -> "系统管理员权限"
-        "weekday" -> "日期"
+        "battery" -> "Battery"
+        "network" -> "Network"
+        "storage" -> "Storage"
+        "memory" -> "RAM"
+        "audio" -> "Volume mode"
+        "display" -> "Screen brightness"
+        "bluetooth" -> "Bluetooth"
+        "device" -> "Device info"
+        "apps" -> "Installed apps"
+        "admin" -> "System admin permission"
+        "weekday" -> "Date"
         else -> domain
     }
 
@@ -795,7 +796,7 @@ class SolSystemApiBridge(
         private val SYSTEM_TOGGLE_WORDS = setOf(
             "wifi", "wi-fi", "wlan", "蓝牙", "手电筒", "飞行模式", "移动数据", "流量",
             "深色模式", "暗黑模式", "浅色模式", "免打扰", "省电模式", "自动旋转", "自动亮度",
-            "无线网络", "蜂窝网络", "静音", "振动", "锁屏",
+            "无线网络", "蜂窝网络", "Silent", "Vibrate", "锁屏",
         )
     }
 }

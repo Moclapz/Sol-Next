@@ -1,10 +1,10 @@
 /*
  * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (v9.5.0 SOTA Voice Turn-Taking)
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.voice
 
-import java.util.Locale
 
 /**
  * **Sol Next v9.5.0 — Zero-Weight Semantic End-of-Turn (EOT) & Multi-Segment Stream Stitcher**
@@ -141,24 +141,24 @@ object SolSemanticTurnDetector {
     ): TurnDecision {
         val tier = classify(fullText)
         if (forceCommit) {
-            return TurnDecision(tier, shouldCommit = fullText.isNotBlank(), requiredSilenceMs = 0, statusHint = "正在发送…")
+            return TurnDecision(tier, shouldCommit = fullText.isNotBlank(), requiredSilenceMs = 0, statusHint = "Sending…")
         }
         val clean = fullText.trim()
         if (clean.isEmpty() || speechActiveNow) {
             val hint = when {
                 clean.isNotEmpty() -> clean.take(26)
-                else -> "正在聆听 · 说完自动响应"
+                else -> "Listening · I'll respond when you finish"
             }
             return TurnDecision(tier, shouldCommit = false, requiredSilenceMs = tier.requiredSilenceMs, statusHint = hint)
         }
 
         val ready = continuousSilenceMs >= tier.requiredSilenceMs && quietSinceLastCharMs >= tier.minCharSettleMs
         val statusHint = when {
-            ready -> "正在处理：${clean.take(22)}"
+            ready -> "Working on: ${clean.take(22)}"
             tier == TurnTier.INCOMPLETE_LEAD_IN && continuousSilenceMs >= 320 ->
-                "继续说要做什么…（${clean.take(14)}）"
+                "Keep telling me what to do… (${clean.take(14)})"
             tier == TurnTier.INCOMPLETE_DANGLING && continuousSilenceMs >= 320 ->
-                "继续说，我在听…（${clean.take(14)}）"
+                "Go on, I'm listening… (${clean.take(14)})"
             else -> clean.take(26)
         }
         return TurnDecision(

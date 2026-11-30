@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.os
 
@@ -62,21 +63,21 @@ object SolPermissionBootstrap {
         val allSpecialGranted: Boolean get() = specialItems.all { it.granted }
     }
 
+    // SOLOMON FORK (2026-11-29): LOGIN_REQUIRED removed — the startup gate is passable on
+    // permissions alone, never on an account. (The auth module is deleted; SolCanvasRoot's
+    // LOGIN_REQUIRED branch was deleted with it.)
     enum class StartupGateStage {
-        /** Stage 1: Account login is strictly required before using the app. Zero bypass. */
-        LOGIN_REQUIRED,
-        /** Stage 2: Mandatory system permissions must be granted after login before entering workspace. */
+        /** Stage 1: Mandatory system permissions must be granted before entering workspace. */
         PERMISSIONS_REQUIRED,
-        /** Stage 3: Signed in AND permissions satisfied -> workspace unlocked. */
+        /** Stage 2: Permissions satisfied -> workspace unlocked. */
         READY,
     }
 
     /**
-     * Pure deterministic startup gate policy enforcing "必须登录后设置好权限才能使用"
-     * while preserving Chinese OEM ROM anti-nag protection when Accessibility is killed on swipe-away.
+     * Pure deterministic startup gate policy: permissions only, no account required.
+     * Preserves Chinese OEM ROM anti-nag protection when Accessibility is killed on swipe-away.
      */
     fun evaluateStartupGate(
-        isSignedIn: Boolean,
         runtimeStepGranted: Boolean,
         accessibilityGranted: Boolean,
         overlayGranted: Boolean,
@@ -86,8 +87,6 @@ object SolPermissionBootstrap {
         mandatoryPermissionsVerifiedOnce: Boolean,
         wirelessDeferredAfterMandatory: Boolean,
     ): StartupGateStage {
-        if (!isSignedIn) return StartupGateStage.LOGIN_REQUIRED
-
         val mandatoryGrantedNow = runtimeStepGranted && accessibilityGranted && overlayGranted && batteryGranted
         // Once the user genuinely completed ALL mandatory permissions at least once (never skipped!),
         // tolerate Chinese OEM ROMs (MIUI/HyperOS/ColorOS/OriginOS) killing ONLY Accessibility on app exit
@@ -131,7 +130,6 @@ object SolPermissionBootstrap {
         val overlay = audit.specialItems.firstOrNull { it.id == "overlay" }?.granted == true
         val battery = audit.specialItems.firstOrNull { it.id == "battery" }?.granted == true
         return evaluateStartupGate(
-            isSignedIn = app.auth.isSignedIn,
             runtimeStepGranted = runtimeStep,
             accessibilityGranted = a11y,
             overlayGranted = overlay,
@@ -299,26 +297,26 @@ object SolPermissionBootstrap {
         val specials = listOf(
             LowLevelPermissionItem(
                 id = "a11y",
-                title = "辅助操控（无障碍服务）",
-                desc = if (a11y) "已开启 · 可理解界面并自动完成操作" else "用于理解当前界面并代你点击、滑动与输入",
+                title = "Assistive control (accessibility service)",
+                desc = if (a11y) "On · can understand the screen and complete actions automatically" else "Understands the current screen and taps, swipes and types for you",
                 granted = a11y,
-                actionLabel = if (a11y) "已开启" else "去开启",
+                actionLabel = if (a11y) "On" else "Go to enable",
                 critical = true,
             ),
             LowLevelPermissionItem(
                 id = "overlay",
-                title = "悬浮球（可选）",
-                desc = if (overlay) "已开启 · 可在其他应用上方随时呼出或停止" else "需要跨应用悬浮控制时再按需开启",
+                title = "Floating orb (optional)",
+                desc = if (overlay) "On · can be called up or stopped anytime over other apps" else "Enable only when you need floating control over other apps",
                 granted = overlay,
-                actionLabel = if (overlay) "已开启" else "去开启",
+                actionLabel = if (overlay) "On" else "Go to enable",
                 critical = false,
             ),
             LowLevelPermissionItem(
                 id = "battery",
-                title = "后台保活（可选）",
-                desc = if (battery) "已开启 · 切换应用时任务更稳定" else "减少切后台时任务被系统暂停",
+                title = "Background keep-alive (optional)",
+                desc = if (battery) "On · tasks stay more stable when switching apps" else "Reduces tasks being paused by the system when the app goes to the background",
                 granted = battery,
-                actionLabel = if (battery) "已开启" else "去开启",
+                actionLabel = if (battery) "On" else "Go to enable",
                 critical = false,
             ),
         )

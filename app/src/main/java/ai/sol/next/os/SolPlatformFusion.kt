@@ -5,11 +5,11 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.os
 
 import ai.sol.next.R
-import ai.sol.next.SolNextApp
 import ai.sol.next.canvas.SolCanvasActivity
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -254,9 +254,9 @@ object SolAdpfEngine {
         val active = activeHintSession != null
         val bursts = burstCount.get()
         val tag = if (supported) {
-            "ADPF 大核直驱 ${targetHz}Hz · 热余量 ${headroomPct}%"
+            "ADPF big-core direct drive ${targetHz}Hz · thermal headroom ${headroomPct}%"
         } else {
-            "${targetHz}Hz · 热余量 ${headroomPct}%"
+            "${targetHz}Hz · thermal headroom ${headroomPct}%"
         }
         return State(supported, targetHz, headroomPct, active, bursts, tag)
     }
@@ -265,7 +265,7 @@ object SolAdpfEngine {
 /** Official Android ConnectivityManager.NetworkCallback live transport watcher. */
 object SolConnectivityMesh {
     private val started = AtomicBoolean(false)
-    private val _transport = MutableStateFlow("检测网络…")
+    private val _transport = MutableStateFlow("Detecting network…")
     val transport: StateFlow<String> = _transport.asStateFlow()
 
     fun start(context: Context, onChanged: () -> Unit) {
@@ -282,7 +282,7 @@ object SolConnectivityMesh {
                     if (update(cm, network, caps)) onChanged()
                 }
                 override fun onLost(network: Network) {
-                    _transport.value = "离线 (System-0 端侧)"
+                    _transport.value = "Offline (System-0 on-device)"
                     onChanged()
                 }
             })
@@ -296,9 +296,9 @@ object SolConnectivityMesh {
             caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ->
                 if (quic) "Wi-Fi (HTTP/3 QUIC 0-RTT)" else "Wi-Fi (HTTP/2 TLS1.3)"
             caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true ->
-                if (quic) "5G/4G (HTTP/3 QUIC 迁移)" else "5G/4G (HTTP/2 TLS1.3)"
-            caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> "有线高速"
-            else -> "离线 (System-0)"
+                if (quic) "5G/4G (HTTP/3 QUIC migration)" else "5G/4G (HTTP/2 TLS1.3)"
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> "Wired high-speed"
+            else -> "Offline (System-0)"
         }
         val changed = _transport.value != next
         _transport.value = next
@@ -313,7 +313,7 @@ class SolQuickTileService : TileService() {
         tile.label = "Sol Next"
         tile.icon = Icon.createWithResource(this, R.drawable.ic_sol_next)
         tile.state = Tile.STATE_ACTIVE
-        tile.subtitle = "轻触唤醒语音伙伴"
+        tile.subtitle = "Tap to wake your voice companion"
         tile.updateTile()
     }
 
@@ -354,7 +354,7 @@ class SolNextWidgetProvider : AppWidgetProvider() {
         private fun updateOne(context: Context, mgr: AppWidgetManager, id: Int) {
             val views = RemoteViews(context.packageName, R.layout.widget_sol_next).apply {
                 setTextViewText(R.id.widget_next_title, "Sol Next")
-                setTextViewText(R.id.widget_next_sub, "轻触说话 · 你的 AI 行动伙伴")
+                setTextViewText(R.id.widget_next_sub, "Tap to talk · your AI action companion")
                 val open = Intent(context, SolCanvasActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     putExtra(SolCanvasActivity.EXTRA_VOICE_TRIGGER, true)

@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.osapps
 
@@ -156,14 +157,14 @@ import kotlin.math.sqrt
 import kotlin.math.tan
 
 enum class EssentialAppKind(val labelZh: String, val emoji: String) {
-    DIALER("电话拨号", "📞"),
-    CALCULATOR("计算器", "🧮"),
-    CLOCK("时钟秒表", "⏰"),
-    CALENDAR("日历日程", "📅"),
-    RECORDER("录音机", "🎙️"),
-    TOOLS_SENSORS("手电指南针", "🔦"),
-    BROWSER("轻浏览器", "🌐"),
-    FILES("文件管理", "📂"),
+    DIALER("Phone dialer", "📞"),
+    CALCULATOR("Calculator", "🧮"),
+    CLOCK("Clock & stopwatch", "⏰"),
+    CALENDAR("Calendar", "📅"),
+    RECORDER("Recorder", "🎙️"),
+    TOOLS_SENSORS("Torch & compass", "🔦"),
+    BROWSER("Light browser", "🌐"),
+    FILES("Files", "📂"),
 }
 
 /**
@@ -311,7 +312,7 @@ private fun EssentialSheetTopBar(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = activeApp?.labelZh ?: "实用工具",
+                    text = activeApp?.labelZh ?: "Utilities",
                     style = SolType.LargeTitle.copy(
                         fontSize = if (activeApp == null) 24.sp else 20.sp,
                         fontWeight = FontWeight.Bold,
@@ -322,7 +323,7 @@ private fun EssentialSheetTopBar(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = activeApp?.let { essentialToolSubtitle(it) } ?: "原生离线 · 8 项随身工具",
+                    text = activeApp?.let { essentialToolSubtitle(it) } ?: "Native offline · 8 pocket tools",
                     style = SolType.Caption.copy(fontSize = 12.5.sp),
                     color = palette.ink3,
                     maxLines = 1,
@@ -346,14 +347,14 @@ private fun EssentialSheetTopBar(
 }
 
 private fun essentialToolSubtitle(kind: EssentialAppKind): String = when (kind) {
-    EssentialAppKind.DIALER -> "系统直拨 · AI 智能代打"
-    EssentialAppKind.CALCULATOR -> "科学运算 · 实时预览"
-    EssentialAppKind.CLOCK -> "世界时间 · 秒表 · 倒计时"
-    EssentialAppKind.CALENDAR -> "月历视图 · 本地日程"
-    EssentialAppKind.RECORDER -> "本机高清 AAC 录音"
-    EssentialAppKind.TOOLS_SENSORS -> "闪光灯 · 指南针 · 水平仪"
-    EssentialAppKind.BROWSER -> "轻量网页 · AI 一键总结"
-    EssentialAppKind.FILES -> "录音 · 导出报告 · 安装包"
+    EssentialAppKind.DIALER -> "System dialer · AI assisted calling"
+    EssentialAppKind.CALCULATOR -> "Scientific calc · live preview"
+    EssentialAppKind.CLOCK -> "World clock · stopwatch · timer"
+    EssentialAppKind.CALENDAR -> "Month view · local events"
+    EssentialAppKind.RECORDER -> "On-device HD AAC recording"
+    EssentialAppKind.TOOLS_SENSORS -> "Torch · compass · level"
+    EssentialAppKind.BROWSER -> "Light web · AI one-tap summary"
+    EssentialAppKind.FILES -> "Recordings · exported reports · installers"
 }
 
 // =================================================================================================
@@ -385,14 +386,14 @@ private fun EssentialUtilitiesLauncherGrid(
 
     val cardRows = remember(nowClockLabel, todayEventCount, recordingCount, today) {
         listOf(
-            EssentialAppKind.DIALER to "直拨 · AI 代打",
-            EssentialAppKind.CALCULATOR to "科学运算 · 历史",
-            EssentialAppKind.CLOCK to "$nowClockLabel · 世界时间",
-            EssentialAppKind.CALENDAR to if (todayEventCount > 0) "${today.monthValue}月${today.dayOfMonth}日 · $todayEventCount 条日程" else "${today.monthValue}月${today.dayOfMonth}日 · 今日空闲",
-            EssentialAppKind.RECORDER to if (recordingCount > 0) "已保存 $recordingCount 条录音" else "本地 AAC 高清",
-            EssentialAppKind.TOOLS_SENSORS to "手电 · 指南针 · 水平仪",
-            EssentialAppKind.BROWSER to "轻浏览 · AI 总结",
-            EssentialAppKind.FILES to "录音 · 文档 · APK",
+            EssentialAppKind.DIALER to "Dial · AI assist",
+            EssentialAppKind.CALCULATOR to "Scientific calc · history",
+            EssentialAppKind.CLOCK to "$nowClockLabel · World clock",
+            EssentialAppKind.CALENDAR to if (todayEventCount > 0) "${today.monthValue}/${today.dayOfMonth} · $todayEventCount events" else "${today.monthValue}/${today.dayOfMonth} · free today",
+            EssentialAppKind.RECORDER to if (recordingCount > 0) "$recordingCount recordings saved" else "Local HD AAC",
+            EssentialAppKind.TOOLS_SENSORS to "Torch · compass · level",
+            EssentialAppKind.BROWSER to "Light browse · AI summary",
+            EssentialAppKind.FILES to "Recordings · docs · APK",
         ).chunked(2)
     }
 
@@ -516,12 +517,12 @@ private fun EssentialDialerPanel(
 
     val quickShortcuts = remember {
         listOf(
-            "10086" to "移动",
-            "10010" to "联通",
-            "10000" to "电信",
-            "12306" to "铁路",
-            "114" to "查号",
-            "120" to "急救",
+            "10086" to "Mobile",
+            "10010" to "Unicom",
+            "10000" to "Telecom",
+            "12306" to "Railway",
+            "114" to "Directory",
+            "120" to "Emergency",
         )
     }
     val keypadRows = remember {
@@ -543,7 +544,7 @@ private fun EssentialDialerPanel(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = if (rawNumber.isEmpty()) "输入号码" else formatPhoneNumber(rawNumber),
+                text = if (rawNumber.isEmpty()) "Enter number" else formatPhoneNumber(rawNumber),
                 style = SolType.Display.copy(
                     fontSize = if (rawNumber.length > 14) 24.sp else 32.sp,
                     fontWeight = FontWeight.Bold,
@@ -572,7 +573,7 @@ private fun EssentialDialerPanel(
                     color = palette.blueContainer.copy(alpha = 0.7f),
                 ) {
                     Text(
-                        text = "+ 国际区号",
+                        text = "+ Country code",
                         style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                         color = palette.onBlueContainer,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -589,7 +590,7 @@ private fun EssentialDialerPanel(
                             color = palette.surfaceHigh,
                         ) {
                             Text(
-                                text = "清空",
+                                text = "Clear",
                                 style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                                 color = palette.ink2,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -604,7 +605,7 @@ private fun EssentialDialerPanel(
                             color = palette.surfaceHigh,
                         ) {
                             Text(
-                                text = "⌫ 退格",
+                                text = "⌫ Backspace",
                                 style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                 color = palette.ink,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -630,7 +631,7 @@ private fun EssentialDialerPanel(
                 palette = palette,
                 onClick = {
                     rawNumber = num
-                    statusTip = "已填入 $label ($num)"
+                    statusTip = "Entered $label ($num)"
                 },
             )
         }
@@ -695,7 +696,7 @@ private fun EssentialDialerPanel(
             onClick = {
                 val clean = rawNumber.trim()
                 if (clean.isEmpty()) {
-                    statusTip = "请先输入电话号码"
+                    statusTip = "Please enter a phone number first"
                 } else {
                     statusTip = launchSystemDialOrCall(context, clean)
                 }
@@ -714,14 +715,14 @@ private fun EssentialDialerPanel(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 UtilityGlyphIcon(UtilityGlyphKind.DIALER, tint = Color.White, size = 18.dp)
-                Text("直接拨号", style = SolType.BodyStrong.copy(fontSize = 15.sp), maxLines = 1, softWrap = false)
+                Text("Dial directly", style = SolType.BodyStrong.copy(fontSize = 15.sp), maxLines = 1, softWrap = false)
             }
         }
         Button(
             onClick = {
                 val clean = rawNumber.trim()
                 if (clean.isEmpty()) {
-                    statusTip = "请先输入号码后再让 AI 代打"
+                    statusTip = "Enter a number first, then let AI dial"
                 } else {
                     onPlaceAiCall(clean)
                 }
@@ -735,7 +736,7 @@ private fun EssentialDialerPanel(
                 .weight(1f)
                 .height(54.dp),
         ) {
-            Text("AI 代打", style = SolType.BodyStrong.copy(fontSize = 15.sp), maxLines = 1, softWrap = false)
+            Text("AI dial", style = SolType.BodyStrong.copy(fontSize = 15.sp), maxLines = 1, softWrap = false)
         }
     }
 
@@ -772,16 +773,16 @@ private fun launchSystemDialOrCall(context: Context, rawNumber: String): String 
             context.startActivity(callIntent)
             true
         }.getOrDefault(false)
-        if (directOk) return "正在直接呼出 $clean"
+        if (directOk) return "Dialing $clean directly"
     }
     return runCatching {
         val dialIntent = Intent(Intent.ACTION_DIAL, telUri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(dialIntent)
-        "已打开系统拨号盘：$clean"
+        "Opened system dialer: $clean"
     }.getOrElse { err ->
-        "无法打开拨号器：${err.message ?: "设备不支持通话功能"}"
+        "Cannot open dialer: ${err.message ?: "device does not support calling"}"
     }
 }
 
@@ -808,7 +809,7 @@ private fun EssentialCalculatorPanel(palette: OrbitPalette) {
         errorMsg = null
         val isOperator = token in setOf("+", "-", "×", "÷", "^", "%")
         if (justEvaluated) {
-            expr = if (isOperator && displayResult != "0" && !displayResult.startsWith("错误")) {
+            expr = if (isOperator && displayResult != "0" && !displayResult.startsWith("Error")) {
                 displayResult + token
             } else {
                 token
@@ -830,7 +831,7 @@ private fun EssentialCalculatorPanel(palette: OrbitPalette) {
             history = (listOf(snapshot to formatted) + history).take(20)
             justEvaluated = true
         }.onFailure { err ->
-            errorMsg = err.message ?: "表达式有误"
+            errorMsg = err.message ?: "Bad expression"
         }
     }
 
@@ -1045,12 +1046,12 @@ private fun EssentialCalculatorPanel(palette: OrbitPalette) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "历史记录",
+                        text = "History",
                         style = SolType.Caption.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
                         color = palette.ink3,
                     )
                     Text(
-                        text = "清空",
+                        text = "Clear",
                         style = SolType.Caption.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
                         color = palette.blue,
                         modifier = Modifier.clickable { history = emptyList() },
@@ -1116,22 +1117,22 @@ private object SolScientificMathEngine {
             .replace('（', '(')
             .replace('）', ')')
             .replace(",", "")
-        require(normalized.isNotEmpty()) { "表达式为空" }
-        require(normalized.length <= MAX_LEN) { "表达式过长" }
+        require(normalized.isNotEmpty()) { "Expression is empty" }
+        require(normalized.length <= MAX_LEN) { "Expression too long" }
 
         val openBalance = normalized.count { it == '(' } - normalized.count { it == ')' }
         val balanced = if (openBalance > 0) normalized + ")".repeat(openBalance) else normalized
 
         val value = Parser(balanced, useDegrees).parse()
         if (value.isNaN() || value.isInfinite()) {
-            throw ArithmeticException("计算无定义（除以 0 或参数越界）")
+            throw ArithmeticException("Undefined (divide by 0 or out of range)")
         }
         formatNumber(value)
     }
 
     private fun formatNumber(raw: Double): String {
         val v = if (abs(raw) < 1e-12) 0.0 else raw
-        if (!v.isFinite()) return "错误"
+        if (!v.isFinite()) return "Error"
         if (v != 0.0 && (abs(v) >= 1e12 || abs(v) < 1e-7)) {
             return String.format(Locale.US, "%.6e", v)
                 .replace(Regex("0+e"), "e")
@@ -1151,12 +1152,12 @@ private object SolScientificMathEngine {
         fun parse(): Double {
             val v = parseExpr()
             skipWs()
-            if (pos < s.length) throw IllegalArgumentException("无法识别字符 '${s[pos]}'")
+            if (pos < s.length) throw IllegalArgumentException("Unrecognized character '${s[pos]}'")
             return v
         }
 
         private inline fun <T> guarded(block: () -> T): T {
-            if (++depth > MAX_DEPTH) throw IllegalArgumentException("嵌套层级过深")
+            if (++depth > MAX_DEPTH) throw IllegalArgumentException("Nesting too deep")
             return try {
                 block()
             } finally {
@@ -1202,7 +1203,7 @@ private object SolScientificMathEngine {
                     eat('*') -> x *= parseUnary()
                     eat('/') -> {
                         val d = parseUnary()
-                        if (d == 0.0) throw ArithmeticException("不能除以 0")
+                        if (d == 0.0) throw ArithmeticException("Cannot divide by 0")
                         x /= d
                     }
                     else -> {
@@ -1248,19 +1249,19 @@ private object SolScientificMathEngine {
             skipWs()
             if (eat('(')) {
                 val inner = parseExpr()
-                if (!eat(')')) throw IllegalArgumentException("缺少右括号 ')'")
+                if (!eat(')')) throw IllegalArgumentException("Missing ')'")
                 return@guarded inner
             }
             if (eat('π')) return@guarded PI
             if (eat('√')) {
                 val arg = if (eat('(')) {
                     val v = parseExpr()
-                    if (!eat(')')) throw IllegalArgumentException("√ 缺少右括号 ')'")
+                    if (!eat(')')) throw IllegalArgumentException("√ missing ')'")
                     v
                 } else {
                     parsePrimary()
                 }
-                if (arg < 0.0) throw ArithmeticException("负数不能开平方")
+                if (arg < 0.0) throw ArithmeticException("Cannot take the square root of a negative number")
                 return@guarded sqrt(arg)
             }
             val start = pos
@@ -1270,7 +1271,7 @@ private object SolScientificMathEngine {
                     if (s[pos] == '.') dotCount++
                     pos++
                 }
-                if (dotCount > 1) throw IllegalArgumentException("小数点格式错误")
+                if (dotCount > 1) throw IllegalArgumentException("Bad decimal format")
                 return@guarded s.substring(start, pos).toDouble()
             }
             if (pos < s.length && s[pos].isLetter()) {
@@ -1280,7 +1281,7 @@ private object SolScientificMathEngine {
                 if (name == "e") return@guarded Math.E
                 val arg = if (eat('(')) {
                     val v = parseExpr()
-                    if (!eat(')')) throw IllegalArgumentException("函数 $name 缺少 ')'")
+                    if (!eat(')')) throw IllegalArgumentException("Function $name is missing ')'")
                     v
                 } else {
                     parseUnary()
@@ -1291,27 +1292,27 @@ private object SolScientificMathEngine {
                     "tan" -> {
                         if (useDegrees) {
                             val mod = ((arg % 180.0) + 180.0) % 180.0
-                            if (abs(mod - 90.0) < 1e-9) throw ArithmeticException("tan(90°) 无定义")
+                            if (abs(mod - 90.0) < 1e-9) throw ArithmeticException("tan(90°) is undefined")
                         }
                         tan(if (useDegrees) Math.toRadians(arg) else arg)
                     }
                     "sqrt" -> {
-                        if (arg < 0.0) throw ArithmeticException("负数不能开平方")
+                        if (arg < 0.0) throw ArithmeticException("Cannot take the square root of a negative number")
                         sqrt(arg)
                     }
                     "ln" -> {
-                        if (arg <= 0.0) throw ArithmeticException("ln 参数须大于 0")
+                        if (arg <= 0.0) throw ArithmeticException("ln needs an argument > 0")
                         ln(arg)
                     }
                     "log" -> {
-                        if (arg <= 0.0) throw ArithmeticException("log 参数须大于 0")
+                        if (arg <= 0.0) throw ArithmeticException("log needs an argument > 0")
                         log10(arg)
                     }
                     "abs" -> abs(arg)
-                    else -> throw IllegalArgumentException("未知函数：$name")
+                    else -> throw IllegalArgumentException("Unknown function: $name")
                 }
             }
-            throw IllegalArgumentException("表达式语法错误")
+            throw IllegalArgumentException("Expression syntax error")
         }
     }
 }
@@ -1372,7 +1373,7 @@ private fun EssentialClockPanel(app: SolNextApp, palette: OrbitPalette) {
 
     // Sleek Apple Segmented Switcher
     UtilitySegmentedBar(
-        labels = listOf("世界时钟", "秒表", "倒计时"),
+        labels = listOf("World clock", "Stopwatch", "Timer"),
         selectedIndex = subTab,
         palette = palette,
         onSelect = { subTab = it },
@@ -1392,7 +1393,7 @@ private fun EssentialClockPanel(app: SolNextApp, palette: OrbitPalette) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "倒计时时间到了",
+                    text = "Timer finished",
                     style = SolType.BodyStrong.copy(fontSize = 15.sp),
                     color = palette.amber,
                 )
@@ -1400,7 +1401,7 @@ private fun EssentialClockPanel(app: SolNextApp, palette: OrbitPalette) {
                     onClick = { cdFinishedBanner = false },
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                 ) {
-                    Text("知道了", fontWeight = FontWeight.SemiBold, color = palette.ink)
+                    Text("Got it", fontWeight = FontWeight.SemiBold, color = palette.ink)
                 }
             }
         }
@@ -1411,7 +1412,7 @@ private fun EssentialClockPanel(app: SolNextApp, palette: OrbitPalette) {
             val instant = Instant.ofEpochMilli(nowEpochMs)
             val localZdt = ZonedDateTime.ofInstant(instant, ZoneId.systemDefault())
             val timeFmt = remember { DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US) }
-            val dateFmt = remember { DateTimeFormatter.ofPattern("yyyy年M月d日 EEEE", Locale.SIMPLIFIED_CHINESE) }
+            val dateFmt = remember { DateTimeFormatter.ofPattern("yyyy MMM d, EEEE", Locale.ENGLISH) }
             val cityDateFmt = remember { DateTimeFormatter.ofPattern("MM/dd", Locale.US) }
 
             val clockShape = RoundedCornerShape(26.dp)
@@ -1459,8 +1460,8 @@ private fun EssentialClockPanel(app: SolNextApp, palette: OrbitPalette) {
 
             val worldCities = remember {
                 listOf(
-                    listOf("北京" to "Asia/Shanghai", "东京" to "Asia/Tokyo"),
-                    listOf("伦敦" to "Europe/London", "纽约" to "America/New_York"),
+                    listOf("Beijing" to "Asia/Shanghai", "Tokyo" to "Asia/Tokyo"),
+                    listOf("London" to "Europe/London", "New York" to "America/New_York"),
                 )
             }
             val localOffsetSec = localZdt.offset.totalSeconds
@@ -1474,7 +1475,7 @@ private fun EssentialClockPanel(app: SolNextApp, palette: OrbitPalette) {
                             val zdt = ZonedDateTime.ofInstant(instant, ZoneId.of(zoneIdStr))
                             val diffHours = (zdt.offset.totalSeconds - localOffsetSec) / 3600.0
                             val diffLabel = when {
-                                abs(diffHours) < 0.01 -> "同时区"
+                                abs(diffHours) < 0.01 -> "Same timezone"
                                 diffHours > 0 -> "+${formatOffsetHours(diffHours)}h"
                                 else -> "-${formatOffsetHours(-diffHours)}h"
                             }
@@ -1570,7 +1571,7 @@ private fun EssentialClockPanel(app: SolNextApp, palette: OrbitPalette) {
                                 .height(52.dp),
                         ) {
                             Text(
-                                text = if (swRunning) "暂停" else if (swDisplayMs > 0L) "继续" else "开始",
+                                text = if (swRunning) "Pause" else if (swDisplayMs > 0L) "Resume" else "Start",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -1591,7 +1592,7 @@ private fun EssentialClockPanel(app: SolNextApp, palette: OrbitPalette) {
                             modifier = Modifier
                                 .weight(1f)
                                 .height(52.dp),
-                        ) { Text("计次", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                        ) { Text("Lap", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                         OutlinedButton(
                             enabled = !swRunning && (swDisplayMs > 0L || swLaps.isNotEmpty()),
                             onClick = {
@@ -1604,7 +1605,7 @@ private fun EssentialClockPanel(app: SolNextApp, palette: OrbitPalette) {
                             modifier = Modifier
                                 .weight(1f)
                                 .height(52.dp),
-                        ) { Text("复位", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                        ) { Text("Reset", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                     }
                 }
             }
@@ -1619,7 +1620,7 @@ private fun EssentialClockPanel(app: SolNextApp, palette: OrbitPalette) {
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "计次记录 · 共 ${swLaps.size} 圈",
+                            text = "Laps · ${swLaps.size} total",
                             style = SolType.Caption.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
                             color = palette.ink3,
                         )
@@ -1632,7 +1633,7 @@ private fun EssentialClockPanel(app: SolNextApp, palette: OrbitPalette) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    text = "第 $lapNo 次",
+                                    text = "Lap $lapNo",
                                     style = SolType.Caption.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                                     color = palette.ink2,
                                 )
@@ -1655,7 +1656,7 @@ private fun EssentialClockPanel(app: SolNextApp, palette: OrbitPalette) {
 
         else -> {
             val presets = remember {
-                listOf(1 to "1分", 3 to "3分", 5 to "5分", 10 to "10分", 25 to "25分")
+                listOf(1 to "1 min", 3 to "3 min", 5 to "5 min", 10 to "10 min", 25 to "25 min")
             }
             Row(
                 modifier = Modifier
@@ -1721,7 +1722,7 @@ private fun EssentialClockPanel(app: SolNextApp, palette: OrbitPalette) {
                                 },
                                 shape = SolShapes.Pill,
                                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
-                            ) { Text("-30秒", fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+                            ) { Text("-30s", fontSize = 13.sp, fontWeight = FontWeight.Medium) }
                             OutlinedButton(
                                 onClick = {
                                     val next = (cdRemainingMs + 30_000L).coerceAtMost(180 * 60_000L)
@@ -1731,7 +1732,7 @@ private fun EssentialClockPanel(app: SolNextApp, palette: OrbitPalette) {
                                 },
                                 shape = SolShapes.Pill,
                                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
-                            ) { Text("+30秒", fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+                            ) { Text("+30s", fontSize = 13.sp, fontWeight = FontWeight.Medium) }
                         }
                     }
                     Row(
@@ -1759,7 +1760,7 @@ private fun EssentialClockPanel(app: SolNextApp, palette: OrbitPalette) {
                                 .weight(1.3f)
                                 .height(52.dp),
                         ) {
-                            Text(if (cdRunning) "暂停" else "开始倒计时", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(if (cdRunning) "Pause" else "Start timer", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
                         OutlinedButton(
                             onClick = {
@@ -1771,7 +1772,7 @@ private fun EssentialClockPanel(app: SolNextApp, palette: OrbitPalette) {
                             modifier = Modifier
                                 .weight(1f)
                                 .height(52.dp),
-                        ) { Text("复位", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                        ) { Text("Reset", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                     }
                 }
             }
@@ -1819,7 +1820,7 @@ private fun triggerTimerFinishAlert(context: Context, app: SolNextApp) {
         )
     }
     runCatching {
-        app.voiceSpeaker.speak("倒计时时间到了", force = true)
+        app.voiceSpeaker.speak("Timer finished", force = true)
     }
 }
 
@@ -1847,7 +1848,7 @@ private fun loadLocalCalendarEvents(context: Context): List<SolLocalCalendarEven
                 val obj = arr.optJSONObject(i) ?: continue
                 val id = obj.optString("id").ifBlank { UUID.randomUUID().toString() }
                 val dateIso = obj.optString("dateIso")
-                val timeLabel = obj.optString("timeLabel", "全天")
+                val timeLabel = obj.optString("timeLabel", "All day")
                 val title = obj.optString("title")
                 if (dateIso.isNotBlank() && title.isNotBlank()) {
                     add(SolLocalCalendarEvent(id, dateIso, timeLabel, title))
@@ -1926,7 +1927,7 @@ private fun EssentialCalendarPanel(app: SolNextApp, palette: OrbitPalette) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "${currentMonth.year}年 ${currentMonth.monthValue}月",
+                        text = "${currentMonth.year} ${currentMonth.monthValue}",
                         style = SolType.Title.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
                         color = palette.ink,
                     )
@@ -1940,7 +1941,7 @@ private fun EssentialCalendarPanel(app: SolNextApp, palette: OrbitPalette) {
                             color = palette.blueContainer,
                         ) {
                             Text(
-                                text = "今天",
+                                text = "Today",
                                 style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
                                 color = palette.onBlueContainer,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
@@ -1962,7 +1963,7 @@ private fun EssentialCalendarPanel(app: SolNextApp, palette: OrbitPalette) {
             }
 
             Row(modifier = Modifier.fillMaxWidth()) {
-                listOf("一", "二", "三", "四", "五", "六", "日").forEachIndexed { i, dayLbl ->
+                listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").forEachIndexed { i, dayLbl ->
                     Text(
                         text = dayLbl,
                         style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
@@ -2045,7 +2046,7 @@ private fun EssentialCalendarPanel(app: SolNextApp, palette: OrbitPalette) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "${selectedDate.monthValue}月${selectedDate.dayOfMonth}日 · ${selectedDayEvents.size} 条日程",
+            text = "${selectedDate.monthValue}/${selectedDate.dayOfMonth} · ${selectedDayEvents.size} events",
             style = SolType.BodyStrong.copy(fontSize = 15.sp),
             color = palette.ink,
         )
@@ -2055,7 +2056,7 @@ private fun EssentialCalendarPanel(app: SolNextApp, palette: OrbitPalette) {
             colors = ButtonDefaults.buttonColors(containerColor = palette.blue, contentColor = palette.onBlue),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            Text(if (showAddForm) "收起" else "+ 添加日程", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (showAddForm) "Collapse" else "+ Add event", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 
@@ -2071,8 +2072,8 @@ private fun EssentialCalendarPanel(app: SolNextApp, palette: OrbitPalette) {
                 OutlinedTextField(
                     value = draftTitle,
                     onValueChange = { draftTitle = it },
-                    label = { Text("日程内容") },
-                    placeholder = { Text("例如：团队周会、体检预约") },
+                    label = { Text("Event details") },
+                    placeholder = { Text("e.g. team meeting, checkup") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -2083,7 +2084,7 @@ private fun EssentialCalendarPanel(app: SolNextApp, palette: OrbitPalette) {
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    listOf("全天", "09:00", "11:00", "14:00", "17:00", "20:00").forEach { t ->
+                    listOf("All day", "09:00", "11:00", "14:00", "17:00", "20:00").forEach { t ->
                         UtilityChoicePill(
                             label = t,
                             selected = draftTime == t,
@@ -2097,7 +2098,7 @@ private fun EssentialCalendarPanel(app: SolNextApp, palette: OrbitPalette) {
                     horizontalArrangement = Arrangement.End,
                 ) {
                     TextButton(onClick = { showAddForm = false; draftTitle = "" }) {
-                        Text("取消", color = palette.ink3)
+                        Text("Cancel", color = palette.ink3)
                     }
                     Spacer(Modifier.width(8.dp))
                     Button(
@@ -2119,7 +2120,7 @@ private fun EssentialCalendarPanel(app: SolNextApp, palette: OrbitPalette) {
                         },
                         shape = SolShapes.Pill,
                         colors = ButtonDefaults.buttonColors(containerColor = palette.blue, contentColor = palette.onBlue),
-                    ) { Text("保存日程", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                    ) { Text("Save event", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
         }
@@ -2134,7 +2135,7 @@ private fun EssentialCalendarPanel(app: SolNextApp, palette: OrbitPalette) {
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = "当天暂无日程，点击右上角「+ 添加日程」记录本地提醒。",
+                text = "No events today — tap "+ Add event" at the top right to add a local reminder.",
                 style = SolType.Caption.copy(fontSize = 13.sp),
                 color = palette.ink3,
             )
@@ -2180,7 +2181,7 @@ private fun EssentialCalendarPanel(app: SolNextApp, palette: OrbitPalette) {
                                 saveLocalCalendarEvents(app, next)
                             },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        ) { Text("删除", fontSize = 12.5.sp, color = palette.red) }
+                        ) { Text("Delete", fontSize = 12.5.sp, color = palette.red) }
                     }
                 }
             }
@@ -2213,7 +2214,7 @@ private fun EssentialRecorderPanel(app: SolNextApp, palette: OrbitPalette) {
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         hasAudioPerm = granted
-        statusTip = if (granted) "已获得麦克风权限，可以开始录音" else "未授予麦克风权限，请在系统设置中允许录音权限"
+        statusTip = if (granted) "Microphone permission granted — ready to record" else "Microphone permission not granted — please allow recording in system settings"
     }
 
     fun stopPlayback() {
@@ -2241,9 +2242,9 @@ private fun EssentialRecorderPanel(app: SolNextApp, palette: OrbitPalette) {
             if (file != null) {
                 if (!stoppedCleanly || (discardIfTooShort && file.length() < 256L)) {
                     runCatching { file.delete() }
-                    statusTip = "录音时长过短，未保存"
+                    statusTip = "Recording too short, not saved"
                 } else {
-                    statusTip = "已保存录音：${file.name} (${formatHumanBytes(file.length())})"
+                    statusTip = "Recording saved: ${file.name} (${formatHumanBytes(file.length())})"
                 }
             }
         }
@@ -2252,7 +2253,7 @@ private fun EssentialRecorderPanel(app: SolNextApp, palette: OrbitPalette) {
 
     fun startRecording() {
         if (!hasAudioPerm) {
-            statusTip = "请先授予麦克风权限"
+            statusTip = "Please grant microphone permission first"
             return
         }
         stopPlayback()
@@ -2276,14 +2277,14 @@ private fun EssentialRecorderPanel(app: SolNextApp, palette: OrbitPalette) {
             instance
         }.onFailure { err ->
             runCatching { outFile.delete() }
-            statusTip = "启动录音失败：${err.message ?: "麦克风可能被其他应用占用"}"
+            statusTip = "Recording failed to start: ${err.message ?: "microphone may be in use by another app"}"
         }.getOrNull() ?: return
 
         activeRecorder = rec
         activeRecordFile = outFile
         recordSec = 0L
         isRecording = true
-        statusTip = "正在录制高清 AAC 音频…"
+        statusTip = "Recording HD AAC audio…"
     }
 
     fun togglePlay(file: File) {
@@ -2305,18 +2306,18 @@ private fun EssentialRecorderPanel(app: SolNextApp, palette: OrbitPalette) {
                     playingPath = null
                     activePlayer = null
                     runCatching { player.release() }
-                    statusTip = "播放失败：文件可能已损坏"
+                    statusTip = "Playback failed: file may be damaged"
                     true
                 }
                 prepare()
                 start()
             }
         }.onFailure { err ->
-            statusTip = "无法播放录音：${err.message ?: "音频解码异常"}"
+            statusTip = "Cannot play recording: ${err.message ?: "audio decode error"}"
         }.getOrNull() ?: return
         activePlayer = mp
         playingPath = file.absolutePath
-        statusTip = "正在播放：${file.name}"
+        statusTip = "Playing: ${file.name}"
     }
 
     LaunchedEffect(isRecording) {
@@ -2359,23 +2360,23 @@ private fun EssentialRecorderPanel(app: SolNextApp, palette: OrbitPalette) {
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "需要麦克风权限",
+                    text = "Microphone permission needed",
                     style = SolType.BodyStrong.copy(fontSize = 15.sp),
                     color = palette.ink,
                 )
                 Text(
-                    text = "录音文件仅保存在本机应用私有目录，不会上传云端。",
+                    text = "Recordings stay in this app's private folder on the device and are never uploaded.",
                     style = SolType.Caption.copy(fontSize = 12.5.sp),
                     color = palette.ink2,
                 )
                 Button(
                     onClick = {
                         runCatching { permLauncher.launch(Manifest.permission.RECORD_AUDIO) }
-                            .onFailure { statusTip = "请在系统应用权限设置中开启麦克风权限" }
+                            .onFailure { statusTip = "Please enable microphone permission in the app's system permission settings" }
                     },
                     shape = SolShapes.Pill,
                     colors = ButtonDefaults.buttonColors(containerColor = palette.blue, contentColor = palette.onBlue),
-                ) { Text("授予麦克风权限", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Grant microphone permission", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
     }
@@ -2412,7 +2413,7 @@ private fun EssentialRecorderPanel(app: SolNextApp, palette: OrbitPalette) {
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Text(
-                text = if (isRecording) "REC · AAC 44.1kHz" else "就绪 · AAC 128kbps",
+                text = if (isRecording) "REC · AAC 44.1kHz" else "Ready · AAC 128kbps",
                 style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
                 color = if (isRecording) palette.red else palette.ink3,
             )
@@ -2447,7 +2448,7 @@ private fun EssentialRecorderPanel(app: SolNextApp, palette: OrbitPalette) {
             }
 
             Text(
-                text = if (isRecording) "轻点停止并保存" else "轻点开始录音",
+                text = if (isRecording) "Tap to stop and save" else "Tap to start recording",
                 style = SolType.Caption.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                 color = palette.ink2,
             )
@@ -2459,7 +2460,7 @@ private fun EssentialRecorderPanel(app: SolNextApp, palette: OrbitPalette) {
     }
 
     Text(
-        text = "已保存录音 · ${files.size}",
+        text = "Saved recordings · ${files.size}",
         style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
         color = palette.ink,
     )
@@ -2472,7 +2473,7 @@ private fun EssentialRecorderPanel(app: SolNextApp, palette: OrbitPalette) {
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = "暂无本地录音文件，点击上方红色圆钮即可开始高清录音。",
+                text = "No local recordings yet — tap the red button above to start an HD recording.",
                 style = SolType.Caption.copy(fontSize = 13.sp),
                 color = palette.ink3,
             )
@@ -2513,17 +2514,17 @@ private fun EssentialRecorderPanel(app: SolNextApp, palette: OrbitPalette) {
                             shape = SolShapes.Pill,
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                         ) {
-                            Text(if (isPlaying) "停止" else "播放", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
+                            Text(if (isPlaying) "Stop" else "Play", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
                         }
                         TextButton(
                             onClick = {
                                 if (playingPath == f.absolutePath) stopPlayback()
                                 runCatching { f.delete() }
                                 files = listAudioRecordings(recordingsDir)
-                                statusTip = "已删除 ${f.name}"
+                                statusTip = "Deleted ${f.name}"
                             },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        ) { Text("删除", fontSize = 12.5.sp, color = palette.red) }
+                        ) { Text("Delete", fontSize = 12.5.sp, color = palette.red) }
                     }
                 }
             }
@@ -2557,7 +2558,7 @@ private fun EssentialSensorsTorchPanel(palette: OrbitPalette) {
     var torchOn by remember { mutableStateOf(false) }
     var torchTip by remember {
         mutableStateOf(
-            if (backFlashCameraId == null) "当前设备未检测到可用闪光灯" else null,
+            if (backFlashCameraId == null) "No flashlight detected on this device" else null,
         )
     }
 
@@ -2573,7 +2574,7 @@ private fun EssentialSensorsTorchPanel(palette: OrbitPalette) {
                 override fun onTorchModeUnavailable(cameraId: String) {
                     if (cameraId == backFlashCameraId) {
                         torchOn = false
-                        torchTip = "闪光灯正被相机或其他应用占用"
+                        torchTip = "Flashlight is in use by the camera or another app"
                     }
                 }
             }
@@ -2726,12 +2727,12 @@ private fun EssentialSensorsTorchPanel(palette: OrbitPalette) {
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (torchOn) "手电筒已开启" else "手电筒",
+                        text = if (torchOn) "Torch on" else "Torch",
                         style = SolType.Title.copy(fontSize = 16.5.sp, fontWeight = FontWeight.Bold),
                         color = palette.ink,
                     )
                     Text(
-                        text = torchTip ?: if (torchOn) "后置 LED 照明中" else "一键开关后置闪光灯",
+                        text = torchTip ?: if (torchOn) "Rear LED on" else "One-tap rear flashlight",
                         style = SolType.Caption.copy(fontSize = 12.5.sp),
                         color = palette.ink2,
                         maxLines = 1,
@@ -2750,7 +2751,7 @@ private fun EssentialSensorsTorchPanel(palette: OrbitPalette) {
                         torchOn = next
                         torchTip = null
                     }.onFailure { err ->
-                        torchTip = "切换失败：${err.message ?: "硬件不支持或被占用"}"
+                        torchTip = "Switch failed: ${err.message ?: "hardware not supported or in use"}"
                     }
                 },
                 shape = SolShapes.Pill,
@@ -2760,7 +2761,7 @@ private fun EssentialSensorsTorchPanel(palette: OrbitPalette) {
                 ),
                 modifier = Modifier.height(48.dp),
             ) {
-                Text(if (torchOn) "关闭" else "开启", fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                Text(if (torchOn) "Off" else "On", fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -2787,7 +2788,7 @@ private fun EssentialSensorsTorchPanel(palette: OrbitPalette) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "电子指南针",
+                    text = "Digital compass",
                     style = SolType.Caption.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                     color = palette.ink2,
                 )
@@ -2829,7 +2830,7 @@ private fun EssentialSensorsTorchPanel(palette: OrbitPalette) {
                     }
                 }
                 Text(
-                    text = if (hasHeadingSensor) "$cardinalZh ${headingInt}°" else "无方向传感器",
+                    text = if (hasHeadingSensor) "$cardinalZh ${headingInt}°" else "No direction sensor",
                     style = SolType.Title.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
                     color = palette.blue,
                 )
@@ -2851,7 +2852,7 @@ private fun EssentialSensorsTorchPanel(palette: OrbitPalette) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "电子水平仪",
+                    text = "Digital level",
                     style = SolType.Caption.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                     color = palette.ink2,
                 )
@@ -2878,10 +2879,10 @@ private fun EssentialSensorsTorchPanel(palette: OrbitPalette) {
                 }
                 Text(
                     text = if (hasLevelSensor) {
-                        if (isLevel) "水平 ${pitchDeg.roundToInt()}° / ${rollDeg.roundToInt()}°"
+                        if (isLevel) "Level ${pitchDeg.roundToInt()}° / ${rollDeg.roundToInt()}°"
                         else "${pitchDeg.roundToInt()}° / ${rollDeg.roundToInt()}°"
                     } else {
-                        "无倾角传感器"
+                        "No tilt sensor"
                     },
                     style = SolType.Title.copy(fontSize = 15.5.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
                     color = if (isLevel && hasLevelSensor) palette.green else palette.ink,
@@ -2910,14 +2911,14 @@ private fun findBackFlashCameraId(cameraManager: CameraManager?): String? {
 }
 
 private fun cardinalDirectionZh(deg: Int): String = when (((deg % 360) + 360) % 360) {
-    in 0..22, in 338..359 -> "北"
-    in 23..67 -> "东北"
-    in 68..112 -> "东"
-    in 113..157 -> "东南"
-    in 158..202 -> "南"
-    in 203..247 -> "西南"
-    in 248..292 -> "西"
-    else -> "西北"
+    in 0..22, in 338..359 -> "N"
+    in 23..67 -> "NE"
+    in 68..112 -> "E"
+    in 113..157 -> "SE"
+    in 158..202 -> "S"
+    in 203..247 -> "SW"
+    in 248..292 -> "W"
+    else -> "NW"
 }
 
 // ===========================================================================
@@ -2933,7 +2934,7 @@ private fun EssentialBrowserPanel(
     val homeUrl = "https://cn.bing.com"
     var addressInput by remember { mutableStateOf(homeUrl) }
     var currentUrl by remember { mutableStateOf(homeUrl) }
-    var pageTitle by remember { mutableStateOf("轻浏览器") }
+    var pageTitle by remember { mutableStateOf("Light browser") }
     var progress by remember { mutableIntStateOf(0) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
@@ -2976,7 +2977,7 @@ private fun EssentialBrowserPanel(
             OutlinedTextField(
                 value = addressInput,
                 onValueChange = { addressInput = it },
-                placeholder = { Text("输入网址或搜索关键词…", fontSize = 13.sp) },
+                placeholder = { Text("Enter a URL or search term…", fontSize = 13.sp) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { navigateTo(addressInput) }),
@@ -2988,7 +2989,7 @@ private fun EssentialBrowserPanel(
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = palette.blue, contentColor = palette.onBlue),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            ) { Text("前往", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
+            ) { Text("Go", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
         }
 
         Row(
@@ -3017,13 +3018,13 @@ private fun EssentialBrowserPanel(
                 },
                 shape = SolShapes.Pill,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            ) { Text(if (progress in 1..99) "停止" else "刷新", fontSize = 12.5.sp, maxLines = 1, softWrap = false) }
+            ) { Text(if (progress in 1..99) "Stop" else "Refresh", fontSize = 12.5.sp, maxLines = 1, softWrap = false) }
 
             listOf(
                 "Bing" to "https://cn.bing.com",
                 "DuckDuckGo" to "https://duckduckgo.com",
                 "GitHub" to "https://github.com",
-                "维基" to "https://zh.wikipedia.org",
+                "Wikipedia" to "https://zh.wikipedia.org",
             ).forEach { (name, url) ->
                 UtilityChoicePill(
                     label = name,
@@ -3044,13 +3045,13 @@ private fun EssentialBrowserPanel(
                 colors = ButtonDefaults.buttonColors(containerColor = palette.blue, contentColor = palette.onBlue),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 modifier = Modifier.weight(1f),
-            ) { Text("AI 总结本页", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
+            ) { Text("AI summarize this page", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
             OutlinedButton(
                 onClick = { onCrawlUrlMedia(currentUrl) },
                 shape = SolShapes.Pill,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 modifier = Modifier.weight(1f),
-            ) { Text("提取本页音视频", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
+            ) { Text("Extract audio/video from this page", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
         }
 
         if (progress in 1..99) {
@@ -3147,9 +3148,9 @@ private fun normalizeBrowserUrl(raw: String): String {
 // 8. FILES (轻量文件管理)
 // ===========================================================================
 private enum class FileCategoryTab(val labelZh: String) {
-    RECORDINGS("录音文件"),
-    DOCS("导出文档"),
-    APKS("安装包 APK"),
+    RECORDINGS("Recordings"),
+    DOCS("Exported docs"),
+    APKS("APK installers"),
 }
 
 private data class ManagedFileEntry(
@@ -3186,17 +3187,17 @@ private fun EssentialFilesPanel(app: SolNextApp, palette: OrbitPalette) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "${entries.size} 个文件 · ${formatHumanBytes(totalBytes)}",
+            text = "${entries.size} files · ${formatHumanBytes(totalBytes)}",
             style = SolType.Caption.copy(fontSize = 12.5.sp, fontFeatureSettings = "tnum"),
             color = palette.ink3,
         )
         TextButton(
             onClick = {
                 refreshNonce++
-                statusTip = "已刷新文件列表"
+                statusTip = "File list refreshed"
             },
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-        ) { Text("刷新", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.blue) }
+        ) { Text("Refresh", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.blue) }
     }
 
     if (!statusTip.isNullOrBlank()) {
@@ -3213,9 +3214,9 @@ private fun EssentialFilesPanel(app: SolNextApp, palette: OrbitPalette) {
         ) {
             Text(
                 text = when (activeTab) {
-                    FileCategoryTab.RECORDINGS -> "录音目录为空，前往「录音机」录制音频后会显示在这里。"
-                    FileCategoryTab.DOCS -> "未在 Downloads 或应用导出目录找到文档与报告。"
-                    FileCategoryTab.APKS -> "未在 Downloads 或更新缓存找到 .apk 安装包。"
+                    FileCategoryTab.RECORDINGS -> "Recordings folder is empty — record something in the Recorder and it will show here."
+                    FileCategoryTab.DOCS -> "No documents or reports found in Downloads or the app export folder."
+                    FileCategoryTab.APKS -> "No .apk installers found in Downloads or the update cache."
                 },
                 style = SolType.Caption.copy(fontSize = 13.sp, lineHeight = 19.sp),
                 color = palette.ink3,
@@ -3276,17 +3277,17 @@ private fun EssentialFilesPanel(app: SolNextApp, palette: OrbitPalette) {
                             shape = SolShapes.Pill,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         ) {
-                            Text(if (isApk) "安装" else "打开", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
+                            Text(if (isApk) "Install" else "Open", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
                         }
                         if (entry.isAppOwned) {
                             TextButton(
                                 onClick = {
                                     val deleted = runCatching { f.delete() }.getOrDefault(false)
                                     refreshNonce++
-                                    statusTip = if (deleted) "已删除 ${f.name}" else "删除失败：${f.name}"
+                                    statusTip = if (deleted) "Deleted ${f.name}" else "Delete failed: ${f.name}"
                                 },
                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                            ) { Text("删除", fontSize = 12.5.sp, color = palette.red) }
+                            ) { Text("Delete", fontSize = 12.5.sp, color = palette.red) }
                         }
                     }
                 }
@@ -3314,17 +3315,17 @@ private fun scanManagedFiles(app: SolNextApp, tab: FileCategoryTab): List<Manage
 
     when (tab) {
         FileCategoryTab.RECORDINGS -> {
-            collectFrom(File(app.filesDir, "recordings"), true, "应用录音") { true }
+            collectFrom(File(app.filesDir, "recordings"), true, "App recordings") { true }
         }
         FileCategoryTab.DOCS -> {
-            collectFrom(File(app.filesDir, "mini_apps"), true, "小应用") { true }
-            collectFrom(File(app.cacheDir, "exports"), true, "导出报告") { true }
+            collectFrom(File(app.filesDir, "mini_apps"), true, "Mini apps") { true }
+            collectFrom(File(app.cacheDir, "exports"), true, "Exported reports") { true }
             collectFrom(downloadsDir, false, "Downloads") { !it.name.endsWith(".apk", ignoreCase = true) }
         }
         FileCategoryTab.APKS -> {
             collectFrom(downloadsDir, false, "Downloads") { it.name.endsWith(".apk", ignoreCase = true) }
-            collectFrom(File(app.cacheDir, "sol-updates"), true, "安装缓存") { it.name.endsWith(".apk", ignoreCase = true) }
-            collectFrom(File(app.cacheDir, "ota"), true, "更新缓存") { it.name.endsWith(".apk", ignoreCase = true) }
+            collectFrom(File(app.cacheDir, "sol-updates"), true, "Install cache") { it.name.endsWith(".apk", ignoreCase = true) }
+            collectFrom(File(app.cacheDir, "ota"), true, "Update cache") { it.name.endsWith(".apk", ignoreCase = true) }
         }
     }
     return results.sortedByDescending { it.file.lastModified() }.take(50)
@@ -3346,9 +3347,9 @@ private fun installLocalApkSafely(app: SolNextApp, context: Context, apkFile: Fi
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(intent)
-        "已拉起系统安装器：${apkFile.name}"
+        "Opened system installer: ${apkFile.name}"
     }.getOrElse { err ->
-        primary ?: "拉起安装器失败：${err.message ?: "请检查未知来源安装权限"}"
+        primary ?: "Failed to open installer: ${err.message ?: "check the unknown-sources install permission"}"
     }
 }
 
@@ -3375,10 +3376,10 @@ private fun openLocalFileViaProvider(app: SolNextApp, context: Context, file: Fi
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(intent)
-        "正在打开：${file.name}"
+        "Opening: ${file.name}"
     }.getOrElse { err ->
-        if (err is ActivityNotFoundException) "系统未安装可打开此类型文件 (.${file.extension}) 的应用"
-        else "打开文件失败：${err.message ?: "未知错误"}"
+        if (err is ActivityNotFoundException) "No installed app can open this file type (.${file.extension})"
+        else "Failed to open file: ${err.message ?: "unknown error"}"
     }
 }
 

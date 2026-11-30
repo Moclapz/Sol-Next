@@ -1,3 +1,4 @@
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 package ai.sol.next
 
 import ai.sol.next.bg.SolBgHandoff
@@ -478,7 +479,7 @@ class SolNextAppServicesTest {
     }
 
     @Test
-    fun taskScreenFollowUpAndConciseVoiceReportAndNeuralCallResamplerWork() {
+    fun taskScreenFollowUpAndConciseVoiceReportAndVoiceNormalizerWork() {
         // Screen 2 follow-up right after opening Taobao MUST route to DEVICE_TASK even without "打开"
         assertEquals(
             ai.sol.next.voice.SolLiveVoiceEngine.UtteranceRoute.DEVICE_TASK,
@@ -502,26 +503,6 @@ class SolNextAppServicesTest {
         assertFalse(spoken.contains("1820ms"))
         assertFalse(spoken.contains("✓"))
 
-        // Local neural call TTS 8kHz -> 24kHz resampler produces exact 3x samples (6 bytes per input sample)
-        val out24k = ai.sol.next.calls.SolLocalNeuralCallSession.resampleFloatToPcm16_24k(
-            FloatArray(80) { 0.5f },
-            srcRate = 8_000,
-        )
-        assertEquals(80 * 3 * 2, out24k.size)
-
-        // Call policy never mentions stale "后台手机" wording and respects Shell-only best route
-        val reason = ai.sol.next.calls.SolCallPolicy.autoAnswerBlockedReason(
-            config = ai.sol.next.calls.CallConfig(enabled = true, autoAnswer = true, allowAllIncoming = true),
-            phonePermissionsGranted = true,
-            helperConnected = false,
-            telecomReady = false,
-            audioReady = false,
-            hasVoiceBrain = true,
-        )
-        assertNotNull(reason)
-        assertFalse("Must not contain stale '后台手机' copy: $reason", reason!!.contains("后台手机"))
-        assertTrue("Must mention Shell 助手 / 无线调试: $reason", reason.contains("Shell"))
-
         // Zero-Voice-API Mandarin CTC homophone + spoken digit sequence normalizer
         assertEquals(
             "打开淘宝找个卖5090的商家",
@@ -536,28 +517,6 @@ class SolNextAppServicesTest {
             ai.sol.next.voice.SolLiveVoiceEngine.normalizeVoiceUtterance("开起无仙调试"),
         )
 
-        // Rich AI Call templates, personas & share brief formatter
-        assertTrue(ai.sol.next.calls.SolCallPolicy.SCENARIO_TEMPLATES.size >= 6)
-        assertTrue(ai.sol.next.calls.SolCallPolicy.PERSONA_PRESETS.size >= 4)
-        val shareText = ai.sol.next.calls.SolCallPolicy.formatRecordForShare(
-            ai.sol.next.calls.CallRecord(
-                id = "c1",
-                number = "13800138000",
-                direction = ai.sol.next.calls.CallDirection.OUTGOING,
-                startedAtMs = 1000L,
-                endedAtMs = 6000L,
-                result = "已订好今晚 7 点 2 人位",
-                transcript = emptyList(),
-                summary = ai.sol.next.calls.CallSummary(
-                    conclusion = "已成功预订今晚 7 点 2 人靠窗位",
-                    highlights = listOf("保留至 19:20"),
-                    actions = listOf("按时到店"),
-                ),
-            ),
-        )
-        assertTrue(shareText.contains("13800138000"))
-        assertTrue(shareText.contains("已成功预订今晚 7 点 2 人靠窗位"))
-        assertTrue(shareText.contains("按时到店"))
     }
 
     private class InMemorySharedPreferences : SharedPreferences {
@@ -684,53 +643,12 @@ class SolNextAppServicesTest {
     }
 
     @Test
-    fun callPolicyRealtimeProtocolAndResamplerWorkCleanly() {
-        // +86 normalization & allowlist/bypass matching
-        assertEquals("+8613800138000", ai.sol.next.calls.SolCallPolicy.incomingMatchKey("138-0013-8000"))
-        assertEquals("+8613800138000", ai.sol.next.calls.SolCallPolicy.incomingMatchKey("+86 13800138000"))
-        assertNull(ai.sol.next.calls.SolCallPolicy.outgoingNumber("*#06#"))
-        assertEquals("13800138000", ai.sol.next.calls.SolCallPolicy.outgoingNumber("138 0013 8000"))
-
-        val cfg = ai.sol.next.calls.CallConfig(
-            enabled = true,
-            autoAnswer = true,
-            allowAllIncoming = false,
-            allowedIncomingNumbers = setOf("13800138000"),
-            bypassIncomingNumbers = setOf("13900139000"),
-            credentialsConfigured = true,
-            audioVerified = true,
-        )
-        assertTrue(ai.sol.next.calls.SolCallPolicy.callerAllowed(cfg, "+8613800138000"))
-        assertFalse(ai.sol.next.calls.SolCallPolicy.callerAllowed(cfg, "13900139000"))
-        assertFalse(ai.sol.next.calls.SolCallPolicy.callerAllowed(cfg, "13700137000"))
-
-        // Volcengine protocol frame round-trip
-        val createFrame = ai.sol.next.calls.VolcRealtimeProtocol.create("sol_1", ai.sol.next.calls.VolcRealtimeConfig())
-        val parsed = ai.sol.next.calls.VolcRealtimeProtocol.parse(createFrame)
-        assertNotNull(parsed)
-        assertEquals("session.create", with(ai.sol.next.calls.VolcRealtimeProtocol) { parsed!!.string("type") })
-
-        // 16kHz -> 24kHz resampler produces 3 samples (6 bytes) per 2 input samples (4 bytes)
-        val resampler = ai.sol.next.calls.CallPcm16To24()
-        val input16k = ByteArray(640) // 320 samples -> 160 pairs -> 480 samples = 960 bytes
-        val output24k = resampler.convert(input16k, input16k.size)
-        assertEquals(960, output24k.size)
-
-        // Farewell detection
-        assertTrue(ai.sol.next.calls.CallFarewellPolicy.isExplicitCallerFarewell("好的，谢谢，再见"))
-        assertTrue(ai.sol.next.calls.CallFarewellPolicy.isAssistantClosing("好的，那就先这样"))
-        assertFalse(ai.sol.next.calls.CallFarewellPolicy.isAssistantClosing("请问还有什么可以帮您的吗？"))
-    }
-
-    @Test
     fun minimalPrivacyManifestExcludesSolImeDigitalAssistantAndDeviceAdmin() {
         val manifest = File("src/main/AndroidManifest.xml").readText(Charsets.UTF_8)
         assertFalse("SolInputMethodService (SolIME) must be removed", manifest.contains("SolInputMethodService"))
         assertFalse("SolVoiceAssistantService (Default Assistant) must be removed", manifest.contains("SolVoiceAssistantService"))
         assertFalse("SolDeviceAdminReceiver must be removed", manifest.contains("SolDeviceAdminReceiver"))
         assertFalse("Camera permission must not be requested", manifest.contains("android.permission.CAMERA"))
-        // On-demand GPS location (built-in OSM Map) & Bluetooth earbuds stay excluded from startup runtime permissions!
-        assertTrue("Built-in OSM Map GPS permission declared for on-demand use", manifest.contains("ACCESS_FINE_LOCATION"))
         assertFalse("SMS permission must not be requested", manifest.contains("READ_SMS"))
         assertEquals(
             listOf(android.Manifest.permission.RECORD_AUDIO),
@@ -781,42 +699,6 @@ class SolNextAppServicesTest {
         assertEquals(Triple("0.5", "0.5", "1.0"), store.getSavedAnimationScales())
         store.setZeroAnimationTurbo(false)
         assertFalse(store.zeroAnimationTurbo.value)
-    }
-
-    @Test
-    fun aiPhoneCallPolicySupportsServiceHotlinesBlocksEmergencyAndAutoAudioFallsBack() {
-        // 5-digit customer service / courier / carrier hotlines MUST be dialable
-        assertEquals("10086", ai.sol.next.calls.SolCallPolicy.outgoingNumber("10086"))
-        assertEquals("10010", ai.sol.next.calls.SolCallPolicy.outgoingNumber("10010"))
-        assertEquals("95338", ai.sol.next.calls.SolCallPolicy.outgoingNumber("95338"))
-        assertEquals("95588", ai.sol.next.calls.SolCallPolicy.outgoingNumber("95588"))
-        assertEquals("12306", ai.sol.next.calls.SolCallPolicy.outgoingNumber("12306"))
-        assertEquals("+8613800138000", ai.sol.next.calls.SolCallPolicy.outgoingNumber("+86 138-0013-8000"))
-
-        // Emergency numbers & USSD/MMI codes MUST be strictly rejected
-        listOf("110", "119", "120", "122", "911", "112", "999", "*100#", "*#06#").forEach { blocked ->
-            assertNull("Must reject $blocked", ai.sol.next.calls.SolCallPolicy.outgoingNumber(blocked))
-        }
-
-        // System prompt includes DTMF IVR rules
-        val prompt = ai.sol.next.calls.SolCallPolicy.prompt("", ai.sol.next.calls.CallDirection.OUTGOING)
-        assertTrue("Prompt must instruct send_dtmf for IVR menus", prompt.contains("send_dtmf"))
-
-        // AUTO audio mode is default and falls back seamlessly between DIRECT & REDIRECT
-        assertEquals(ai.sol.next.calls.CallAudioMode.AUTO, ai.sol.next.calls.CallConfig().audioMode)
-        assertEquals(
-            listOf(ai.sol.next.bg.SolShellCallAudio.DIRECT, ai.sol.next.bg.SolShellCallAudio.REDIRECT),
-            ai.sol.next.bg.SolShellCallAudio.candidates(ai.sol.next.bg.SolShellCallAudio.AUTO, direct = true, redirect = true),
-        )
-        assertEquals(
-            listOf(ai.sol.next.bg.SolShellCallAudio.REDIRECT),
-            ai.sol.next.bg.SolShellCallAudio.candidates(ai.sol.next.bg.SolShellCallAudio.AUTO, direct = false, redirect = true),
-        )
-
-        // Blocker reason clearly guides user when any prerequisite is missing
-        val cfg = ai.sol.next.calls.CallConfig(enabled = true, autoAnswer = true, credentialsConfigured = true, allowAllIncoming = true)
-        assertNotNull(ai.sol.next.calls.SolCallPolicy.autoAnswerBlockedReason(cfg, true, true, false, true))
-        assertNull(ai.sol.next.calls.SolCallPolicy.autoAnswerBlockedReason(cfg, true, true, true, true))
     }
 
     @Test
@@ -873,11 +755,11 @@ class SolNextAppServicesTest {
 
     @Test
     fun dawnTaskExecutionHumanizesRawStepsWithoutTechJargon() {
-        assertEquals("打开「系统设置」", ai.sol.next.canvas.v8.humanizeExecutionStep("直达应用：已打开「Settings」(com.android.settings)"))
-        assertEquals("进入「显示与触控」页面", ai.sol.next.canvas.v8.humanizeExecutionStep("精准点击：已原生精准点击 #26 Display & touch Dark theme"))
-        assertEquals("切换「深色主题」开关", ai.sol.next.canvas.v8.humanizeExecutionStep("已原生精准点击 #18 Dark theme"))
-        assertEquals("打开「微信」", ai.sol.next.canvas.v8.humanizeExecutionStep("已在后台虚拟屏启动「WeChat」(com.tencent.mm)"))
-        assertEquals("执行实时画面操作", ai.sol.next.canvas.v8.humanizeExecutionStep("已精准点击游戏坐标 (501,562)"))
+        assertEquals("Open “System Settings”", ai.sol.next.canvas.v8.humanizeExecutionStep("直达应用：已打开「Settings」(com.android.settings)"))
+        assertEquals("Open the “Display & touch” page", ai.sol.next.canvas.v8.humanizeExecutionStep("精准点击：已原生精准点击 #26 Display & touch Dark theme"))
+        assertEquals("Toggle the “Dark theme” switch", ai.sol.next.canvas.v8.humanizeExecutionStep("已原生精准点击 #18 Dark theme"))
+        assertEquals("Open “WeChat”", ai.sol.next.canvas.v8.humanizeExecutionStep("已在后台虚拟屏启动「WeChat」(com.tencent.mm)"))
+        assertEquals("Act on the live screen", ai.sol.next.canvas.v8.humanizeExecutionStep("已精准点击游戏坐标 (501,562)"))
         assertNull(ai.sol.next.canvas.v8.humanizeExecutionStep("⟳ 👁 自动视觉精校 (#1..#0 同步标注) ..."))
         assertNull(ai.sol.next.canvas.v8.humanizeExecutionStep("已获取 1:1 #1..#11 视觉标注截图 (361ms)"))
     }

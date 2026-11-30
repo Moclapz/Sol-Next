@@ -1,0 +1,66 @@
+# SOLOMON FORK: debug APK build for the adapted Sol Next source.
+# Upstream .github/workflows/ci.yml only runs tests and audits; it never
+# builds an APK. This workflow is the proven route on this machine
+# (Gradle daemon is broken on the local VM, so local builds are not used).
+# Trigger: manual only (workflow_dispatch) until the fork is verified.
+# Output: app/build/outputs/apk/debug/app-debug.apk (unsigned debug build,
+# package ai.sol.next, version 0.2.0-beta).
+#
+# Build requirements, all pinned from the source in hand:
+#   - JDK 17 (Temurin), Gradle 8.11.1 via the wrapper (./gradlew)
+#   - Android SDK: platforms;android-36, build-tools;36.0.0,
+#     ndk;29.0.13846066 (ndkVersion in app/build.gradle.kts)
+#   - Rust stable + aarch64-linux-android + x86_64-linux-android targets:
+#     preBuild runs rust/sol-builder, which cross-compiles rust/sol-kernel
+#     into libsol_kernel.so for arm64-v8a and x86_64.
+#   - No vault file, no distribution assets, no keystore: the public
+#     edition builds with the zero-key stub (rust/sol-kernel/build.rs)
+#     and Gradle auto-generates the debug keystore.
+#   - No secrets, no API keys: BYOK / local Ollama only.
+
+name: Build debug APK (Solomon fork)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-debug-apk:
+    name: assembleDebug
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Rust stable + Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, x86_64-linux-android
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.13846066"
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.13846066
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sol-next-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

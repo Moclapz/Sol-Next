@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.personal
 
@@ -78,7 +79,7 @@ class SolTaskCenterStore internal constructor(
         iconKind: TaskIconKind = inferIconKind("$title $prompt"),
         status: TaskStatus = TaskStatus.PENDING,
     ): CenterTask {
-        val cleanTitle = title.trim().take(36).ifBlank { prompt.trim().take(18).ifBlank { "新建任务" } }
+        val cleanTitle = title.trim().take(36).ifBlank { prompt.trim().take(18).ifBlank { "New task" } }
         val cleanPrompt = prompt.trim().take(400).ifBlank { cleanTitle }
         val cleanSub = subtitle.trim().take(64).ifBlank { cleanPrompt.take(36) }
         val now = System.currentTimeMillis()
@@ -168,9 +169,9 @@ class SolTaskCenterStore internal constructor(
             return listOf(
                 CenterTask(
                     id = "seed_flight",
-                    title = "出差机票",
-                    subtitle = "搜索合适航班并比价",
-                    prompt = "帮我打开携程或去哪儿搜索下周出差的往返航班，对比价格和起降时间后给我整理推荐方案",
+                    title = "Business-trip flights",
+                    subtitle = "Find suitable flights and compare prices",
+                    prompt = "Open Ctrip or Qunar and search return flights for next week's business trip, compare prices and departure/arrival times, then put together a recommendation for me",
                     status = TaskStatus.PENDING,
                     progressPct = 0,
                     iconKind = TaskIconKind.FLIGHT,
@@ -179,9 +180,9 @@ class SolTaskCenterStore internal constructor(
                 ),
                 CenterTask(
                     id = "seed_weekly",
-                    title = "生成周报",
-                    subtitle = "分析本周重点进展并生成结构化报告",
-                    prompt = "请调用 task_report_query 汇总我最近完成的工作记录，帮我整理一份结构清晰、重点突出的本周工作周报",
+                    title = "Generate weekly report",
+                    subtitle = "Analyse this week's key progress and generate a structured report",
+                    prompt = "Call task_report_query to summarise my recently completed work records and organise a clear, well-highlighted weekly work report for me",
                     status = TaskStatus.PENDING,
                     progressPct = 0,
                     iconKind = TaskIconKind.DOC,
@@ -190,9 +191,9 @@ class SolTaskCenterStore internal constructor(
                 ),
                 CenterTask(
                     id = "seed_coffee",
-                    title = "咖啡外卖",
-                    subtitle = "一键选购附近热门大杯热拿铁",
-                    prompt = "帮我打开美团或瑞幸咖啡，查看附近配送最快的门店，选一杯大杯热拿铁到下单确认页（支付前提醒我确认）",
+                    title = "Coffee delivery",
+                    subtitle = "One-tap order of a popular large hot latte nearby",
+                    prompt = "Open Meituan or Luckin Coffee, find the fastest-delivering shop nearby, and pick a large hot latte up to the order confirmation page (remind me to confirm before paying)",
                     status = TaskStatus.PENDING,
                     progressPct = 0,
                     iconKind = TaskIconKind.COFFEE,
@@ -201,9 +202,9 @@ class SolTaskCenterStore internal constructor(
                 ),
                 CenterTask(
                     id = "seed_meeting",
-                    title = "预约会议室",
-                    subtitle = "查看日程并安排下周二 10:00 - 12:00 会议",
-                    prompt = "帮我检查日历中下周二 10:00 - 12:00 的空档，并准备预约项目方案评审会议室",
+                    title = "Book a meeting room",
+                    subtitle = "Check the schedule and book a meeting for next Tuesday 10:00–12:00",
+                    prompt = "Check my calendar for a free slot next Tuesday 10:00–12:00 and prepare to book the project review meeting room",
                     status = TaskStatus.PENDING,
                     progressPct = 0,
                     iconKind = TaskIconKind.CALENDAR,

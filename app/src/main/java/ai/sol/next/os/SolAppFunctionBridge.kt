@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.os
 
@@ -50,10 +51,10 @@ object SolAppFunctionBridge {
 
         // 1. Built-in Zero-GUI OS AppFunctions (always available on-device, 0-token)
         found += listOf(
-            DiscoveredFunction("os.device.telemetry", "android", "实时读取电量/存储/内存/网络/蓝牙/显示", "system_api"),
-            DiscoveredFunction("os.settings.control", "android", "直控亮度/音量/静音/Wi-Fi/蓝牙/勿扰/深色模式/手电筒", "system_api"),
-            DiscoveredFunction("os.clock.alarm_timer", "com.android.deskclock", "直达设定闹钟与倒计时", "system_api"),
-            DiscoveredFunction("os.privacy.redactor", context.packageName, "本机隐私防火墙（身份证/银行卡/密钥脱敏）", "system_api"),
+            DiscoveredFunction("os.device.telemetry", "android", "Read battery / storage / memory / network / Bluetooth / display live", "system_api"),
+            DiscoveredFunction("os.settings.control", "android", "Direct control of brightness / volume / mute / Wi-Fi / Bluetooth / Do Not Disturb / dark mode / flashlight", "system_api"),
+            DiscoveredFunction("os.clock.alarm_timer", "com.android.deskclock", "Jump to alarm and countdown settings", "system_api"),
+            DiscoveredFunction("os.privacy.redactor", context.packageName, "On-device privacy firewall (ID / bank card / key redaction)", "system_api"),
         )
 
         // 2. Dynamic / Manifest Android App Shortcuts via LauncherApps (when permitted)
@@ -85,8 +86,8 @@ object SolAppFunctionBridge {
         }
 
         return buildString {
-            append("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) AppFunctions 能力注册表")
-            append(" [AppFunctionManager=").append(if (hasApi36Service) "API36就绪" else "兼容桥接").append("]：\n")
+            append("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) AppFunctions capability registry")
+            append(" [AppFunctionManager=").append(if (hasApi36Service) "API 36 ready" else "compatibility bridge").append("]：\n")
             found.take(20).forEach { f ->
                 append("- [").append(f.source).append("] ").append(f.pkg).append(" :: ").append(f.id)
                     .append(" — ").append(f.title).append('\n')

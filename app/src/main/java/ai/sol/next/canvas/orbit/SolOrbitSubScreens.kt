@@ -5,16 +5,11 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.canvas.orbit
 
 import ai.sol.next.SolNextApp
-import ai.sol.next.calls.CallDirection
-import ai.sol.next.calls.CallPhase
-import ai.sol.next.calls.CallTaskBrief
-import ai.sol.next.calls.SolCallPolicy
-import ai.sol.next.calls.SolCallRuntimeState
-import ai.sol.next.calls.SummaryStatus
 import ai.sol.next.canvas.v8.SolOrbitLogoMark
 import ai.sol.next.core.chat.SolConversationStore
 import ai.sol.next.os.SolOsAccessibilityService
@@ -111,7 +106,6 @@ import kotlinx.coroutines.launch
  *  - [SolOrbitScheduledScreen] (`已安排与任务`)
  *  - [SolOrbitExtensionsScreen] (`扩展与工具`)
  *  - [SolOrbitPermissionsScreen] (`权限与无线调试`)
- *  - [SolOrbitAiCallScreen] (`AI 智能电话 · 超感实时语音`)
  *
  * Unified `#FFFFFF` light / `#0E0F11` dark adaptive Material 3 design across every screen.
  */
@@ -135,7 +129,7 @@ fun SolOrbitAgentsScreen(
     modifier: Modifier = Modifier,
 ) {
     val palette = rememberOrbitPalette(isDark)
-    var category by remember { mutableStateOf("全部") }
+    var category by remember { mutableStateOf("All") }
     var createOpen by remember { mutableStateOf(false) }
     var editingAgent by remember { mutableStateOf<SolAgentPersonaStore.SolAgentPersona?>(null) }
     var pendingDeleteAgent by remember { mutableStateOf<SolAgentPersonaStore.SolAgentPersona?>(null) }
@@ -148,11 +142,11 @@ fun SolOrbitAgentsScreen(
         }
     }
 
-    val categories = remember { listOf("全部", "工作", "生活", "专业", "我的") }
+    val categories = remember { listOf("All", "Work", "Life", "Pro", "Mine") }
     val filtered = remember(agents, category) {
         when (category) {
-            "全部" -> agents
-            "我的" -> agents.filter { it.isCustom }
+            "All" -> agents
+            "Mine" -> agents.filter { it.isCustom }
             else -> agents.filter { it.category == category }
         }
     }
@@ -167,11 +161,11 @@ fun SolOrbitAgentsScreen(
     ) {
         OrbitSubPageTopBar(
             palette = palette,
-            title = "智能体管理器",
+            title = "Agent manager",
             onBack = onBack,
             trailing = {
                 TextButton(onClick = { createOpen = true }) {
-                    Text("+ 新建智能体", fontWeight = FontWeight.Medium)
+                    Text("+ New agent", fontWeight = FontWeight.Medium)
                 }
             },
         )
@@ -212,12 +206,12 @@ fun SolOrbitAgentsScreen(
                         ) {
                             OrbitIcon(OrbitIconKind.GEM, palette.blue, 26.dp)
                             Text(
-                                text = if (category == "我的") "还没有自定义智能体" else "该分类下暂无智能体",
+                                text = if (category == "Mine") "No custom agents yet" else "No agents in this category yet",
                                 style = SolType.BodyStrong.copy(fontSize = 15.5.sp),
                                 color = palette.ink,
                             )
                             Text(
-                                text = "你可以创建专属工作流、代码审查、行业研究或生活管家智能体，并在对话中通过 @ 随时唤起。",
+                                text = "You can create workflow, code-review, research or home-manager agents and summon them in chat with @.",
                                 style = SolType.Micro.copy(fontSize = 13.sp, lineHeight = 18.5.sp),
                                 color = palette.ink3,
                                 textAlign = TextAlign.Center,
@@ -227,7 +221,7 @@ fun SolOrbitAgentsScreen(
                                 shape = SolShapes.Pill,
                                 colors = ButtonDefaults.buttonColors(containerColor = palette.blue, contentColor = palette.onBlue),
                             ) {
-                                Text("+ 立即新建智能体", fontSize = 13.5.sp)
+                                Text("+ Create an agent now", fontSize = 13.5.sp)
                             }
                         }
                     }
@@ -266,7 +260,7 @@ fun SolOrbitAgentsScreen(
                                     )
                                     if (gem.id == activeAgentId) {
                                         Text(
-                                            text = "生效中",
+                                            text = "Active",
                                             style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
                                             color = palette.green,
                                             maxLines = 1,
@@ -291,7 +285,7 @@ fun SolOrbitAgentsScreen(
                                     onClick = { editingAgent = gem },
                                     modifier = Modifier
                                         .size(34.dp)
-                                        .semantics { contentDescription = "编辑智能体 ${gem.name}" },
+                                        .semantics { contentDescription = "Edit agent ${gem.name}" },
                                 ) {
                                     OrbitIcon(OrbitIconKind.EDIT, palette.ink2, 16.dp)
                                 }
@@ -299,7 +293,7 @@ fun SolOrbitAgentsScreen(
                                     onClick = { pendingDeleteAgent = gem },
                                     modifier = Modifier
                                         .size(34.dp)
-                                        .semantics { contentDescription = "删除智能体 ${gem.name}" },
+                                        .semantics { contentDescription = "Delete agent ${gem.name}" },
                                 ) {
                                     OrbitIcon(OrbitIconKind.TRASH, palette.ink3, 16.dp)
                                 }
@@ -349,10 +343,10 @@ fun SolOrbitAgentsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("生效系统指令（绑定至当前对话与任务）", style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold), color = palette.blue)
+                            Text("Active system prompt (bound to the current chat & tasks)", style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold), color = palette.blue)
                             if (ag.isCustom) {
                                 Text(
-                                    text = "编辑",
+                                    text = "Edit",
                                     style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                     color = palette.blue,
                                     modifier = Modifier.clickable {
@@ -372,7 +366,7 @@ fun SolOrbitAgentsScreen(
                     }
                 }
                 if (ag.starterPrompts.isNotEmpty()) {
-                    Text("快捷发起", style = SolType.Micro.copy(fontSize = 12.sp), color = palette.ink3)
+                    Text("Quick start", style = SolType.Micro.copy(fontSize = 12.sp), color = palette.ink3)
                     ag.starterPrompts.forEach { starter ->
                         Surface(
                             onClick = {
@@ -396,7 +390,7 @@ fun SolOrbitAgentsScreen(
                 OutlinedTextField(
                     value = customPrompt,
                     onValueChange = { customPrompt = it },
-                    label = { Text("向「${ag.name}」提问或布置任务") },
+                    label = { Text("Ask \u201c${ag.name}\u201d a question or give it a task") },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -411,7 +405,7 @@ fun SolOrbitAgentsScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = palette.blue, contentColor = palette.onBlue),
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                 ) {
-                    Text("立即开始对话", style = SolType.BodyStrong.copy(fontSize = 15.sp))
+                    Text("Start chatting now", style = SolType.BodyStrong.copy(fontSize = 15.sp))
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -421,19 +415,19 @@ fun SolOrbitAgentsScreen(
     if (createOpen) {
         var name by remember { mutableStateOf("") }
         var sub by remember { mutableStateOf("") }
-        var cat by remember { mutableStateOf("我的") }
+        var cat by remember { mutableStateOf("Mine") }
         var inst by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { createOpen = false },
             containerColor = palette.sheetBg,
-            title = { Text("新建自定义智能体", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
+            title = { Text("New custom agent", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("我的", "工作", "生活", "专业").forEach { c ->
+                        listOf("Mine", "Work", "Life", "Pro").forEach { c ->
                             FilterChip(
                                 selected = cat == c,
                                 onClick = { cat = c },
@@ -441,22 +435,22 @@ fun SolOrbitAgentsScreen(
                             )
                         }
                     }
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = sub, onValueChange = { sub = it }, label = { Text("简介") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = inst, onValueChange = { inst = it }, label = { Text("系统指令（告诉智能体如何协助你）") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = sub, onValueChange = { sub = it }, label = { Text("Bio") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = inst, onValueChange = { inst = it }, label = { Text("System prompt (tell the agent how to help you)") }, minLines = 3, modifier = Modifier.fillMaxWidth())
                 }
             },
-            dismissButton = { TextButton(onClick = { createOpen = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { createOpen = false }) { Text("Cancel") } },
             confirmButton = {
                 TextButton(
                     enabled = name.isNotBlank(),
                     onClick = {
                         if (name.isNotBlank()) {
-                            onCreateAgent(name.trim(), sub.trim().ifBlank { "自定义专属智能体" }, cat, inst.trim().ifBlank { "请作为我的专属助手协助处理任务。" })
+                            onCreateAgent(name.trim(), sub.trim().ifBlank { "Custom personal agent" }, cat, inst.trim().ifBlank { "Be my personal assistant and help with my tasks." })
                             createOpen = false
                         }
                     },
-                ) { Text("保存", fontWeight = FontWeight.SemiBold) }
+                ) { Text("Save", fontWeight = FontWeight.SemiBold) }
             },
         )
     }
@@ -468,18 +462,18 @@ fun SolOrbitAgentsScreen(
         AlertDialog(
             onDismissRequest = { editingAgent = null },
             containerColor = palette.sheetBg,
-            title = { Text("编辑自定义智能体", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
+            title = { Text("Edit custom agent", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("名称") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = sub, onValueChange = { sub = it }, label = { Text("简介") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = inst, onValueChange = { inst = it }, label = { Text("系统指令") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = sub, onValueChange = { sub = it }, label = { Text("Bio") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = inst, onValueChange = { inst = it }, label = { Text("System prompt") }, minLines = 3, modifier = Modifier.fillMaxWidth())
                 }
             },
-            dismissButton = { TextButton(onClick = { editingAgent = null }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { editingAgent = null }) { Text("Cancel") } },
             confirmButton = {
                 TextButton(
                     enabled = name.isNotBlank(),
@@ -489,7 +483,7 @@ fun SolOrbitAgentsScreen(
                             editingAgent = null
                         }
                     },
-                ) { Text("更新保存", fontWeight = FontWeight.SemiBold) }
+                ) { Text("Save changes", fontWeight = FontWeight.SemiBold) }
             },
         )
     }
@@ -498,16 +492,16 @@ fun SolOrbitAgentsScreen(
         AlertDialog(
             onDismissRequest = { pendingDeleteAgent = null },
             containerColor = palette.sheetBg,
-            title = { Text("删除自定义智能体", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
-            text = { Text("确定要删除「${target.name}」吗？删除后无法恢复。", fontSize = 14.sp, color = palette.ink2) },
-            dismissButton = { TextButton(onClick = { pendingDeleteAgent = null }) { Text("保留") } },
+            title = { Text("Delete custom agent", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
+            text = { Text("Delete \u201c${target.name}\u201d? This can\u2019t be undone.", fontSize = 14.sp, color = palette.ink2) },
+            dismissButton = { TextButton(onClick = { pendingDeleteAgent = null }) { Text("Keep") } },
             confirmButton = {
                 TextButton(
                     onClick = {
                         onDeleteAgent(target.id)
                         pendingDeleteAgent = null
                     },
-                ) { Text("确认删除", color = palette.red, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Delete", color = palette.red, fontWeight = FontWeight.SemiBold) }
             },
         )
     }
@@ -553,23 +547,23 @@ fun SolOrbitMemoryScreen(
     ) {
         OrbitSubPageTopBar(
             palette = palette,
-            title = "已保存的信息",
+            title = "Saved info",
             onBack = onBack,
             trailing = {
-                TextButton(onClick = { addOpen = true }) { Text("+ 添加", fontWeight = FontWeight.Medium) }
+                TextButton(onClick = { addOpen = true }) { Text("+ Add", fontWeight = FontWeight.Medium) }
             },
         )
 
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text("搜索已保存的偏好、习惯或记忆…") },
+            placeholder = { Text("Search saved preferences, habits or memories\u2026") },
             singleLine = true,
             trailingIcon = if (searchQuery.isNotEmpty()) {
                 {
                     IconButton(
                         onClick = { searchQuery = "" },
-                        modifier = Modifier.semantics { contentDescription = "清空搜索词" },
+                        modifier = Modifier.semantics { contentDescription = "Clear search" },
                     ) {
                         OrbitIcon(OrbitIconKind.CLOSE, palette.ink3, 15.dp)
                     }
@@ -594,7 +588,7 @@ fun SolOrbitMemoryScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "✓ 已实时接入「对话」与「虚拟屏任务」提示词 · 共 ${facts.size} 条本地 AES-256 加密偏好 + ${titans.size} 条自动沉淀记忆（点击任意条目可编辑）",
+                        text = "\u2713 Live in \u201cChat\u201d & \u201cVirtual screen task\u201d prompts \u00b7 ${facts.size} local AES-256 encrypted preferences + ${titans.size} auto-saved memories (tap any item to edit)",
                         style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 18.5.sp),
                         color = palette.green,
                         modifier = Modifier.padding(14.dp),
@@ -613,8 +607,8 @@ fun SolOrbitMemoryScreen(
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         OrbitIcon(OrbitIconKind.GRID_LIBRARY, palette.blue, 20.dp)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("永久报告与文档库", style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = palette.ink)
-                            Text("已归档 ${reports.size} 份任务报告 · 点击查看与导出", style = SolType.Micro.copy(fontSize = 13.sp), color = palette.ink3)
+                            Text("Permanent reports & document library", style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = palette.ink)
+                            Text("${reports.size} task reports archived \u00b7 tap to view & export", style = SolType.Micro.copy(fontSize = 13.sp), color = palette.ink3)
                         }
                         OrbitIcon(OrbitIconKind.CHEVRON_RIGHT, palette.ink3, 16.dp)
                     }
@@ -624,8 +618,8 @@ fun SolOrbitMemoryScreen(
             if (filteredFacts.isEmpty() && filteredTitans.isEmpty()) {
                 item(key = "mem_empty") {
                     Text(
-                        text = if (searchQuery.isNotBlank()) "未找到包含「$searchQuery」的记忆条目。"
-                        else "还没有手动保存的信息。点右上角「+ 添加」，例如「我喜欢简洁分点回复」或「默认用高德地图导航」。",
+                        text = if (searchQuery.isNotBlank()) "No memory entries containing \u201c$searchQuery\u201d."
+                        else "No manually saved info yet. Tap \u201c+ Add\u201d at the top right \u2014 e.g. \u201cI like concise bulleted replies\u201d or \u201cRemind me every morning at 8\u201d.",
                         style = SolType.Body.copy(fontSize = 14.sp, lineHeight = 21.sp),
                         color = palette.ink3,
                         modifier = Modifier.padding(vertical = 24.dp),
@@ -649,7 +643,7 @@ fun SolOrbitMemoryScreen(
                                 onClick = { editingFact = item },
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .semantics { contentDescription = "编辑记忆" },
+                                    .semantics { contentDescription = "Edit memory" },
                             ) {
                                 OrbitIcon(OrbitIconKind.EDIT, palette.ink2, 15.dp)
                             }
@@ -657,7 +651,7 @@ fun SolOrbitMemoryScreen(
                                 onClick = { pendingDeleteFact = item },
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .semantics { contentDescription = "删除记忆" },
+                                    .semantics { contentDescription = "Delete memory" },
                             ) {
                                 OrbitIcon(OrbitIconKind.TRASH, palette.ink3, 16.dp)
                             }
@@ -672,7 +666,7 @@ fun SolOrbitMemoryScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("自动记忆 · ${m.topic.ifBlank { m.category }}", style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold), color = palette.ink3)
+                            Text("Auto memory \u00b7 ${m.topic.ifBlank { m.category }}", style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold), color = palette.ink3)
                             Text(m.content, style = SolType.Body.copy(fontSize = 14.sp, lineHeight = 20.sp), color = palette.ink)
                         }
                     }
@@ -687,27 +681,27 @@ fun SolOrbitMemoryScreen(
         AlertDialog(
             onDismissRequest = { editingFact = null },
             containerColor = palette.sheetBg,
-            title = { Text("编辑已保存的信息", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
+            title = { Text("Edit saved info", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("偏好", "习惯", "重要信息").forEach { c ->
+                        listOf("Preference", "Habit", "Important info").forEach { c ->
                             FilterChip(selected = cat == c, onClick = { cat = c }, label = { Text(c, maxLines = 1, softWrap = false) })
                         }
                     }
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
-                        label = { Text("记忆内容") },
+                        label = { Text("Memory content") },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             },
-            dismissButton = { TextButton(onClick = { editingFact = null }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { editingFact = null }) { Text("Cancel") } },
             confirmButton = {
                 TextButton(
                     enabled = text.isNotBlank(),
@@ -717,7 +711,7 @@ fun SolOrbitMemoryScreen(
                             editingFact = null
                         }
                     },
-                ) { Text("保存修改", fontWeight = FontWeight.SemiBold) }
+                ) { Text("Save changes", fontWeight = FontWeight.SemiBold) }
             },
         )
     }
@@ -726,47 +720,47 @@ fun SolOrbitMemoryScreen(
         AlertDialog(
             onDismissRequest = { pendingDeleteFact = null },
             containerColor = palette.sheetBg,
-            title = { Text("删除已保存的信息", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
-            text = { Text("确定要删除「${target.fact.take(36)}」吗？删除后无法恢复。", fontSize = 14.sp, color = palette.ink2) },
-            dismissButton = { TextButton(onClick = { pendingDeleteFact = null }) { Text("保留") } },
+            title = { Text("Delete saved info", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
+            text = { Text("Delete \u201c${target.fact.take(36)}\u201d? This can\u2019t be undone.", fontSize = 14.sp, color = palette.ink2) },
+            dismissButton = { TextButton(onClick = { pendingDeleteFact = null }) { Text("Keep") } },
             confirmButton = {
                 TextButton(
                     onClick = {
                         app.personalTwin.deleteFact(target.id)
                         pendingDeleteFact = null
                     },
-                ) { Text("确认删除", color = palette.red, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Delete", color = palette.red, fontWeight = FontWeight.SemiBold) }
             },
         )
     }
 
     if (addOpen) {
         var text by remember { mutableStateOf("") }
-        var cat by remember { mutableStateOf("偏好") }
+        var cat by remember { mutableStateOf("Preference") }
         AlertDialog(
             onDismissRequest = { addOpen = false },
             containerColor = palette.sheetBg,
-            title = { Text("添加已保存的信息", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
+            title = { Text("Add saved info", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("偏好", "习惯", "重要信息").forEach { c ->
+                        listOf("Preference", "Habit", "Important info").forEach { c ->
                             FilterChip(selected = cat == c, onClick = { cat = c }, label = { Text(c, maxLines = 1, softWrap = false) })
                         }
                     }
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
-                        label = { Text("想让 Sol Next 记住的内容") },
+                        label = { Text("What you want Sol Next to remember") },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             },
-            dismissButton = { TextButton(onClick = { addOpen = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { addOpen = false }) { Text("Cancel") } },
             confirmButton = {
                 TextButton(
                     enabled = text.isNotBlank(),
@@ -776,7 +770,7 @@ fun SolOrbitMemoryScreen(
                             addOpen = false
                         }
                     },
-                ) { Text("保存", fontWeight = FontWeight.SemiBold) }
+                ) { Text("Save", fontWeight = FontWeight.SemiBold) }
             },
         )
     }
@@ -817,10 +811,10 @@ fun SolOrbitScheduledScreen(
     ) {
         OrbitSubPageTopBar(
             palette = palette,
-            title = "已安排与任务",
+            title = "Scheduled & tasks",
             onBack = onBack,
             trailing = {
-                TextButton(onClick = { createOpen = true }) { Text("+ 新建", fontWeight = FontWeight.Medium) }
+                TextButton(onClick = { createOpen = true }) { Text("+ New", fontWeight = FontWeight.Medium) }
             },
         )
 
@@ -839,8 +833,8 @@ fun SolOrbitScheduledScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("正在虚拟屏执行中", style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = palette.onBlueContainer)
-                            Text(liveTurn.intentText.ifBlank { "执行任务中…" }, style = SolType.BodyStrong.copy(fontSize = 15.5.sp), color = palette.onBlueContainer)
+                            Text("Running on the virtual screen", style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = palette.onBlueContainer)
+                            Text(liveTurn.intentText.ifBlank { "Running task\u2026" }, style = SolType.BodyStrong.copy(fontSize = 15.5.sp), color = palette.onBlueContainer)
                             LinearProgressIndicator(
                                 color = palette.blue,
                                 trackColor = palette.surface,
@@ -853,8 +847,8 @@ fun SolOrbitScheduledScreen(
 
             item(key = "sec_routines") {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("长期自主目标与定时自动化 (${routines.size})", style = SolType.Micro.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = palette.ink2)
-                    Text("支持数年不间断自愈守护 + 滚动压缩记忆，绝不因重启或上下文膨胀而中断", style = SolType.Micro.copy(fontSize = 11.5.sp), color = palette.ink3)
+                    Text("Long-term goals & scheduled automation (${routines.size})", style = SolType.Micro.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = palette.ink2)
+                    Text("Self-healing guard for years + rolling compressed memory \u2014 never interrupted by restarts or context growth", style = SolType.Micro.copy(fontSize = 11.5.sp), color = palette.ink3)
                 }
             }
             if (routines.isEmpty()) {
@@ -866,10 +860,10 @@ fun SolOrbitScheduledScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("开启你的长期自主目标或定时任务", style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = palette.ink)
-                            Text("无论是自媒体长期运营养号、每日热点选题与复盘，还是每天准点简报，Sol 都会跨天跨年持续为你稳定推进。", style = SolType.Micro.copy(fontSize = 13.sp, lineHeight = 18.5.sp), color = palette.ink3)
+                            Text("Start a long-term goal or scheduled task", style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = palette.ink)
+                            Text("Whether it\u2019s growing a creator account long-term, daily hot topics and reviews, or a punctual daily briefing \u2014 Sol keeps pushing it forward day after day, year after year.", style = SolType.Micro.copy(fontSize = 13.sp, lineHeight = 18.5.sp), color = palette.ink3)
                             TextButton(onClick = { createOpen = true }) {
-                                Text("+ 新建长期 Goal / 自动化", color = palette.blue, fontWeight = FontWeight.SemiBold)
+                                Text("+ New long-term Goal / automation", color = palette.blue, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -923,7 +917,7 @@ fun SolOrbitScheduledScreen(
                                 onClick = { pendingDeleteRoutine = r },
                                 modifier = Modifier
                                     .size(32.dp)
-                                    .semantics { contentDescription = "删除定时任务 ${r.title}" },
+                                    .semantics { contentDescription = "Delete scheduled task ${r.title}" },
                             ) {
                                 OrbitIcon(OrbitIconKind.TRASH, palette.ink3, 15.dp)
                             }
@@ -934,7 +928,7 @@ fun SolOrbitScheduledScreen(
 
             if (centerTasks.isNotEmpty()) {
                 item(key = "sec_queue") {
-                    Text("任务队列 (${centerTasks.size})", style = SolType.Micro.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = palette.ink3)
+                    Text("Task queue (${centerTasks.size})", style = SolType.Micro.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = palette.ink3)
                 }
                 items(centerTasks, key = { "ct_${it.id}" }) { ct ->
                     Surface(
@@ -950,7 +944,7 @@ fun SolOrbitScheduledScreen(
                                 Text(ct.prompt, style = SolType.Micro.copy(fontSize = 13.sp), color = palette.ink3, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             Text(
-                                text = "运行",
+                                text = "Run",
                                 style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                                 color = palette.onBlueContainer,
                                 maxLines = 1,
@@ -967,7 +961,7 @@ fun SolOrbitScheduledScreen(
 
             item(key = "open_archive") {
                 OutlinedButton(onClick = onOpenReportArchive, shape = SolShapes.Pill, modifier = Modifier.fillMaxWidth()) {
-                    Text("查看全部历史任务报告库")
+                    Text("View the full task report archive")
                 }
             }
         }
@@ -986,23 +980,23 @@ fun SolOrbitScheduledScreen(
         AlertDialog(
             onDismissRequest = { createOpen = false },
             containerColor = palette.sheetBg,
-            title = { Text("新建长期目标 / 自动化", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
+            title = { Text("New long-term goal / automation", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = createMode == "goal", onClick = { createMode = "goal" }, label = { Text("长期 Goal", fontSize = 12.sp, maxLines = 1, softWrap = false) })
-                        FilterChip(selected = createMode == "routine", onClick = { createMode = "routine" }, label = { Text("定时自动", fontSize = 12.sp, maxLines = 1, softWrap = false) })
-                        FilterChip(selected = createMode == "task", onClick = { createMode = "task" }, label = { Text("虚拟屏任务", fontSize = 12.sp, maxLines = 1, softWrap = false) })
+                        FilterChip(selected = createMode == "goal", onClick = { createMode = "goal" }, label = { Text("Long-term Goal", fontSize = 12.sp, maxLines = 1, softWrap = false) })
+                        FilterChip(selected = createMode == "routine", onClick = { createMode = "routine" }, label = { Text("Scheduled auto", fontSize = 12.sp, maxLines = 1, softWrap = false) })
+                        FilterChip(selected = createMode == "task", onClick = { createMode = "task" }, label = { Text("Virtual screen task", fontSize = 12.sp, maxLines = 1, softWrap = false) })
                     }
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("名称（如：小红书AI赛道长期养号）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = prompt, onValueChange = { prompt = it; err = null }, label = { Text("目标或执行指令") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Name (e.g. long-term creator account growth)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = prompt, onValueChange = { prompt = it; err = null }, label = { Text("Goal or instructions") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                     if (createMode == "goal" || createMode == "routine") {
-                        Text("执行频率", style = SolType.Micro.copy(fontSize = 11.5.sp), color = palette.ink3)
+                        Text("Run frequency", style = SolType.Micro.copy(fontSize = 11.5.sp), color = palette.ink3)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(0 to "每日定点", 120 to "每2小时", 360 to "每6小时").forEach { (iv, lb) ->
+                            listOf(0 to "Daily at a set time", 120 to "Every 2 hours", 360 to "Every 6 hours").forEach { (iv, lb) ->
                                 FilterChip(selected = intervalMinutes == iv, onClick = { intervalMinutes = iv }, label = { Text(lb, fontSize = 11.5.sp, maxLines = 1, softWrap = false) })
                             }
                         }
@@ -1011,7 +1005,7 @@ fun SolOrbitScheduledScreen(
                                 OutlinedTextField(
                                     value = hourStr,
                                     onValueChange = { hourStr = it.filter { c -> c.isDigit() }.take(2) },
-                                    label = { Text("时 (0-23)") },
+                                    label = { Text("Hour (0-23)") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.weight(1f),
@@ -1019,7 +1013,7 @@ fun SolOrbitScheduledScreen(
                                 OutlinedTextField(
                                     value = minStr,
                                     onValueChange = { minStr = it.filter { c -> c.isDigit() }.take(2) },
-                                    label = { Text("分 (0-59)") },
+                                    label = { Text("Minute (0-59)") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.weight(1f),
@@ -1027,17 +1021,17 @@ fun SolOrbitScheduledScreen(
                             }
                         }
                         if (createMode == "goal") {
-                            Text("持续周期（滚动压缩记忆 · 跨年稳跑）", style = SolType.Micro.copy(fontSize = 11.5.sp), color = palette.ink3)
+                            Text("Duration (rolling compressed memory \u00b7 runs across years)", style = SolType.Micro.copy(fontSize = 11.5.sp), color = palette.ink3)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(0 to "永久不间断", 30 to "30天", 365 to "1年", 1095 to "3年").forEach { (d, lb) ->
+                                listOf(0 to "Forever", 30 to "30 days", 365 to "1 year", 1095 to "3 years").forEach { (d, lb) ->
                                     FilterChip(selected = targetDays == d, onClick = { targetDays = d }, label = { Text(lb, fontSize = 11.5.sp, maxLines = 1, softWrap = false) })
                                 }
                             }
                         }
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = runNow, onClick = { runNow = true }, label = { Text("立即执行", maxLines = 1, softWrap = false) })
-                            FilterChip(selected = !runNow, onClick = { runNow = false }, label = { Text("加入待执行队列", maxLines = 1, softWrap = false) })
+                            FilterChip(selected = runNow, onClick = { runNow = true }, label = { Text("Run now", maxLines = 1, softWrap = false) })
+                            FilterChip(selected = !runNow, onClick = { runNow = false }, label = { Text("Add to pending queue", maxLines = 1, softWrap = false) })
                         }
                     }
                     if (!err.isNullOrBlank()) {
@@ -1045,12 +1039,12 @@ fun SolOrbitScheduledScreen(
                     }
                 }
             },
-            dismissButton = { TextButton(onClick = { createOpen = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { createOpen = false }) { Text("Cancel") } },
             confirmButton = {
                 TextButton(
                     onClick = {
                         if (prompt.isBlank()) {
-                            err = "请输入要执行的目标或指令"
+                            err = "Enter the goal or instructions to run"
                             return@TextButton
                         }
                         if (createMode == "goal" || createMode == "routine") {
@@ -1078,10 +1072,10 @@ fun SolOrbitScheduledScreen(
                 ) {
                     Text(
                         when {
-                            createMode == "goal" -> "开启长期 Goal"
-                            createMode == "routine" -> "保存定时"
-                            runNow -> "立即执行"
-                            else -> "加入队列"
+                            createMode == "goal" -> "Start long-term Goal"
+                            createMode == "routine" -> "Save schedule"
+                            runNow -> "Run now"
+                            else -> "Add to queue"
                         },
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -1094,16 +1088,16 @@ fun SolOrbitScheduledScreen(
         AlertDialog(
             onDismissRequest = { pendingDeleteRoutine = null },
             containerColor = palette.sheetBg,
-            title = { Text("删除定时任务", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
-            text = { Text("确定要删除定时任务「${target.title}」吗？", fontSize = 14.sp, color = palette.ink2) },
-            dismissButton = { TextButton(onClick = { pendingDeleteRoutine = null }) { Text("取消") } },
+            title = { Text("Delete scheduled task", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
+            text = { Text("Delete the scheduled task \u201c${target.title}\u201d?", fontSize = 14.sp, color = palette.ink2) },
+            dismissButton = { TextButton(onClick = { pendingDeleteRoutine = null }) { Text("Cancel") } },
             confirmButton = {
                 TextButton(
                     onClick = {
                         onDeleteRoutine(target.id)
                         pendingDeleteRoutine = null
                     },
-                ) { Text("确认删除", color = palette.red, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Delete", color = palette.red, fontWeight = FontWeight.SemiBold) }
             },
         )
     }
@@ -1148,7 +1142,7 @@ fun SolOrbitExtensionsScreen(
             .navigationBarsPadding()
             .testTag("sol-orbit-extensions"),
     ) {
-        OrbitSubPageTopBar(palette = palette, title = "扩展与工具", onBack = onBack)
+        OrbitSubPageTopBar(palette = palette, title = "Extensions & tools", onBack = onBack)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -1156,22 +1150,16 @@ fun SolOrbitExtensionsScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            OrbitExtensionCard(palette, OrbitIconKind.PLAY, "Hi-Res 音乐与影音中心", "Rust 64-bit DSP 调音、32-bit Float 高解析、本机扫描与公开音视频播放", "打开", onOpenOpenMedia)
-            OrbitExtensionCard(palette, OrbitIconKind.SEARCH, "Sol 离线优先地图导航", "纯原生 Compose Canvas 瓦片引擎、156 内置地标、100 MB 离线缓存与语音导航", "导航", onOpenOpenMap)
-            OrbitExtensionCard(palette, OrbitIconKind.FILE, "Sol 办公套件（互通 WPS）", "原生 DAG 公式表格、矢量图表、演示文稿与 PDF/DOCX，一键交由 WPS 精修", "办公", onOpenOfficeWps)
-            OrbitExtensionCard(palette, OrbitIconKind.MIC, "多协议车机投屏与车载驾驶舱", "支持 Android Auto、有线双 Type-C 副屏直投、全车系浏览器无线投屏与多协议联动", "车载", onOpenCarDriving)
-            OrbitExtensionCard(palette, OrbitIconKind.SPEAKER, "蓝牙耳机中心", "实时 LDAC/LHDC/aptX 编码监测、电量续航预测、均衡器与左右耳响铃查找", "耳机", onOpenBluetoothHeadset)
-            OrbitExtensionCard(palette, OrbitIconKind.BRAIN, "电池健康与充放电诊断", "卡尔曼滤波等效内阻、实时充放电功率/温度曲线、80% 延寿提醒与高温保护", "电池", onOpenBatteryHealth)
-            OrbitExtensionCard(palette, OrbitIconKind.PHONE_CALL, "拨号盘与系统工具", "实体拨号盘、科学计算器、世界时钟秒表、月历、录音机、手电指南针与轻浏览器", "进入", onOpenEssentialApps)
-            OrbitExtensionCard(palette, OrbitIconKind.GEM, "美学与光学主题工坊", "12 套 Sol 原创 OKLCH 光学主题 × 4 种质感，支持 APCA 对比度校准与护眼色温", "换肤", onOpenThemeStudio)
-            OrbitExtensionCard(palette, OrbitIconKind.SEARCH, "实时联网搜索", if (braveSearchReady) "已内置加密检索通道 · 对话与任务遇到实时资讯自动联网核验" else "配置后即可实时检索全网最新资讯与行情", if (braveSearchReady) "立即搜" else "查看", onQuickWebSearch)
-            OrbitExtensionCard(palette, OrbitIconKind.VIRTUAL_PHONE, "后台独立虚拟屏", if (virtualScreenActive) "虚拟屏实时运行中 · 已开启主屏输入法隔离" else "在独立副屏运行手机任务，主屏正常对话且绝不弹收输入法", if (virtualScreenActive) "运行中" else "打开", onOpenVirtualScreen)
-            OrbitExtensionCard(palette, OrbitIconKind.PHONE_CALL, "AI 智能接打电话", if (autoAnswerActive) "来电自动代接已开启 · 云端高精识别 + 系统自然播报" else "支持来电自动代接、场景人设、实时暗语传话、DTMF 按键与通话纪要", if (autoAnswerActive) "代接中" else "进入", onOpenPhoneCall)
-            OrbitExtensionCard(palette, OrbitIconKind.SPEAKER, "通知语音朗读", "自然音色朗读微信/短信/重要通知，支持仅耳机车载蓝牙并自动隐藏验证码", if (notificationReadoutEnabled) "已开启" else "开启", onToggleNotificationReadout)
-            OrbitExtensionCard(palette, OrbitIconKind.LAYERS, "前沿中心（蜂群 · 深研 · MCP）", "多智能体协同、深度网页研究、MCP 与技能录制复用", "打开", onOpenFrontierHub)
-            OrbitExtensionCard(palette, OrbitIconKind.TOOLS, "飞书 / 微信连接器", "一键将研究报告推送至飞书群或微信，支持可信指令触发", "配置", onOpenConnectors)
-            OrbitExtensionCard(palette, OrbitIconKind.GRID_LIBRARY, "报告与文档库", "已永久归档 $archivedReportCount 份报告 · 支持全文搜索、AI 改写与多格式导出", "打开", onOpenFileArchive)
-            OrbitExtensionCard(palette, OrbitIconKind.PHOTO, "当前屏幕智能识别与摘要", "一键捕获屏幕内容、本地 OCR 脱敏解析并生成结构化要点", "识屏", onOpenScreenRecognize)
+            OrbitExtensionCard(palette, OrbitIconKind.MIC, "Multi-protocol car projection & cockpit", "Android Auto, wired dual Type-C second-screen projection, wireless browser projection for all cars", "Car", onOpenCarDriving)
+            OrbitExtensionCard(palette, OrbitIconKind.SPEAKER, "Bluetooth headset center", "Live LDAC/LHDC/aptX codec monitoring, battery-life prediction, equalizer & left/right earbud finder", "Headset", onOpenBluetoothHeadset)
+            OrbitExtensionCard(palette, OrbitIconKind.BRAIN, "Battery health & charge diagnostics", "Kalman-filter equivalent resistance, live charge/discharge power & temperature curves, 80% lifespan reminder & overheat protection", "Battery", onOpenBatteryHealth)
+            OrbitExtensionCard(palette, OrbitIconKind.PHONE_CALL, "Dialer & system tools", "Dialer, scientific calculator, world clock & stopwatch, calendar, recorder, flashlight & compass, light browser", "Open", onOpenEssentialApps)
+            OrbitExtensionCard(palette, OrbitIconKind.SEARCH, "Live web search", if (braveSearchReady) "Encrypted search channel built in \u00b7 chats & tasks verify live info online automatically" else "Search the latest news & prices across the web once set up", if (braveSearchReady) "Search now" else "View", onQuickWebSearch)
+            OrbitExtensionCard(palette, OrbitIconKind.VIRTUAL_PHONE, "Background virtual screen", if (virtualScreenActive) "Virtual screen running live \u00b7 main-screen input isolation is on" else "Run phone tasks on a separate screen while chatting normally on the main screen", if (virtualScreenActive) "Running" else "Open", onOpenVirtualScreen)
+            OrbitExtensionCard(palette, OrbitIconKind.SPEAKER, "Notification readout", "Reads WeChat / SMS / important notifications aloud in a natural voice; headset & car Bluetooth only, hides verification codes automatically", if (notificationReadoutEnabled) "Enabled" else "Enable", onToggleNotificationReadout)
+            OrbitExtensionCard(palette, OrbitIconKind.TOOLS, "Feishu / WeChat connectors", "Send reports to a Feishu group or WeChat in one tap; trusted-command triggers supported", "Configure", onOpenConnectors)
+            OrbitExtensionCard(palette, OrbitIconKind.GRID_LIBRARY, "Reports & document library", "$archivedReportCount reports permanently archived \u00b7 full-text search, AI rewrite & multi-format export", "Open", onOpenFileArchive)
+            OrbitExtensionCard(palette, OrbitIconKind.PHOTO, "Smart screen recognition & summary", "Capture the screen in one tap \u2014 local OCR with private data stripped, structured key points", "Scan screen", onOpenScreenRecognize)
         }
     }
 }
@@ -1185,7 +1173,7 @@ private fun OrbitExtensionCard(
     action: String,
     onClick: () -> Unit,
 ) {
-    val isLiveState = action in setOf("运行中", "代接中", "已开启")
+    val isLiveState = action in setOf("Running", "Enabled")
     val hairlineColor = palette.ink.copy(alpha = if (palette.isDark) 0.11f else 0.08f)
     Surface(
         onClick = onClick,
@@ -1269,7 +1257,6 @@ fun SolOrbitPermissionsScreen(
     val overlayOk = audit.specialItems.firstOrNull { it.id == "overlay" }?.granted == true
     val batteryOk = audit.specialItems.firstOrNull { it.id == "battery" }?.granted == true
     val notifListenerOk = remember(permissionRefreshTick) { app.notificationReader.isNotificationAccessEnabled() }
-    val callOk = remember(permissionRefreshTick) { SolPermissionBootstrap.missingCallPermissions(app).isEmpty() }
 
     Column(
         modifier = modifier
@@ -1279,7 +1266,7 @@ fun SolOrbitPermissionsScreen(
             .navigationBarsPadding()
             .testTag("sol-orbit-permissions"),
     ) {
-        OrbitSubPageTopBar(palette = palette, title = "权限与无线调试", onBack = onBack)
+        OrbitSubPageTopBar(palette = palette, title = "Permissions & wireless debugging", onBack = onBack)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -1287,8 +1274,8 @@ fun SolOrbitPermissionsScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            OrbitPermRow(palette, "麦克风与核心通知", "用于超感实时语音对话、语音指令与播报", micOk, "去开启", onRequestMicPermission)
-            OrbitPermRow(palette, "辅助操控（无障碍服务）", "用于虚拟屏及界面任务执行，不会在退出后弹窗打扰", a11yOk, "去开启") {
+            OrbitPermRow(palette, "Microphone & core notifications", "For real-time voice chat, voice commands & announcements", micOk, "Enable", onRequestMicPermission)
+            OrbitPermRow(palette, "Assistive control (accessibility service)", "For virtual-screen & on-screen task execution; no pop-ups after you leave", a11yOk, "Enable") {
                 val cn = ComponentName(context.packageName, SolOsAccessibilityService::class.java.name).flattenToString()
                 runCatching {
                     context.startActivity(
@@ -1298,17 +1285,16 @@ fun SolOrbitPermissionsScreen(
                     )
                 }.onFailure { SolPermissionBootstrap.launchSpecialPermission(context, "a11y") }
             }
-            OrbitPermRow(palette, "系统通知读取权限", "用于开车或休息时的通知语音朗读与免开应用快捷回复", notifListenerOk, "去授权") {
+            OrbitPermRow(palette, "Notification read permission", "For notification readout while driving or resting, and quick replies without opening apps", notifListenerOk, "Authorize") {
                 app.notificationReader.openNotificationAccessSettings()
             }
-            OrbitPermRow(palette, "悬浮窗权限", "用于应用内与全局后台虚拟屏浮窗显示", overlayOk, "去开启") {
+            OrbitPermRow(palette, "Overlay permission", "For the background virtual-screen floating window, in-app and system-wide", overlayOk, "Enable") {
                 SolPermissionBootstrap.launchSpecialPermission(context, "overlay")
             }
-            OrbitPermRow(palette, "忽略电池优化（后台防杀）", "防止系统在后台休眠或关闭无障碍与定时守护服务", batteryOk, "去设置") {
+            OrbitPermRow(palette, "Ignore battery optimization (background protection)", "Stops the system from sleeping or killing accessibility & scheduled guard services in the background", batteryOk, "Go to settings") {
                 SolPermissionBootstrap.launchSpecialPermission(context, "battery")
             }
-            OrbitPermRow(palette, "通话与通讯录权限", "用于 AI 语音智能拨号、来电代接与联系人检索", callOk, "去开启", onRequestCallPermissions)
-            OrbitPermRow(palette, "无线调试（独立后台副屏）", if (bgConnected) "已连接 · 满血后台独立虚拟屏与无障碍自动自愈已启用" else "解锁 100% 后台独立虚拟屏与无障碍自动自愈", bgConnected, "去配对", onStartWirelessPairing)
+            OrbitPermRow(palette, "Wireless debugging (background virtual screen)", if (bgConnected) "Connected \u00b7 full background virtual screen & accessibility self-healing enabled" else "Unlock the full background virtual screen & accessibility self-healing", bgConnected, "Pair", onStartWirelessPairing)
         }
     }
 }
@@ -1376,7 +1362,7 @@ private fun OrbitPermRow(
                 )
             }
             Text(
-                text = if (granted) "已开启" else action,
+                text = if (granted) "Enabled" else action,
                 style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                 color = if (granted) palette.green else palette.onBlueContainer,
                 maxLines = 1,
@@ -1386,1276 +1372,6 @@ private fun OrbitPermRow(
                     .background(if (granted) palette.greenSoft else palette.blueContainer.copy(alpha = 0.85f))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// 6. Complete Material 3 AI Phone Call Suite (`AI 智能电话 · 拨打 / 代接 / 纪要`)
-// ---------------------------------------------------------------------------
-@Composable
-fun SolOrbitAiCallScreen(
-    isDark: Boolean,
-    app: SolNextApp,
-    callState: SolCallRuntimeState,
-    onBack: () -> Unit,
-    onOpenCallHistory: () -> Unit,
-    onRequestCallPermissions: () -> Unit,
-    onStartWirelessPairing: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val palette = rememberOrbitPalette(isDark)
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val audioMgr = remember { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
-    val callHistory by app.calls.history.state.collectAsState()
-
-    var activeSection by remember { mutableStateOf("dial") } // "dial" | "answer" | "history"
-    var numberInput by remember { mutableStateOf("") }
-    var briefInput by remember { mutableStateOf("") }
-    var questionsInput by remember { mutableStateOf("") }
-    var constraintsInput by remember { mutableStateOf("") }
-    var advancedBriefOpen by remember { mutableStateOf(false) }
-    var selectedSimId by remember(callState.sims, callState.config.defaultOutgoingSimId) {
-        mutableStateOf(
-            callState.config.defaultOutgoingSimId
-                ?: callState.sims.firstOrNull { it.isDefault }?.id
-                ?: callState.sims.firstOrNull()?.id,
-        )
-    }
-    var customWhisper by remember { mutableStateOf("") }
-    var dtmfOpen by remember { mutableStateOf(false) }
-    var showDialpad by remember { mutableStateOf(false) }
-    var micMuted by remember { mutableStateOf(false) }
-    var feedbackMsg by remember { mutableStateOf<String?>(null) }
-
-    // Incoming auto-answer editable settings state synced with persisted SolCallSettings
-    var greetingDraft by remember(callState.config.greeting) { mutableStateOf(callState.config.greeting) }
-    var systemPromptDraft by remember(callState.config.systemPrompt) { mutableStateOf(callState.config.systemPrompt) }
-    var allowedNumbersInput by remember(callState.config.allowedIncomingNumbers) {
-        mutableStateOf(callState.config.allowedIncomingNumbers.joinToString(", "))
-    }
-    var vipBypassInput by remember(callState.config.bypassIncomingNumbers) {
-        mutableStateOf(callState.config.bypassIncomingNumbers.joinToString(", "))
-    }
-    var historySearch by remember { mutableStateOf("") }
-    var expandedRecordId by remember { mutableStateOf<String?>(null) }
-    var pendingDeleteRecordId by remember { mutableStateOf<String?>(null) }
-
-    val inCall = callState.phase != CallPhase.IDLE
-    val cfg = callState.config
-    val pipelineReady = callState.phonePermissionsGranted &&
-        callState.helperConnected &&
-        callState.telecomReady &&
-        callState.audioProbe.ready
-
-    LaunchedEffect(Unit) {
-        app.calls.refreshReadiness(probeShellAudio = false)
-        app.calls.history.load()
-    }
-    LaunchedEffect(inCall) {
-        if (inCall) {
-            activeSection = "dial"
-        } else {
-            dtmfOpen = false
-            if (micMuted) {
-                micMuted = false
-                runCatching { audioMgr?.isMicrophoneMute = false }
-            }
-        }
-    }
-    DisposableEffect(Unit) {
-        onDispose {
-            if (micMuted) runCatching { audioMgr?.isMicrophoneMute = false }
-        }
-    }
-
-    var elapsedSec by remember(callState.activeCallId, callState.activeStartedAtMs, inCall) {
-        mutableLongStateOf(0L)
-    }
-    LaunchedEffect(callState.activeCallId, callState.activeStartedAtMs, inCall) {
-        if (!inCall) {
-            elapsedSec = 0L
-            return@LaunchedEffect
-        }
-        val base = if (callState.activeStartedAtMs > 0L) callState.activeStartedAtMs else System.currentTimeMillis()
-        while (true) {
-            elapsedSec = ((System.currentTimeMillis() - base) / 1000L).coerceAtLeast(0L)
-            delay(1000L)
-        }
-    }
-    val formattedTimer = remember(elapsedSec) {
-        String.format(Locale.US, "%02d:%02d:%02d", elapsedSec / 3600, (elapsedSec % 3600) / 60, elapsedSec % 60)
-    }
-
-    // Native Android Contact Picker -> resolves phone number cleanly into dialer input
-    val pickContactLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { contactUri ->
-        if (contactUri == null) return@rememberLauncherForActivityResult
-        runCatching {
-            val cr = context.contentResolver
-            var contactId: String? = null
-            var displayName: String? = null
-            cr.query(
-                contactUri,
-                arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
-                null,
-                null,
-                null,
-            )?.use { c ->
-                if (c.moveToFirst()) {
-                    contactId = c.getString(0)
-                    displayName = c.getString(1)
-                }
-            }
-            var phone: String? = null
-            if (!contactId.isNullOrBlank()) {
-                cr.query(
-                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                    arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
-                    "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
-                    arrayOf(contactId),
-                    null,
-                )?.use { p ->
-                    if (p.moveToFirst()) phone = p.getString(0)?.trim()
-                }
-            }
-            val resolved = phone?.takeIf { it.isNotBlank() } ?: displayName?.takeIf { it.isNotBlank() }
-            if (!resolved.isNullOrBlank()) {
-                numberInput = resolved
-                feedbackMsg = "已选中联系人：${displayName.orEmpty()} $resolved".trim()
-            } else {
-                feedbackMsg = "该联系人暂无电话号码"
-            }
-        }.onFailure {
-            feedbackMsg = "读取联系人需要授予通讯录权限"
-        }
-    }
-
-    val outboundPresets = remember {
-        listOf(
-            Triple("餐厅/挂号预约", "帮我预约今晚 19:00 四人靠窗座位，若满座可接受 19:30。", "是否需要预付定金？包厢或大厅是否有低消？"),
-            Triple("快递改址/催件", "询问当前快递派送进度，请对方把包裹直接放在家门口或驿站并告知取件方式。", "预计几点送达？放哪里最安全？"),
-            Triple("客服咨询/退换", "向客服说明订单问题，查询最新处理进度并确认退款或补发时间。", "工单号是多少？最晚几个工作日到账？"),
-            Triple("通知亲友/改期", "代我向对方礼貌说明临时有事需要顺延约会时间，询问对方更方便的时间段。", "改到明天下午还是周末更方便？"),
-        )
-    }
-
-    val incomingPresets = remember {
-        listOf(
-            Triple(
-                "外卖/快递放门口",
-                "您好，机主现在不方便接听，如果是外卖或快递，麻烦直接放在家门口或楼下驿站，谢谢！",
-                "你是礼貌高效的快递外卖代收助理。确认是外卖或快递后，请对方放门口/前台/驿站，记录取件码或摆放位置后礼貌道谢结束通话；绝不透露个人隐私和验证码。",
-            ),
-            Triple(
-                "推销/骚扰礼貌拒接",
-                "您好，请问有什么事？机主目前在忙，我来帮您转达。",
-                "你是来电防骚扰筛选秘书。先询问来电事由；若识别为推销、贷款、办卡、房产中介、培训促销等营销来电，礼貌坚定地表示不需要并迅速礼貌挂断；若为熟人或正事则记录要点转告机主。",
-            ),
-            Triple(
-                "开会/忙碌留言转告",
-                "您好，机主正在开会暂时不便接听，我是他的智能助手，请问有什么事需要我记录转告？",
-                "你是专业私人秘书。礼貌记录对方姓名、事由、紧急程度及期望回电时间，承诺会第一时间转达机主，不擅自做财务或日程承诺。",
-            ),
-            Triple(
-                "全能智能秘书",
-                SolCallPolicy.DEFAULT_GREETING,
-                "你是机主的专属智能电话助理，自然友好、条理清晰。根据来电意图分类处理：重要事务详细记录要点，外卖快递告知放门口，骚扰推销礼貌婉拒，绝不泄露验证码或密码。",
-            ),
-        )
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(palette.bg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .testTag("sol-orbit-ai-call"),
-    ) {
-        OrbitSubPageTopBar(
-            palette = palette,
-            title = "AI 智能电话",
-            onBack = onBack,
-            trailing = {
-                TextButton(onClick = onOpenCallHistory) { Text("导出记录") }
-            },
-        )
-
-        // 3-tab segmented switcher: Dial & Live Cockpit | Auto-Answer Policy | Call History & Summaries
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(
-                "dial" to if (inCall) "通话中" else "拨打与操控",
-                "answer" to if (cfg.autoAnswer && cfg.enabled) "代接已开" else "来电代接",
-                "history" to "记录 (${callHistory.size})",
-            ).forEach { (id, label) ->
-                FilterChip(
-                    selected = activeSection == id,
-                    onClick = { activeSection = id },
-                    label = {
-                        Text(
-                            text = label,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            fontSize = 12.5.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("ai-call-tab-$id"),
-                )
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Real-time Anti-Fraud Alert Banner (always visible at top when triggered)
-            if (!callState.scamAlert.isNullOrBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = palette.redSoft,
-                    border = BorderStroke(1.dp, palette.red),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = callState.scamAlert.orEmpty(),
-                            style = SolType.BodyStrong.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
-                            color = palette.red,
-                        )
-                        if (inCall) {
-                            Button(
-                                onClick = { feedbackMsg = app.calls.hangup() },
-                                shape = SolShapes.Pill,
-                                colors = ButtonDefaults.buttonColors(containerColor = OrbitBrandColors.EndRed),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("立即挂断拦截诈骗", color = Color(0xFFFFFFFF)) }
-                        }
-                    }
-                }
-            }
-
-            when (activeSection) {
-                "dial" -> {
-                    // Engine + Carrier Audio Readiness Banner
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (pipelineReady) palette.greenSoft else palette.blueContainer.copy(alpha = 0.55f),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                SolOrbitLogoMark(size = 30.dp)
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = callState.voiceEngineLabel.ifBlank { "内置超感语音引擎 · SenseVoice ASR + Hi-Res 播报" },
-                                        style = SolType.BodyStrong.copy(fontSize = 14.sp),
-                                        color = palette.ink,
-                                    )
-                                    Text(
-                                        text = if (pipelineReady) {
-                                            "高清运营商音频通路已就绪 · 反诈护盾守护中 ✓"
-                                        } else {
-                                            callState.audioProbe.reason
-                                        },
-                                        style = SolType.Micro.copy(fontSize = 11.5.sp, lineHeight = 16.sp),
-                                        color = if (pipelineReady) palette.green else palette.ink2,
-                                    )
-                                }
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    onClick = {
-                                        scope.launch {
-                                            feedbackMsg = app.calls.quickConnectShellAndPrepare()
-                                        }
-                                    },
-                                    enabled = !callState.setupBusy,
-                                    shape = SolShapes.Pill,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(
-                                        text = if (callState.setupBusy) "检测中…" else "通路自检",
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                OutlinedButton(
-                                    onClick = onRequestCallPermissions,
-                                    shape = SolShapes.Pill,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(
-                                        text = if (callState.phonePermissionsGranted) "权限 ✓" else "授权通话",
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                OutlinedButton(
-                                    onClick = onStartWirelessPairing,
-                                    shape = SolShapes.Pill,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(
-                                        text = if (callState.helperConnected) "高清通道 ✓" else "配对音频",
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (inCall) {
-                        val localizedPhaseLabel = when (callState.phase) {
-                            CallPhase.DIALING -> "拨号呼叫中…"
-                            CallPhase.RINGING -> "来电振铃中…"
-                            CallPhase.CONNECTING -> "正在接通音频通路…"
-                            CallPhase.ACTIVE -> "通话进行中"
-                            CallPhase.HOLDING -> "通话保持中"
-                            CallPhase.DISCONNECTING -> "正在结束通话…"
-                            else -> "通话准备中"
-                        }
-                        // Full In-Call Cockpit: Live Timer + Transcript + Live Whisper + DTMF + Mute/Speaker/Takeover/Hangup
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = palette.surface,
-                            border = BorderStroke(1.2.dp, palette.blue),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            text = callState.activeContactName?.ifBlank { null } ?: callState.activeNumber ?: "通话进行中",
-                                            style = SolType.Title.copy(fontSize = 19.sp, fontWeight = FontWeight.Medium),
-                                            color = palette.ink,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = if (callState.aiActive) "AI 实时全双工代答中" else localizedPhaseLabel,
-                                            style = SolType.Micro.copy(fontSize = 12.5.sp),
-                                            color = palette.blue,
-                                        )
-                                    }
-                                    Text(
-                                        text = formattedTimer,
-                                        style = SolType.BodyStrong.copy(fontSize = 15.5.sp, fontFeatureSettings = "tnum"),
-                                        color = palette.onBlueContainer,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier
-                                            .clip(SolShapes.Pill)
-                                            .background(palette.blueContainer)
-                                            .padding(horizontal = 12.dp, vertical = 5.dp),
-                                    )
-                                }
-
-                                // Live Transcript Bubbles
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = palette.bg,
-                                    border = BorderStroke(0.75.dp, palette.border),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("实时双向转写", style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold), color = palette.ink3)
-                                        if (callState.liveTranscript.isEmpty()) {
-                                            Text("正在监听通话语音，接通后实时展示双方对话…", style = SolType.Micro.copy(fontSize = 12.5.sp), color = palette.ink3)
-                                        } else {
-                                            callState.liveTranscript.takeLast(8).forEach { line ->
-                                                val isAi = line.role.equals("ai", true) || line.role.equals("assistant", true)
-                                                Text(
-                                                    text = "${if (isAi) "Sol AI" else "对方"}：${line.text}",
-                                                    style = SolType.Body.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
-                                                    color = if (isAi) palette.blue else palette.ink,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Mid-Call Silent Live Whisper Steering (1-tap quick phrases + custom input)
-                                if (callState.aiActive) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("实时暗语传话（不开口让 AI 立刻转达）", style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = palette.ink2)
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            listOf("请放门口即可", "我在开会稍后回电", "不需要谢谢请挂断", "请问具体时间地点").forEach { phrase ->
-                                                FilterChip(
-                                                    selected = false,
-                                                    onClick = { feedbackMsg = app.calls.injectLiveWhisper(phrase) },
-                                                    label = { Text(phrase, fontSize = 12.sp) },
-                                                )
-                                            }
-                                        }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            OutlinedTextField(
-                                                value = customWhisper,
-                                                onValueChange = { customWhisper = it },
-                                                placeholder = { Text("输入暗语让 AI 立刻说出…") },
-                                                singleLine = true,
-                                                shape = RoundedCornerShape(14.dp),
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            Button(
-                                                onClick = {
-                                                    if (customWhisper.isNotBlank()) {
-                                                        feedbackMsg = app.calls.injectLiveWhisper(customWhisper)
-                                                        customWhisper = ""
-                                                    }
-                                                },
-                                                shape = SolShapes.Pill,
-                                            ) { Text("传话") }
-                                        }
-                                    }
-                                }
-
-                                // Secondary Controls: Mute / Speaker / DTMF Keypad
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            micMuted = !micMuted
-                                            runCatching { audioMgr?.isMicrophoneMute = micMuted }
-                                            feedbackMsg = if (micMuted) "已静音本机麦克风" else "已恢复麦克风"
-                                        },
-                                        shape = SolShapes.Pill,
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                        modifier = Modifier.weight(1f),
-                                    ) { Text(if (micMuted) "已静音" else "静音", fontSize = 12.5.sp, maxLines = 1, softWrap = false) }
-                                    OutlinedButton(
-                                        onClick = { app.calls.toggleSpeakerphone() },
-                                        shape = SolShapes.Pill,
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                        modifier = Modifier.weight(1f),
-                                    ) { Text(if (callState.speakerOn) "免提中" else "免提", fontSize = 12.5.sp, maxLines = 1, softWrap = false) }
-                                    OutlinedButton(
-                                        onClick = { dtmfOpen = !dtmfOpen },
-                                        shape = SolShapes.Pill,
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                        modifier = Modifier.weight(1f),
-                                    ) { Text(if (dtmfOpen) "收起按键" else "拨号盘", fontSize = 12.5.sp, maxLines = 1, softWrap = false) }
-                                }
-
-                                // Collapsible DTMF IVR Keypad
-                                AnimatedVisibility(visible = dtmfOpen) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("*", "0", "#")).forEach { row ->
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                row.forEach { d ->
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            app.calls.sendManualDtmf(d)
-                                                            feedbackMsg = "已发送按键音 $d"
-                                                        },
-                                                        shape = RoundedCornerShape(14.dp),
-                                                        modifier = Modifier.weight(1f),
-                                                    ) { Text(d, fontSize = 16.sp, fontWeight = FontWeight.Medium) }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Primary Controls: AI Takeover <-> Human Takeover + Hangup
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (!callState.aiActive) {
-                                        Button(
-                                            onClick = { feedbackMsg = app.calls.attachAiToActiveCall() },
-                                            shape = SolShapes.Pill,
-                                            colors = ButtonDefaults.buttonColors(containerColor = palette.blue, contentColor = palette.onBlue),
-                                            modifier = Modifier.weight(1f),
-                                        ) { Text("让 AI 接管", maxLines = 1, softWrap = false) }
-                                    } else {
-                                        OutlinedButton(
-                                            onClick = { feedbackMsg = app.calls.takeover() },
-                                            shape = SolShapes.Pill,
-                                            modifier = Modifier.weight(1f),
-                                        ) { Text("本人接管", maxLines = 1, softWrap = false) }
-                                    }
-                                    Button(
-                                        onClick = { feedbackMsg = app.calls.hangup() },
-                                        shape = SolShapes.Pill,
-                                        colors = ButtonDefaults.buttonColors(containerColor = OrbitBrandColors.EndRed),
-                                        modifier = Modifier.weight(1f),
-                                    ) { Text("挂断", color = Color(0xFFFFFFFF), maxLines = 1, softWrap = false) }
-                                }
-                            }
-                        }
-                    } else {
-                        // Outbound AI Call Scenario Presets
-                        Text("常用 AI 代打场景（点击一键填入）", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = palette.ink3)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            outboundPresets.forEach { (title, goal, questions) ->
-                                FilterChip(
-                                    selected = briefInput == goal,
-                                    onClick = {
-                                        briefInput = goal
-                                        questionsInput = questions
-                                        advancedBriefOpen = true
-                                    },
-                                    label = { Text(title, fontSize = 12.5.sp) },
-                                )
-                            }
-                        }
-
-                        // Phone Number + Native Contact Picker
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                value = numberInput,
-                                onValueChange = { numberInput = it; feedbackMsg = null },
-                                label = { Text("电话号码或通讯录姓名") },
-                                placeholder = { Text("输入号码或姓名（如 10086 / 张三）") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.weight(1f),
-                            )
-                            OutlinedButton(
-                                onClick = { runCatching { pickContactLauncher.launch(null) }.onFailure { feedbackMsg = "无法打开系统通讯录" } },
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.height(54.dp),
-                            ) { Text("选联系人", fontSize = 12.5.sp) }
-                        }
-
-                        // Built-In Tactile Dialpad Toggle Chip & Quick Direct Call Entry
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            FilterChip(
-                                selected = showDialpad,
-                                onClick = { showDialpad = !showDialpad },
-                                label = { Text("⌨️ 拨号键盘", fontSize = 12.5.sp, maxLines = 1, softWrap = false) },
-                            )
-                            if (numberInput.isNotBlank() && !showDialpad) {
-                                FilterChip(
-                                    selected = false,
-                                    onClick = {
-                                        val clean = numberInput.trim()
-                                        val telUri = android.net.Uri.parse("tel:${android.net.Uri.encode(clean, "+*")}")
-                                        val hasCallPerm = androidx.core.content.ContextCompat.checkSelfPermission(
-                                            context,
-                                            android.Manifest.permission.CALL_PHONE,
-                                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                        val launchedDirect = if (hasCallPerm) {
-                                            runCatching {
-                                                context.startActivity(
-                                                    Intent(Intent.ACTION_CALL, telUri).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) },
-                                                )
-                                                true
-                                            }.getOrDefault(false)
-                                        } else {
-                                            false
-                                        }
-                                        feedbackMsg = if (launchedDirect) {
-                                            "✓ 正在系统直拨 $clean"
-                                        } else {
-                                            runCatching {
-                                                context.startActivity(
-                                                    Intent(Intent.ACTION_DIAL, telUri).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) },
-                                                )
-                                                "✓ 已拉起系统拨号盘：$clean"
-                                            }.getOrElse { "无法拉起系统拨号器" }
-                                        }
-                                    },
-                                    label = { Text("📞 系统直拨", fontSize = 12.5.sp, maxLines = 1, softWrap = false) },
-                                )
-                            }
-                        }
-
-                        AnimatedVisibility(visible = showDialpad) {
-                            val dialHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-                            val dialRows = remember {
-                                listOf(
-                                    listOf("1" to " ", "2" to "ABC", "3" to "DEF"),
-                                    listOf("4" to "GHI", "5" to "JKL", "6" to "MNO"),
-                                    listOf("7" to "PQRS", "8" to "TUV", "9" to "WXYZ"),
-                                    listOf("*" to "", "0" to "+", "#" to ""),
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = palette.surface,
-                                border = BorderStroke(0.75.dp, palette.border),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(
-                                            text = numberInput.ifBlank { "点击下方按键输入号码" },
-                                            style = SolType.Title.copy(
-                                                fontSize = if (numberInput.isBlank()) 14.sp else 21.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                fontFeatureSettings = "tnum",
-                                            ),
-                                            color = if (numberInput.isBlank()) palette.ink3 else palette.ink,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            TextButton(
-                                                onClick = {
-                                                    if (numberInput.length < 24) {
-                                                        numberInput += "+"
-                                                        feedbackMsg = null
-                                                    }
-                                                },
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                            ) { Text("+", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = palette.blue) }
-                                            if (numberInput.isNotEmpty()) {
-                                                TextButton(
-                                                    onClick = { numberInput = numberInput.dropLast(1); feedbackMsg = null },
-                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                                ) { Text("⌫", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = palette.ink) }
-                                                TextButton(
-                                                    onClick = { numberInput = ""; feedbackMsg = null },
-                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                                ) { Text("清空", fontSize = 12.sp, color = palette.ink3) }
-                                            }
-                                        }
-                                    }
-
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        dialRows.forEach { row ->
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
-                                                row.forEach { (digit, letters) ->
-                                                    Surface(
-                                                        onClick = {
-                                                            if (numberInput.length < 24) {
-                                                                dialHaptic.performHapticFeedback(
-                                                                    androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove,
-                                                                )
-                                                                numberInput += digit
-                                                                feedbackMsg = null
-                                                            }
-                                                        },
-                                                        shape = RoundedCornerShape(14.dp),
-                                                        color = palette.bg,
-                                                        border = BorderStroke(0.75.dp, palette.border),
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .height(52.dp),
-                                                    ) {
-                                                        Column(
-                                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                                            verticalArrangement = Arrangement.Center,
-                                                        ) {
-                                                            Text(
-                                                                text = digit,
-                                                                style = SolType.Title.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
-                                                                color = palette.ink,
-                                                            )
-                                                            if (letters.isNotEmpty()) {
-                                                                Text(
-                                                                    text = letters,
-                                                                    style = SolType.Micro.copy(fontSize = 9.5.sp, letterSpacing = 0.8.sp),
-                                                                    color = palette.ink3,
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Button(
-                                            onClick = {
-                                                val clean = numberInput.trim()
-                                                if (clean.isEmpty()) {
-                                                    feedbackMsg = "请先输入电话号码"
-                                                    return@Button
-                                                }
-                                                val telUri = android.net.Uri.parse("tel:${android.net.Uri.encode(clean, "+*")}")
-                                                val hasCallPerm = androidx.core.content.ContextCompat.checkSelfPermission(
-                                                    context,
-                                                    android.Manifest.permission.CALL_PHONE,
-                                                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                                val launchedDirect = if (hasCallPerm) {
-                                                    runCatching {
-                                                        context.startActivity(
-                                                            Intent(Intent.ACTION_CALL, telUri).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) },
-                                                        )
-                                                        true
-                                                    }.getOrDefault(false)
-                                                } else {
-                                                    false
-                                                }
-                                                feedbackMsg = if (launchedDirect) {
-                                                    "✓ 正在系统直拨 $clean"
-                                                } else {
-                                                    runCatching {
-                                                        context.startActivity(
-                                                            Intent(Intent.ACTION_DIAL, telUri).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) },
-                                                        )
-                                                        "✓ 已拉起系统拨号盘：$clean"
-                                                    }.getOrElse { "无法拉起系统拨号器" }
-                                                }
-                                            },
-                                            shape = SolShapes.Pill,
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = palette.green,
-                                                contentColor = Color(0xFFFFFFFF),
-                                            ),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(46.dp),
-                                        ) {
-                                            Text("📞 系统直拨", style = SolType.BodyStrong.copy(fontSize = 14.sp), maxLines = 1, softWrap = false)
-                                        }
-                                        Button(
-                                            onClick = {
-                                                val clean = numberInput.trim()
-                                                if (clean.isEmpty()) {
-                                                    feedbackMsg = "请先输入号码后再让 AI 代打"
-                                                    return@Button
-                                                }
-                                                showDialpad = false
-                                                scope.launch {
-                                                    val qs = questionsInput.split('\n', '；', ';').map(String::trim).filter(String::isNotBlank)
-                                                    val brief = briefInput.trim().takeIf { it.isNotEmpty() || qs.isNotEmpty() }?.let {
-                                                        CallTaskBrief(
-                                                            goal = it.ifBlank { "按要求完成本次通话沟通" },
-                                                            questions = qs,
-                                                            constraints = constraintsInput.trim(),
-                                                        )
-                                                    }
-                                                    feedbackMsg = app.calls.dial(clean, taskBrief = brief, simId = selectedSimId)
-                                                }
-                                            },
-                                            shape = SolShapes.Pill,
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = palette.blue,
-                                                contentColor = palette.onBlue,
-                                            ),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(46.dp),
-                                        ) {
-                                            Text("🤖 AI 代打", style = SolType.BodyStrong.copy(fontSize = 14.sp), maxLines = 1, softWrap = false)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Dual-SIM Selector (when device has 2+ SIM cards)
-                        if (callState.sims.size > 1) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("拨出卡槽：", style = SolType.Micro.copy(fontSize = 12.sp), color = palette.ink3)
-                                callState.sims.forEach { sim ->
-                                    FilterChip(
-                                        selected = selectedSimId == sim.id,
-                                        onClick = {
-                                            selectedSimId = sim.id
-                                            app.calls.settings.setDefaultOutgoingSimId(sim.id)
-                                        },
-                                        label = { Text(sim.label, fontSize = 12.sp) },
-                                    )
-                                }
-                            }
-                        }
-
-                        OutlinedTextField(
-                            value = briefInput,
-                            onValueChange = { briefInput = it },
-                            label = { Text("交代 AI 要沟通的核心目标") },
-                            placeholder = { Text("例如：帮我预约今晚 7 点四人靠窗座位") },
-                            minLines = 2,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-
-                        TextButton(
-                            onClick = { advancedBriefOpen = !advancedBriefOpen },
-                            modifier = Modifier.align(Alignment.Start),
-                        ) {
-                            Text(if (advancedBriefOpen) "收起必问事项与约束 ▴" else "+ 补充必问事项 / 底线约束 ▾", fontSize = 13.sp)
-                        }
-                        AnimatedVisibility(visible = advancedBriefOpen) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedTextField(
-                                    value = questionsInput,
-                                    onValueChange = { questionsInput = it },
-                                    label = { Text("必问事项（选填，换行或分号分隔）") },
-                                    placeholder = { Text("例如：有没有停车位；是否需要定金") },
-                                    minLines = 2,
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                OutlinedTextField(
-                                    value = constraintsInput,
-                                    onValueChange = { constraintsInput = it },
-                                    label = { Text("底线与隐私约束（选填）") },
-                                    placeholder = { Text("例如：预算不超过 500 元；绝不透露身份证号") },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(16.dp),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-
-                        Button(
-                            onClick = {
-                                if (numberInput.isBlank()) {
-                                    feedbackMsg = "请先输入号码或选择联系人"
-                                    return@Button
-                                }
-                                scope.launch {
-                                    val qs = questionsInput.split('\n', '；', ';').map(String::trim).filter(String::isNotBlank)
-                                    val brief = briefInput.trim().takeIf { it.isNotEmpty() || qs.isNotEmpty() }?.let {
-                                        CallTaskBrief(
-                                            goal = it.ifBlank { "按要求完成本次通话沟通" },
-                                            questions = qs,
-                                            constraints = constraintsInput.trim(),
-                                        )
-                                    }
-                                    feedbackMsg = app.calls.dial(numberInput.trim(), taskBrief = brief, simId = selectedSimId)
-                                }
-                            },
-                            shape = SolShapes.Pill,
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.blue, contentColor = palette.onBlue),
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
-                        ) {
-                            Text("AI 智能语音拨打电话", style = SolType.BodyStrong.copy(fontSize = 15.sp))
-                        }
-                    }
-                }
-
-                "answer" -> {
-                    // Complete Incoming Auto-Answer Studio
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = palette.surface,
-                        border = BorderStroke(0.75.dp, palette.border),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("来电智能代接总控", style = SolType.BodyStrong.copy(fontSize = 15.sp), color = palette.ink)
-                            OrbitSwitchRow(palette, "启用 AI 电话服务", "允许 Sol Next 接管来电与拨号", cfg.enabled) {
-                                app.calls.settings.setEnabled(it)
-                                app.calls.refreshReadiness(probeShellAudio = false)
-                            }
-                            OrbitSwitchRow(palette, "来电自动代接", "响铃达到设定秒数后自动由 AI 接听并沟通记录", cfg.autoAnswer) {
-                                if (it && !cfg.enabled) app.calls.settings.setEnabled(true)
-                                app.calls.settings.setAutoAnswer(it)
-                                app.calls.refreshReadiness(probeShellAudio = false)
-                            }
-                            OrbitSwitchRow(palette, "锁屏后台待机守护", "保持常驻服务确保息屏来电也能毫秒级接起", cfg.backgroundStandbyEnabled) {
-                                app.calls.settings.setBackgroundStandbyEnabled(it)
-                                app.calls.refreshReadiness(probeShellAudio = false)
-                            }
-                            OrbitSwitchRow(palette, "通话后自动生成 AI 纪要", "挂断后自动提炼来电目的、关键结论与待办", cfg.summaryEnabled) {
-                                app.calls.settings.setSummaryEnabled(it)
-                            }
-                            if (cfg.autoAnswer && cfg.enabled) {
-                                val paused = cfg.autoAnswerPausedUntilMs != null && cfg.autoAnswerPausedUntilMs > System.currentTimeMillis()
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (paused) {
-                                        Button(
-                                            onClick = { feedbackMsg = app.calls.resumeAutoAnswer() },
-                                            shape = SolShapes.Pill,
-                                            modifier = Modifier.weight(1f),
-                                        ) { Text("当前已暂停 · 立即恢复代接", fontSize = 12.5.sp) }
-                                    } else {
-                                        OutlinedButton(
-                                            onClick = { feedbackMsg = app.calls.pauseAutoAnswer(30) },
-                                            shape = SolShapes.Pill,
-                                            modifier = Modifier.weight(1f),
-                                        ) { Text("暂停 30 分钟", fontSize = 12.5.sp) }
-                                        OutlinedButton(
-                                            onClick = { feedbackMsg = app.calls.pauseAutoAnswer(120) },
-                                            shape = SolShapes.Pill,
-                                            modifier = Modifier.weight(1f),
-                                        ) { Text("暂停 2 小时", fontSize = 12.5.sp) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Incoming Screening Persona Presets
-                    Text("一键套用来电代接场景人设", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium), color = palette.ink3)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        incomingPresets.forEach { (title, greet, sysPrompt) ->
-                            FilterChip(
-                                selected = greetingDraft == greet,
-                                onClick = {
-                                    greetingDraft = greet
-                                    systemPromptDraft = sysPrompt
-                                    app.calls.settings.setGreeting(greet)
-                                    app.calls.settings.setSystemPrompt(sysPrompt)
-                                    feedbackMsg = "✓ 已套用「$title」代接话术与策略"
-                                },
-                                label = { Text(title, fontSize = 12.5.sp) },
-                            )
-                        }
-                    }
-
-                    // Incoming Scope, Ring Delay, Max Call Duration
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = palette.surface,
-                        border = BorderStroke(0.75.dp, palette.border),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("接听策略与时长控制", style = SolType.BodyStrong.copy(fontSize = 14.5.sp), color = palette.ink)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(
-                                    selected = cfg.allowAllIncoming,
-                                    onClick = { app.calls.settings.setAllowAllIncoming(true) },
-                                    label = { Text("代接全部来电", maxLines = 1, softWrap = false, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                FilterChip(
-                                    selected = !cfg.allowAllIncoming,
-                                    onClick = { app.calls.settings.setAllowAllIncoming(false) },
-                                    label = { Text("仅限白名单号码", maxLines = 1, softWrap = false, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            AnimatedVisibility(visible = !cfg.allowAllIncoming) {
-                                OutlinedTextField(
-                                    value = allowedNumbersInput,
-                                    onValueChange = { allowedNumbersInput = it },
-                                    label = { Text("白名单来电号码（逗号分隔，仅代接这些号码）") },
-                                    placeholder = { Text("例如：10086, 95533, 13800138000") },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            Text("响铃几秒后自动接起（当前 ${cfg.autoAnswerDelaySeconds} 秒）", style = SolType.Micro.copy(fontSize = 12.sp), color = palette.ink3)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(3, 5, 8, 12).forEach { sec ->
-                                    FilterChip(
-                                        selected = cfg.autoAnswerDelaySeconds == sec,
-                                        onClick = { app.calls.settings.setAutoAnswerDelaySeconds(sec) },
-                                        label = { Text("${sec}秒", fontSize = 12.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-                            Text("单通最大时长（当前 ${cfg.maxCallSeconds / 60} 分钟）", style = SolType.Micro.copy(fontSize = 12.sp), color = palette.ink3)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(120 to "2分钟", 300 to "5分钟", 600 to "10分钟").forEach { (secs, lbl) ->
-                                    FilterChip(
-                                        selected = cfg.maxCallSeconds == secs,
-                                        onClick = { app.calls.settings.setMaxCallSeconds(secs) },
-                                        label = { Text(lbl, fontSize = 12.sp, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Editable Greeting, Persona Rules & VIP Bypass Numbers
-                    OutlinedTextField(
-                        value = greetingDraft,
-                        onValueChange = { greetingDraft = it },
-                        label = { Text("接通开场白") },
-                        minLines = 2,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = systemPromptDraft,
-                        onValueChange = { systemPromptDraft = it },
-                        label = { Text("AI 代接性格与应对规则") },
-                        placeholder = { Text("例如：推销直接礼貌拒接；快递请放门口并记住取件码") },
-                        minLines = 3,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = vipBypassInput,
-                        onValueChange = { vipBypassInput = it },
-                        label = { Text("重要联系人直通号码（逗号分隔，不触发自动代接）") },
-                        placeholder = { Text("例如：13800138000, 13900139000") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Button(
-                        onClick = {
-                            app.calls.settings.setGreeting(greetingDraft)
-                            app.calls.settings.setSystemPrompt(systemPromptDraft)
-                            val allowedSet = allowedNumbersInput.split(',', '，', ';', '；', '\n')
-                                .map(String::trim)
-                                .filter(String::isNotBlank)
-                                .toSet()
-                            app.calls.settings.setAllowedNumbers(allowedSet)
-                            val vipSet = vipBypassInput.split(',', '，', ';', '；', '\n')
-                                .map(String::trim)
-                                .filter(String::isNotBlank)
-                                .toSet()
-                            app.calls.settings.setBypassNumbers(vipSet)
-                            feedbackMsg = "✓ 已保存来电代接话术、策略与名单规则"
-                        },
-                        shape = SolShapes.Pill,
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.blue, contentColor = palette.onBlue),
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                    ) { Text("保存代接策略", style = SolType.BodyStrong.copy(fontSize = 14.5.sp)) }
-                }
-
-                "history" -> {
-                    // Persisted Encrypted Call History & AI Summary Viewer
-                    OutlinedTextField(
-                        value = historySearch,
-                        onValueChange = { historySearch = it },
-                        placeholder = { Text("搜索号码、通话纪要或对话内容…") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    val filteredRecords = remember(callHistory, historySearch) {
-                        val q = historySearch.trim().lowercase()
-                        if (q.isEmpty()) callHistory
-                        else callHistory.filter { rec ->
-                            (rec.number.orEmpty().lowercase().contains(q)) ||
-                                rec.result.lowercase().contains(q) ||
-                                (rec.summary?.conclusion.orEmpty().lowercase().contains(q)) ||
-                                rec.transcript.any { it.text.lowercase().contains(q) }
-                        }
-                    }
-                    if (filteredRecords.isEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = palette.surface,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = if (historySearch.isNotBlank()) "未找到匹配的通话记录。"
-                                else "暂无 AI 通话记录。开启「来电代接」或使用 AI 拨打电话后，这里会自动沉淀加密转写与结构化摘要。",
-                                style = SolType.Body.copy(fontSize = 14.sp, lineHeight = 21.sp),
-                                color = palette.ink3,
-                                modifier = Modifier.padding(16.dp),
-                            )
-                        }
-                    } else {
-                        val fmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
-                        filteredRecords.forEach { rec ->
-                            val isExpanded = expandedRecordId == rec.id
-                            val durSec = ((rec.endedAtMs - rec.startedAtMs) / 1000L).coerceAtLeast(0L)
-                            Surface(
-                                onClick = { expandedRecordId = if (isExpanded) null else rec.id },
-                                shape = RoundedCornerShape(20.dp),
-                                color = palette.surface,
-                                border = BorderStroke(0.75.dp, palette.border),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text(
-                                                text = if (rec.direction == CallDirection.INCOMING) "来电代接" else "AI 拨出",
-                                                style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-                                                color = if (rec.direction == CallDirection.INCOMING) palette.green else palette.blue,
-                                                modifier = Modifier
-                                                    .clip(SolShapes.Pill)
-                                                    .background(if (rec.direction == CallDirection.INCOMING) palette.greenSoft else palette.blueContainer)
-                                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                                            )
-                                            Text(
-                                                text = rec.number?.ifBlank { null } ?: "未知号码",
-                                                style = SolType.BodyStrong.copy(fontSize = 15.sp),
-                                                color = palette.ink,
-                                            )
-                                        }
-                                        Text(
-                                            text = "${fmt.format(Date(rec.startedAtMs))} · ${durSec}s",
-                                            style = SolType.Micro.copy(fontSize = 11.5.sp, fontFeatureSettings = "tnum"),
-                                            color = palette.ink3,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    }
-
-                                    val summary = rec.summary
-                                    if (summary != null) {
-                                        if (!summary.purpose.isNullOrBlank()) {
-                                            Text("目的：${summary.purpose}", style = SolType.Body.copy(fontSize = 13.5.sp), color = palette.ink)
-                                        }
-                                        if (!summary.conclusion.isNullOrBlank()) {
-                                            Text("结论：${summary.conclusion}", style = SolType.BodyStrong.copy(fontSize = 13.5.sp), color = palette.blue)
-                                        }
-                                        summary.highlights.take(3).forEach { h ->
-                                            Text("• $h", style = SolType.Micro.copy(fontSize = 12.5.sp), color = palette.ink2)
-                                        }
-                                        if (summary.actions.isNotEmpty()) {
-                                            Text("建议跟进：${summary.actions.joinToString("；")}", style = SolType.Micro.copy(fontSize = 12.sp), color = palette.green)
-                                        }
-                                    } else {
-                                        Text(
-                                            text = rec.result.ifBlank { "通话已结束（${rec.transcript.size} 条转写）" },
-                                            style = SolType.Micro.copy(fontSize = 12.5.sp),
-                                            color = palette.ink2,
-                                        )
-                                    }
-
-                                    AnimatedVisibility(visible = isExpanded) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            HorizontalDivider(color = palette.hairline)
-                                            if (rec.transcript.isEmpty()) {
-                                                Text("该通话无语音转写记录", style = SolType.Micro.copy(fontSize = 12.sp), color = palette.ink3)
-                                            } else {
-                                                rec.transcript.take(24).forEach { line ->
-                                                    val isAi = line.role.equals("ai", true) || line.role.equals("assistant", true)
-                                                    Text(
-                                                        text = "${if (isAi) "Sol AI" else "对方"}：${line.text}",
-                                                        style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 18.sp),
-                                                        color = if (isAi) palette.blue else palette.ink,
-                                                    )
-                                                }
-                                            }
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                                        val clipText = buildString {
-                                                            appendLine("号码：${rec.number ?: "未知"}")
-                                                            summary?.purpose?.let { appendLine("目的：$it") }
-                                                            summary?.conclusion?.let { appendLine("结论：$it") }
-                                                            if (rec.transcript.isNotEmpty()) {
-                                                                appendLine("转写：")
-                                                                rec.transcript.forEach { appendLine("${if (it.role == "assistant") "AI" else "对方"}：${it.text}") }
-                                                            }
-                                                        }
-                                                        cm?.setPrimaryClip(ClipData.newPlainText("sol_call_summary", clipText))
-                                                        feedbackMsg = "✓ 已复制通话纪要与转写"
-                                                    },
-                                                    shape = SolShapes.Pill,
-                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                                                    modifier = Modifier.weight(1f),
-                                                ) { Text("复制", fontSize = 12.sp, maxLines = 1, softWrap = false) }
-                                                if (!rec.number.isNullOrBlank()) {
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            numberInput = rec.number
-                                                            activeSection = "dial"
-                                                            feedbackMsg = "已填入号码 ${rec.number}"
-                                                        },
-                                                        shape = SolShapes.Pill,
-                                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                                                        modifier = Modifier.weight(1f),
-                                                    ) { Text("回拨", fontSize = 12.sp, maxLines = 1, softWrap = false) }
-                                                }
-                                                if (rec.transcript.isNotEmpty() && rec.summaryStatus != SummaryStatus.PENDING) {
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            scope.launch { feedbackMsg = app.calls.retrySummary(rec.id) }
-                                                        },
-                                                        shape = SolShapes.Pill,
-                                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                                                        modifier = Modifier.weight(1f),
-                                                    ) { Text("摘要", fontSize = 12.sp, maxLines = 1, softWrap = false) }
-                                                }
-                                                OutlinedButton(
-                                                    onClick = { pendingDeleteRecordId = rec.id },
-                                                    shape = SolShapes.Pill,
-                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                                                    modifier = Modifier.weight(0.95f),
-                                                ) { Text("删除", fontSize = 12.sp, color = palette.red, maxLines = 1, softWrap = false) }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            pendingDeleteRecordId?.let { targetId ->
-                AlertDialog(
-                    onDismissRequest = { pendingDeleteRecordId = null },
-                    containerColor = palette.sheetBg,
-                    title = { Text("删除通话记录", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = palette.ink) },
-                    text = { Text("确定要永久删除这条加密通话记录与 AI 摘要吗？", fontSize = 14.sp, color = palette.ink2) },
-                    dismissButton = { TextButton(onClick = { pendingDeleteRecordId = null }) { Text("保留") } },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                pendingDeleteRecordId = null
-                                scope.launch {
-                                    app.calls.history.delete(targetId)
-                                    feedbackMsg = "已删除该条通话记录"
-                                }
-                            },
-                        ) { Text("确认删除", color = palette.red, fontWeight = FontWeight.SemiBold) }
-                    },
-                )
-            }
-
-            if (!feedbackMsg.isNullOrBlank()) {
-                Surface(shape = RoundedCornerShape(14.dp), color = palette.blueContainer.copy(alpha = 0.55f), modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = feedbackMsg.orEmpty(),
-                        style = SolType.Micro.copy(fontSize = 12.5.sp),
-                        color = palette.onBlueContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
         }
     }
 }

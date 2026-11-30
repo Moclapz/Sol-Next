@@ -1,3 +1,5 @@
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
+
 package ai.sol.next.personal
 
 import org.junit.Assert.assertEquals
@@ -18,7 +20,7 @@ class SolNotificationVoiceReaderTest {
             hideOtp = true,
         )
         assertNotNull(spoken)
-        assertTrue(spoken!!.startsWith("微信通知，张三：晚上七点一起吃晚饭"))
+        assertTrue(spoken!!.startsWith("微信 notification, 张三：晚上七点一起吃晚饭"))
         assertFalse(spoken.contains("https://"))
         assertFalse(spoken.contains("[3条]"))
     }
@@ -33,7 +35,7 @@ class SolNotificationVoiceReaderTest {
         )
         assertNotNull(spoken)
         assertFalse(spoken!!.contains("839204"))
-        assertTrue(spoken.contains("隐私") || spoken.contains("验证码"))
+        assertTrue(spoken.contains("private") || spoken.contains("verification code"))
     }
 
     @Test
@@ -69,6 +71,6 @@ class SolNotificationVoiceReaderTest {
         val spoken = SolNotificationVoiceReader.formatSpokenNotice("飞书", "项目群", longBody, true)
         assertNotNull(spoken)
         assertTrue(spoken!!.length <= 88)
-        assertEquals(true, spoken.startsWith("飞书通知，项目群："))
+        assertEquals(true, spoken.startsWith("飞书 notification, 项目群："))
     }
 }

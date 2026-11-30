@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.personal
 
@@ -23,7 +24,6 @@ import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
-import android.os.SystemClock
 import android.os.UserManager
 import android.service.notification.StatusBarNotification
 import android.view.accessibility.AccessibilityEvent
@@ -53,8 +53,8 @@ data class SolPerceptionSnapshot(
     val cautionPct: Int = 18,
     val batteryPct: Int = -1,
     val isCharging: Boolean = false,
-    val networkType: String = "检测中",
-    val ringerMode: String = "响铃",
+    val networkType: String = "Detecting",
+    val ringerMode: String = "Ring",
     val timeSegment: String = "",
     val recentApps: List<String> = emptyList(),
     val recentNotifications: List<String> = emptyList(),
@@ -69,38 +69,38 @@ data class SolPerceptionSnapshot(
         val sb = StringBuilder()
         if (all || s == "device") {
             val bat = if (batteryPct in 0..100) {
-                "${batteryPct}%（${if (isCharging) "充电中" else "未充电"}）"
+                "${batteryPct}%（${if (isCharging) "charging" else "not charging"}）"
             } else {
-                "未知"
+                "Unknown"
             }
-            val seg = timeSegment.ifBlank { "当前" }
-            sb.appendLine("- 设备状态：时段=$seg · 电量=$bat · 网络=$networkType · 声音=$ringerMode")
+            val seg = timeSegment.ifBlank { "now" }
+            sb.appendLine("- Device status: time=$seg · battery=$bat · network=$networkType · sound=$ringerMode")
         }
         if (all || s == "neural") {
-            sb.appendLine("- 神经感知：场景=$screenArchetype · 活跃脑区=$brainLobe · 活力${vitalityPct}% · 专注${focusPct}% · 警觉${cautionPct}%")
+            sb.appendLine("- Neural perception: scene=$screenArchetype · active lobe=$brainLobe · vitality ${vitalityPct}% · focus ${focusPct}% · caution ${cautionPct}%")
         }
         if (all || s == "apps") {
             val fg = when {
-                foregroundLabel.isNotBlank() -> "$foregroundLabel($foregroundPkg, 停留${dwellSec}s)"
-                foregroundPkg.isNotBlank() -> "$foregroundPkg(停留${dwellSec}s)"
-                else -> "待无障碍感知"
+                foregroundLabel.isNotBlank() -> "$foregroundLabel($foregroundPkg, ${dwellSec}s here)"
+                foregroundPkg.isNotBlank() -> "$foregroundPkg (${dwellSec}s here)"
+                else -> "Waiting for Accessibility perception"
             }
-            sb.appendLine("- 当前前台：$fg")
+            sb.appendLine("- Current foreground: $fg")
             if (recentApps.isNotEmpty()) {
-                sb.appendLine("- 近期应用轨迹：${recentApps.take(6).joinToString(" → ")}")
+                sb.appendLine("- Recent app trail: ${recentApps.take(6).joinToString(" → ")}")
             }
-            val topStr = if (todayTopApps.isNotEmpty()) " · 高频=${todayTopApps.take(5).joinToString("、")}" else ""
-            sb.appendLine("- 今日活动：共${todayEventCount}条感知事件$topStr")
+            val topStr = if (todayTopApps.isNotEmpty()) " · frequent=${todayTopApps.take(5).joinToString(", ")}" else ""
+            sb.appendLine("- Today: ${todayEventCount} perception events$topStr")
         }
         if (all || s == "notifications") {
             if (recentNotifications.isNotEmpty()) {
-                sb.appendLine("- 近期安全通知(${recentNotifications.size}条)：${recentNotifications.take(6).joinToString(" | ")}")
+                sb.appendLine("- Recent safe notifications (${recentNotifications.size}): ${recentNotifications.take(6).joinToString(" | ")}")
             } else {
-                sb.appendLine("- 近期安全通知：暂无新通知")
+                sb.appendLine("- Recent safe notifications: no new notifications")
             }
         }
         if (all && suggestedPrompt.isNotBlank()) {
-            sb.appendLine("- 主动建议：$suggestedPrompt")
+            sb.appendLine("- Proactive suggestion: $suggestedPrompt")
         }
         return sb.toString().trim()
     }
@@ -239,7 +239,7 @@ class SolPersonalPerception(
             else -> ""
         }.take(115)
         val label = appLabelOf(pkg)
-        val displayEntry = if (safeDetail.isNotBlank()) "$label · $safeDetail" else "$label: 新通知"
+        val displayEntry = if (safeDetail.isNotBlank()) "$label · $safeDetail" else "$label: new notification"
         synchronized(noticeLock) {
             recentNotices.remove(displayEntry)
             if (recentNotices.size >= 10) recentNotices.removeLast()
@@ -301,7 +301,7 @@ class SolPersonalPerception(
         }
         for (row in todayRows) {
             if (row.kind == "notification") {
-                mergedNotices += if (row.detail.isNotBlank()) "${row.appLabel}: ${row.detail}" else "${row.appLabel}: 新通知"
+                mergedNotices += if (row.detail.isNotBlank()) "${row.appLabel}: ${row.detail}" else "${row.appLabel}: new notification"
                 if (mergedNotices.size >= 8) break
             }
         }
@@ -316,12 +316,12 @@ class SolPersonalPerception(
         val mergedFacts = if (extraFacts.isNotEmpty()) extraFacts else runCatching { readExtraFacts() }.getOrDefault(emptyList())
         val urgentNotice = noticeList.firstOrNull { URGENT_NOTICE_REGEX.containsMatchIn(it) }
         val autoJudgment = when {
-            batteryPct in 1..20 && !isCharging -> "🤖 自主判断[紧急]: 电量仅剩 ${batteryPct}%，在后台帮我打开设置检查省电模式"
-            urgentNotice != null -> "🤖 自主判断[待办]: 发现重要提醒（${urgentNotice.take(26)}），立即整理要点"
-            noticeList.isNotEmpty() -> "🤖 自主判断[分析]: 捕捉到 ${noticeList.size} 条新通知，帮你挑出重点并自动记忆"
-            todayTopApps.isNotEmpty() -> "🤖 自主判断[记忆]: 今日高频使用 ${todayTopApps.first()}，点击查看助理分析与建议"
-            mergedFacts.isNotEmpty() -> "🤖 自主判断[守护]: 全应用感知在线，结合已学习记忆给我当前贴心建议"
-            else -> "感知我现在的手机状态和近期通知"
+            batteryPct in 1..20 && !isCharging -> "🤖 Auto-judgment [urgent]: battery at ${batteryPct}% — open Settings in the background to check battery saver"
+            urgentNotice != null -> "🤖 Auto-judgment [todo]: important reminder found (${urgentNotice.take(26)}) — summarize the key points now"
+            noticeList.isNotEmpty() -> "🤖 Auto-judgment [analysis]: caught ${noticeList.size} new notifications — picking out the highlights and memorizing them"
+            todayTopApps.isNotEmpty() -> "🤖 Auto-judgment [memory]: most-used today is ${todayTopApps.first()} — tap to see the assistant's analysis and suggestions"
+            mergedFacts.isNotEmpty() -> "🤖 Auto-judgment [guard]: all-app perception is online — give me a thoughtful suggestion for right now, using what you've learned"
+            else -> "Sense my phone's current state and recent notifications"
         }
         autoLearnFromPerception(timeSegment, todayTopApps, urgentNotice)
 
@@ -368,14 +368,14 @@ class SolPersonalPerception(
             if (appName.isNotBlank() && cnt >= 4 && !appName.equals("Settings", true) && !appName.equals("设置", true)) {
                 val k = "habit|$timeSegment|$appName"
                 if (autoLearnedKeys.add(k)) {
-                    runCatching { twin.addFact("自主记忆：${timeSegment}高频使用「$appName」（已感知 ${cnt} 次）", "偏好") }
+                    runCatching { twin.addFact("Self-memory: often used $appName in the $timeSegment (sensed ${cnt} times)", "偏好") }
                 }
             }
         }
         if (urgentNotice != null && !SENSITIVE_REGEX.containsMatchIn(urgentNotice)) {
             val k = "notice|${urgentNotice.take(36)}"
             if (autoLearnedKeys.add(k)) {
-                runCatching { twin.addFact("自主记忆：重要日程/提醒「${urgentNotice.take(64)}」", "待办") }
+                runCatching { twin.addFact("Self-memory: important schedule/reminder "${urgentNotice.take(64)}"", "待办") }
             }
         }
     }
@@ -387,7 +387,7 @@ class SolPersonalPerception(
 
     fun summarizeTimeline(hours: Int = 24): String {
         val rows = recentEvents(hours = hours, limit = 150)
-        if (rows.isEmpty()) return "最近 ${hours} 小时暂无手机行为感知记录。"
+        if (rows.isEmpty()) return "No phone-behavior perception records in the last ${hours} hours."
         val fmt = DateFormat.getTimeInstance(DateFormat.SHORT)
         val appCounts = rows.filter { it.kind != "notification" }
             .groupingBy { it.appLabel }
@@ -395,18 +395,18 @@ class SolPersonalPerception(
             .entries
             .sortedByDescending { it.value }
             .take(6)
-            .joinToString("、") { "${it.key}(${it.value}次)" }
+            .joinToString("、") { "${it.key} (${it.value}×)" }
         val notices = rows.filter { it.kind == "notification" }.take(6)
         return buildString {
-            appendLine("近 ${hours} 小时共记录 ${rows.size} 条加密感知事件。")
-            if (appCounts.isNotBlank()) appendLine("高频应用：$appCounts")
+            appendLine("${rows.size} encrypted perception events recorded in the last ${hours} hours.")
+            if (appCounts.isNotBlank()) appendLine("Frequent apps: $appCounts")
             if (notices.isNotEmpty()) {
-                appendLine("近期通知：")
+                appendLine("Recent notifications:")
                 notices.forEach { n ->
-                    appendLine("- ${fmt.format(Date(n.timestampMs))} ${n.appLabel}: ${n.detail.ifBlank { "新通知" }}")
+                    appendLine("- ${fmt.format(Date(n.timestampMs))} ${n.appLabel}: ${n.detail.ifBlank { "new notification" }}")
                 }
             }
-            appendLine("最近轨迹：")
+            appendLine("Recent trail:")
             rows.take(12).forEach { r ->
                 val detail = if (r.detail.isNotBlank()) " · ${r.detail}" else ""
                 appendLine("- ${fmt.format(Date(r.timestampMs))} ${r.appLabel} [${r.kind}]$detail")
@@ -560,36 +560,36 @@ class SolPersonalPerception(
     private fun readNetworkType(): String {
         val detected = runCatching {
             val cm = app.getSystemService(ConnectivityManager::class.java) ?: return@runCatching null
-            val active = cm.activeNetwork ?: return@runCatching "离线"
-            val caps = cm.getNetworkCapabilities(active) ?: return@runCatching "离线"
+            val active = cm.activeNetwork ?: return@runCatching "Offline"
+            val caps = cm.getNetworkCapabilities(active) ?: return@runCatching "Offline"
             when {
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "以太网"
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "5G/移动网络"
-                else -> "在线"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "5G/mobile network"
+                else -> "Online"
             }
         }.getOrNull()
-        return detected ?: SolConnectivityMesh.transport.value.ifBlank { "未知" }
+        return detected ?: SolConnectivityMesh.transport.value.ifBlank { "Unknown" }
     }
 
     private fun readRingerMode(): String = runCatching {
         when (app.getSystemService(AudioManager::class.java)?.ringerMode) {
-            AudioManager.RINGER_MODE_SILENT -> "静音"
-            AudioManager.RINGER_MODE_VIBRATE -> "震动"
-            AudioManager.RINGER_MODE_NORMAL -> "响铃"
-            else -> "正常"
+            AudioManager.RINGER_MODE_SILENT -> "Silent"
+            AudioManager.RINGER_MODE_VIBRATE -> "Vibrate"
+            AudioManager.RINGER_MODE_NORMAL -> "Ring"
+            else -> "Normal"
         }
-    }.getOrDefault("正常")
+    }.getOrDefault("Normal")
 
     private fun currentTimeSegment(): String = when (LocalTime.now().hour) {
-        in 0..5 -> "凌晨"
-        in 6..8 -> "清晨"
-        in 9..11 -> "上午"
-        in 12..13 -> "中午"
-        in 14..17 -> "下午"
-        in 18..19 -> "傍晚"
-        else -> "晚间"
+        in 0..5 -> "early morning"
+        in 6..8 -> "dawn"
+        in 9..11 -> "morning"
+        in 12..13 -> "midday"
+        in 14..17 -> "afternoon"
+        in 18..19 -> "dusk"
+        else -> "evening"
     }
 
     private fun appLabelOf(pkg: String): String = runCatching {

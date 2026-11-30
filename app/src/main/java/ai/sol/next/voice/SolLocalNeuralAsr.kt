@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.voice
 
@@ -25,7 +26,7 @@ import kotlin.math.floor
  * 1. **Priority 1 — On-Device SenseVoice-Small Pro (`SolSenseVoiceOnDeviceEngine`)**:
  *    Self-developed Rust 2024 Kaldi 80-bin Log-Mel + LFR(m=7,n=6) + CMVN frontend, INT8 ONNX Runtime
  *    inference, live pseudo-streaming partials (~650 ms trailing 8 s window), post-CTC hotword biasing
- *    ([SolAsrHotwordCorrector]), and real-time multimodal emotion → 3D StarPet empathy sync.
+ *    ([SolAsrHotwordCorrector]).
  * 2. **Priority 2 — 6 SOTA BYOK Cloud ASR Providers (`SolCloudAsrEngine`)**:
  *    Groq Whisper v3 Turbo, OpenAI GPT-4o Transcribe, Aliyun FunASR, Deepgram Nova-3, Doubao Streaming,
  *    and Custom OpenAI-Compat / SiliconFlow SenseVoice, upgraded with [SolAsrHotwordCorrector].
@@ -109,7 +110,6 @@ class SolLocalNeuralAsr(context: Context) {
             if (sv != null) {
                 lastSenseVoiceResult = sv
                 if (sv.text.isNotBlank()) {
-                    syncEmotionToStarPet(sv)
                     return cleanDecodedText(sv.text)
                 }
             }
@@ -159,17 +159,8 @@ class SolLocalNeuralAsr(context: Context) {
         return prefLang?.takeIf { it.isNotBlank() } ?: asrConfig.language
     }
 
-    private fun syncEmotionToStarPet(sv: SenseVoiceResult) {
-        val emotionTag = when {
-            sv.emotion.isNotBlank() && !sv.emotion.equals("NEUTRAL", ignoreCase = true) -> sv.emotion
-            sv.audioEvent.equals("Laughter", ignoreCase = true) || sv.audioEvent.equals("Crying", ignoreCase = true) -> sv.audioEvent
-            else -> return
-        }
-        runCatching {
-            (appContext as? ai.sol.next.SolNextApp)?.starPet?.petEmotionFromAsr(emotionTag)
-        }
-    }
-
+    // SOLOMON FORK (2026-11-29): StarPet emotion sync removed with the deleted pet module.
+    // SenseVoice emotion/audio-event tags are still decoded; nothing consumes them here.
     inner class StreamSession internal constructor(
         private val autoTranscribeOnEndpoint: Boolean = true,
     ) : AutoCloseable {

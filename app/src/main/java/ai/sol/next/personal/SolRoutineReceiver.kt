@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.personal
 
@@ -87,10 +88,10 @@ class SolRoutineReceiver : BroadcastReceiver() {
                 postRoutineNotification(
                     app = app,
                     routine = routine,
-                    body = "定时任务「${routine.title}」已到点，请先配置模型 API Key 后点击执行。",
+                    body = "Scheduled task "${routine.title}" is due — please configure a model API key first, then tap to run it.",
                     openSettings = true,
                 )
-                app.routineStore.recordTransientFailure(routine.id, "待配置模型 API Key")
+                app.routineStore.recordTransientFailure(routine.id, "Model API key not configured yet")
                 return
             }
 
@@ -106,13 +107,13 @@ class SolRoutineReceiver : BroadcastReceiver() {
                         titleOverride = routine.title,
                     ) { ok, resultText ->
                         if (ok) {
-                            val brief = resultText.lineSequence().firstOrNull { it.isNotBlank() }?.take(120) ?: "后台自主推进完成"
+                            val brief = resultText.lineSequence().firstOrNull { it.isNotBlank() }?.take(120) ?: "Background self-run finished"
                             app.routineStore.markRan(routine.id, brief, disableIfOneShot = true)
                             // Crystallize recurring multi-year learning into zero-bloat compiled skill!
                             if (resultText.length >= 40) {
                                 runCatching {
                                     app.knowledgeCompiler.addAndCompileKnowledge(
-                                        title = "长期目标沉淀 · ${routine.title.take(18)}",
+                                        title = "Long-term goal progress · ${routine.title.take(18)}",
                                         rawContent = resultText.take(1_200),
                                         explicitTriggersCsv = routine.title.take(16),
                                     )
@@ -121,7 +122,7 @@ class SolRoutineReceiver : BroadcastReceiver() {
                             postRoutineNotification(
                                 app = app,
                                 routine = routine,
-                                body = "第 ${routine.completedRuns + 1} 轮已完成：$brief",
+                                body = "Round ${routine.completedRuns + 1} finished: $brief",
                                 openSettings = false,
                                 autoLaunchPrompt = false,
                             )
@@ -134,10 +135,10 @@ class SolRoutineReceiver : BroadcastReceiver() {
                 postRoutineNotification(
                     app = app,
                     routine = routine,
-                    body = "锁屏保护中 · 轻点立即执行：${routine.prompt.take(64)}",
+                    body = "Lock-screen protection on · tap to run now: ${routine.prompt.take(64)}",
                     openSettings = false,
                 )
-                app.routineStore.recordTransientFailure(routine.id, "锁屏保护 · 已发送一键执行提醒")
+                app.routineStore.recordTransientFailure(routine.id, "Lock-screen protection · one-tap run reminder sent")
                 return
             }
 
@@ -150,9 +151,9 @@ class SolRoutineReceiver : BroadcastReceiver() {
                 app.routineStore.markRan(
                     id = routine.id,
                     summary = when {
-                        triggeredByWatchdog -> "自愈守护已补跑推进本轮"
-                        vdReady -> "已在后台虚拟屏触发执行"
-                        else -> "已按时触发执行"
+                        triggeredByWatchdog -> "Self-healing guard caught up this round"
+                        vdReady -> "Triggered on the background virtual screen"
+                        else -> "Triggered on schedule"
                     },
                     disableIfOneShot = true,
                 )
@@ -160,13 +161,13 @@ class SolRoutineReceiver : BroadcastReceiver() {
                     postRoutineNotification(
                         app = app,
                         routine = routine,
-                        body = if (vdReady) "已在后台虚拟屏开始执行，轻点查看实时进度" else "已开始执行，轻点查看进度",
+                        body = if (vdReady) "Started on the background virtual screen — tap to see live progress" else "Started — tap to see progress",
                         openSettings = false,
                         autoLaunchPrompt = false,
                     )
                 }
             }.onFailure { err ->
-                app.routineStore.recordTransientFailure(routine.id, "触发波动：${err.message?.take(48) ?: "已待下轮重试"}")
+                app.routineStore.recordTransientFailure(routine.id, "Trigger hiccup: ${err.message?.take(48) ?: \"will retry next round\"}")
             }
         }
 
@@ -201,10 +202,10 @@ class SolRoutineReceiver : BroadcastReceiver() {
             nm.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ROUTINES,
-                    "定时与长期目标提醒",
+                    "Scheduled and long-term goal reminders",
                     NotificationManager.IMPORTANCE_HIGH,
                 ).apply {
-                    description = "自动化任务、长期目标推进摘要及锁屏一键执行入口"
+                    description = "Automated tasks, long-term goal progress summaries, and the lock-screen one-tap run entry"
                     lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                 },
             )
@@ -228,7 +229,7 @@ class SolRoutineReceiver : BroadcastReceiver() {
             )
             val notif = Notification.Builder(app, CHANNEL_ROUTINES)
                 .setSmallIcon(R.drawable.ic_sol_next)
-                .setContentTitle("${if (routine.isGoalMode) "长期目标" else "定时任务"} · ${routine.title.take(36)}")
+                .setContentTitle("${if (routine.isGoalMode) "Long-term goal" else "Scheduled task"} · ${routine.title.take(36)}")
                 .setContentText(body.take(120))
                 .setStyle(Notification.BigTextStyle().bigText(body.take(320)))
                 .setContentIntent(pending)

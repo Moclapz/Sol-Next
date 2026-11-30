@@ -1,8 +1,8 @@
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 package ai.sol.next
 
 import ai.sol.next.battery.SolBatteryHealthEngine
 import ai.sol.next.bluetooth.BtEqPreset
-import ai.sol.next.office.OfficeDocKind
 import ai.sol.next.ui.theme.SolContrastCalibrator
 import ai.sol.next.ui.theme.SolOklchColor
 import ai.sol.next.ui.theme.SolOpenSourceThemeEngine
@@ -267,17 +267,12 @@ class SolV950ModulesTest {
     }
 
     @Test
-    fun bluetoothEqPresetsAndOfficeKindsAreComplete() {
+    fun bluetoothEqPresetsAreComplete() {
         assertEquals(6, BtEqPreset.entries.size)
         for (preset in BtEqPreset.entries) {
             assertEquals(preset, BtEqPreset.fromId(preset.id))
             assertEquals(5, preset.bandGainsDb.size)
             assertTrue(preset.bassBoostStrength in 0..1000)
         }
-        assertEquals(OfficeDocKind.DOCX, OfficeDocKind.fromFileName("周报.docx"))
-        assertEquals(OfficeDocKind.XLSX, OfficeDocKind.fromFileName("预算.xlsx"))
-        assertEquals(OfficeDocKind.PPTX, OfficeDocKind.fromFileName("汇报.pptx"))
-        assertEquals(OfficeDocKind.PDF, OfficeDocKind.fromFileName("合同.pdf"))
-        assertEquals(OfficeDocKind.CSV, OfficeDocKind.fromFileName("数据.csv"))
     }
 }

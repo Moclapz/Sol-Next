@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.os
 
@@ -41,7 +42,7 @@ class SolPermissionGuardian(
         val romLabel: String = "",
         val active: Boolean = false,
         val restoreCount: Int = 0,
-        val lastStatus: String = "守护待命",
+        val lastStatus: String = "Guard on standby",
     )
 
     private val app = context.applicationContext
@@ -65,11 +66,11 @@ class SolPermissionGuardian(
             romLabel = rom.displayName,
             active = true,
             lastStatus = if (rom.isHyperOs) {
-                "HyperOS 3 权限守护待命"
+                "HyperOS 3 permission guard on standby"
             } else if (rom.isHarmonyOs) {
-                "鸿蒙后台守护待命"
+                "HarmonyOS background guard on standby"
             } else {
-                "权限自愈守护待命"
+                "Permission self-healing guard on standby"
             },
         )
         watchJob = scope.launch(Dispatchers.IO) {
@@ -114,7 +115,7 @@ class SolPermissionGuardian(
                     val nextCount = _state.value.restoreCount + 1
                     _state.value = _state.value.copy(
                         restoreCount = nextCount,
-                        lastStatus = "已自动自愈被系统关闭的无障碍服务（累计 $nextCount 次）",
+                        lastStatus = "Auto-healed the accessibility service the system turned off ($nextCount times so far)",
                     )
                     Log.i(TAG, "Auto-restored AccessibilityService after OEM kill (count=$nextCount)")
                 } else {

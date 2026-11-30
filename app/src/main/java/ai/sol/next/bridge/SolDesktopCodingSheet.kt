@@ -1,6 +1,7 @@
 /*
  * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (Desktop E2EE Remote Coding Console)
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.bridge
 
@@ -95,7 +96,7 @@ private val SHEET_H_MARGIN = 20.dp
 private val SECTION_RHYTHM = 18.dp
 private val HAIRLINE_BORDER = 0.5.dp
 
-private val CODING_SHEET_TABS = listOf("控制台", "快速配对", "快捷指令")
+private val CODING_SHEET_TABS = listOf("Console", "Quick pairing", "Shortcuts")
 
 private data class GitQuickAction(
     val label: String,
@@ -107,18 +108,18 @@ private enum class QuickDevTool(
     val label: String,
     val placeholder: String,
 ) {
-    JSON_PRETTY("json_pretty", "JSON 美化", "粘贴压缩的 JSON 文本，立即排版"),
-    JWT_DECODE("jwt_decode", "JWT 解码", "粘贴 eyJ... 开头的 JWT 令牌"),
-    SHA256("sha256", "SHA-256", "输入任意字符串生成 SHA-256 摘要"),
-    CRON_EXPLAIN("cron_explain", "Cron 解读", "输入 5 段表达式，如 0 9 * * 1-5"),
-    BASE64("base64", "Base64", "输入明文编码，或输入 Base64 解码"),
+    JSON_PRETTY("json_pretty", "JSON prettify", "Paste minified JSON to format it instantly"),
+    JWT_DECODE("jwt_decode", "JWT decode", "Paste a JWT starting with eyJ..."),
+    SHA256("sha256", "SHA-256", "Enter any string to generate its SHA-256 hash"),
+    CRON_EXPLAIN("cron_explain", "Cron explainer", "Enter a 5-part expression, e.g. 0 9 * * 1-5"),
+    BASE64("base64", "Base64", "Enter plaintext to encode, or Base64 to decode"),
 }
 
 private val GIT_QUICK_ACTIONS = listOf(
-    GitQuickAction("Git 状态", "git status -sb"),
-    GitQuickAction("改动统计", "git diff --stat"),
-    GitQuickAction("最近提交", "git log --oneline -n 10"),
-    GitQuickAction("分支列表", "git branch -a"),
+    GitQuickAction("Git status", "git status -sb"),
+    GitQuickAction("Change stats", "git diff --stat"),
+    GitQuickAction("Recent commits", "git log --oneline -n 10"),
+    GitQuickAction("Branch list", "git branch -a"),
 )
 
 private data class TerminalSurfacePalette(
@@ -171,15 +172,15 @@ private fun resolveTerminalPalette(isDark: Boolean, palette: OrbitPalette): Term
 
 /** Maps desktop execution engines to clean, native Sol Next terminology. */
 private fun nativeEngineLabel(cli: DesktopCliKind): String = when (cli.ordinal) {
-    0 -> "主代码代理"
-    1 -> "自动任务代理"
-    2 -> "全栈推理代理"
-    3 -> "多模型终端"
-    4 -> "Git 结对代理"
-    5 -> "自主编辑代理"
-    6 -> "中文代码代理"
-    7 -> "系统终端"
-    else -> "代码执行代理"
+    0 -> "Main code agent"
+    1 -> "Auto task agent"
+    2 -> "Full-stack reasoning agent"
+    3 -> "Multi-model terminal"
+    4 -> "Git pair agent"
+    5 -> "Autonomous edit agent"
+    6 -> "Chinese code agent"
+    7 -> "System terminal"
+    else -> "Code execution agent"
 }
 
 /**
@@ -261,12 +262,12 @@ fun SolDesktopCodingSheet(
                     decoded.startsWith("solnext://", ignoreCase = true))
             ) {
                 pairUriDraft = decoded
-                postFeedback("已识别二维码中的配对链接，点击「建立加密配对」即可连接")
+                postFeedback("Found the pairing link in the QR code — tap "Establish encrypted pairing" to connect")
             } else if (!decoded.isNullOrBlank()) {
                 pairUriDraft = decoded
-                postFeedback("已识别图片内容，请确认是否为完整的 solbridge:// 配对链接", isError = true)
+                postFeedback("Read the image — please confirm it is a complete solbridge:// pairing link", isError = true)
             } else {
-                postFeedback("未在图片中识别到配对二维码，请尝试更清晰的终端截图", isError = true)
+                postFeedback("No pairing QR code found in the image — try a clearer terminal screenshot", isError = true)
             }
         }
     }
@@ -348,11 +349,17 @@ fun SolDesktopCodingSheet(
                         terminalColors = terminalColors,
                         onGoPairing = { activeTab = 1 },
                         onCopyInstallCommand = {
-                            copyToClipboard(
-                                label = "Sol Desktop Bridge",
-                                text = app.desktopBridge.oneLineInstallCommand(),
-                                okToast = "已复制电脑端启动命令，运行后粘贴配对链接即可连接",
-                            )
+                            // SOLOMON FORK (2026-11-29): one-line install removed (author-server fetch).
+                            val cmd = app.desktopBridge.oneLineInstallCommand()
+                            if (cmd.isBlank()) {
+                                postFeedback("One-line desktop install is unavailable in this fork — run your own sol-bridge.mjs, then paste the pairing link", isError = true)
+                            } else {
+                                copyToClipboard(
+                                    label = "Sol Desktop Bridge",
+                                    text = cmd,
+                                    okToast = "Desktop start command copied — run it, then paste the pairing link to connect",
+                                )
+                            }
                         },
                         onRespondApproval = { id, allow ->
                             app.desktopBridge.respondApproval(id, allow)
@@ -362,15 +369,15 @@ fun SolDesktopCodingSheet(
                         },
                         onInterrupt = {
                             app.desktopBridge.sendInterrupt()
-                            postFeedback("已发送中断信号 (Ctrl+C)")
+                            postFeedback("Sent interrupt signal (Ctrl+C)")
                         },
                         onRefreshStatus = {
                             app.desktopBridge.refreshStatus()
-                            postFeedback("正在刷新电脑连接状态")
+                            postFeedback("Refreshing the computer connection…")
                         },
                         onClearConsole = {
                             app.desktopBridge.clearConsole()
-                            postFeedback("已清空当前终端视图")
+                            postFeedback("Cleared the current terminal view")
                         },
                         onCopyOutput = {
                             val text = state.lines.joinToString("\n") { it.text }.trim()
@@ -378,10 +385,10 @@ fun SolDesktopCodingSheet(
                                 copyToClipboard(
                                     label = "Sol Terminal Output",
                                     text = text,
-                                    okToast = "已复制全部终端输出",
+                                    okToast = "Copied all terminal output",
                                 )
                             } else {
-                                postFeedback("当前终端暂无可复制的输出", isError = true)
+                                postFeedback("No terminal output to copy right now", isError = true)
                             }
                         },
                         onStartVoice = {
@@ -390,11 +397,11 @@ fun SolDesktopCodingSheet(
                         },
                         onRequestGitDiff = {
                             app.desktopBridge.requestGitDiff()
-                            postFeedback("已请求电脑汇总 Git 变更")
+                            postFeedback("Asked the computer to summarize Git changes")
                         },
                         onRunProjectTests = {
-                            app.desktopBridge.launchPrompt("检查当前项目状态并运行测试，汇报任何失败原因")
-                            postFeedback("已下发项目测试与诊断任务")
+                            app.desktopBridge.launchPrompt("Check the current project status, run tests, and report any failure reasons")
+                            postFeedback("Sent the project test & diagnosis task")
                         },
                     )
 
@@ -410,11 +417,17 @@ fun SolDesktopCodingSheet(
                             feedbackMsg = null
                         },
                         onCopyInstallCommand = {
-                            copyToClipboard(
-                                label = "Sol Desktop Bridge",
-                                text = app.desktopBridge.oneLineInstallCommand(),
-                                okToast = "已复制启动命令，请在电脑终端运行",
-                            )
+                            // SOLOMON FORK (2026-11-29): one-line install removed (author-server fetch).
+                            val cmd = app.desktopBridge.oneLineInstallCommand()
+                            if (cmd.isBlank()) {
+                                postFeedback("One-line desktop install is unavailable in this fork — run your own sol-bridge.mjs, then paste the pairing link", isError = true)
+                            } else {
+                                copyToClipboard(
+                                    label = "Sol Desktop Bridge",
+                                    text = cmd,
+                                    okToast = "Start command copied — run it in the desktop terminal",
+                                )
+                            }
                         },
                         onPasteClipboard = {
                             val clip = readClipboardText()
@@ -422,9 +435,9 @@ fun SolDesktopCodingSheet(
                                 clip.startsWith("solnext://", ignoreCase = true)
                             ) {
                                 pairUriDraft = clip
-                                postFeedback("已从剪贴板填入配对链接，点击「建立加密配对」即可连接")
+                                postFeedback("Pasted the pairing link from the clipboard — tap "Establish encrypted pairing" to connect")
                             } else {
-                                postFeedback("剪贴板中未检测到 solbridge:// 配对链接", isError = true)
+                                postFeedback("No solbridge:// pairing link found in the clipboard", isError = true)
                             }
                         },
                         onPickQrImage = {
@@ -434,11 +447,11 @@ fun SolDesktopCodingSheet(
                             val res = app.desktopBridge.pairFromUri(pairUriDraft)
                             res.onSuccess { m ->
                                 pairUriDraft = ""
-                                postFeedback("已安全配对「${m.machineName}」，端到端加密通道已就绪")
+                                postFeedback("Securely paired "${m.machineName}" — the end-to-end encrypted channel is ready")
                                 activeTab = 0
                             }.onFailure { err ->
                                 postFeedback(
-                                    err.message ?: "配对链接格式不正确，请确认完整复制了 solbridge:// 链接",
+                                    err.message ?: "Pairing link format is wrong — please confirm you copied the full solbridge:// link",
                                     isError = true,
                                 )
                             }
@@ -449,7 +462,7 @@ fun SolDesktopCodingSheet(
                         },
                         onRemoveMachine = { id ->
                             app.desktopBridge.removeMachine(id)
-                            postFeedback("已解除该电脑配对")
+                            postFeedback("Unpaired this computer")
                         },
                     )
 
@@ -464,31 +477,31 @@ fun SolDesktopCodingSheet(
                         toolIsErr = toolIsErr,
                         onRunGitAction = { action ->
                             if (state.activeMachine == null) {
-                                postFeedback("请先配对一台电脑后再执行终端指令", isError = true)
+                                postFeedback("Please pair a computer first, then run terminal commands", isError = true)
                                 activeTab = 1
                             } else {
                                 app.desktopBridge.launchPrompt(action.command, cli = DesktopCliKind.SHELL)
-                                postFeedback("已发送指令：${action.command}")
+                                postFeedback("Sent command: ${action.command}")
                                 activeTab = 0
                             }
                         },
                         onRequestGitDiff = {
                             if (state.activeMachine == null) {
-                                postFeedback("请先配对一台电脑后再查看代码变更", isError = true)
+                                postFeedback("Please pair a computer first, then view code changes", isError = true)
                                 activeTab = 1
                             } else {
                                 app.desktopBridge.requestGitDiff()
-                                postFeedback("已请求电脑汇总 Git 变更")
+                                postFeedback("Asked the computer to summarize Git changes")
                                 activeTab = 0
                             }
                         },
                         onRunTests = {
                             if (state.activeMachine == null) {
-                                postFeedback("请先配对一台电脑后再运行测试", isError = true)
+                                postFeedback("Please pair a computer first, then run tests", isError = true)
                                 activeTab = 1
                             } else {
-                                app.desktopBridge.launchPrompt("检查当前项目状态并运行测试，汇报任何失败原因")
-                                postFeedback("已下发项目测试与诊断任务")
+                                app.desktopBridge.launchPrompt("Check the current project status, run tests, and report any failure reasons")
+                                postFeedback("Sent the project test & diagnosis task")
                                 activeTab = 0
                             }
                         },
@@ -512,7 +525,7 @@ fun SolDesktopCodingSheet(
                             if (clip.isNotBlank()) {
                                 toolInput = clip.take(8_000)
                             } else {
-                                postFeedback("剪贴板当前为空", isError = true)
+                                postFeedback("Clipboard is currently empty", isError = true)
                             }
                         },
                         onRunTool = { opOverride -> runMicroTool(opOverride) },
@@ -520,7 +533,7 @@ fun SolDesktopCodingSheet(
                             copyToClipboard(
                                 label = selectedTool.label,
                                 text = toolOutput,
-                                okToast = "已复制 ${selectedTool.label} 结果",
+                                okToast = "Copied the ${selectedTool.label} result",
                             )
                         },
                     )
@@ -563,7 +576,7 @@ private fun DesktopSheetHeader(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "远程电脑与代码终端",
+                text = "Remote computer & code terminal",
                 style = SolType.Title.copy(
                     fontSize = 22.sp,
                     lineHeight = 28.sp,
@@ -619,7 +632,7 @@ private fun DesktopSheetHeader(
                             .background(if (state.online) emeraldDot else palette.ink3),
                     )
                     Text(
-                        text = if (state.online) "已安全连接 · E2EE" else "未连接",
+                        text = if (state.online) "Securely connected · E2EE" else "Not connected",
                         style = SolType.Label.copy(
                             fontSize = 12.sp,
                             lineHeight = 16.sp,
@@ -634,7 +647,7 @@ private fun DesktopSheetHeader(
 
             state.activeMachine?.let { machine ->
                 Text(
-                    text = "${machine.machineName} · ${if (state.online) state.transportLabel else "等待上线"}",
+                    text = "${machine.machineName} · ${if (state.online) state.transportLabel else "Waiting to come online"}",
                     style = SolType.Caption.copy(fontSize = 13.sp, lineHeight = 18.sp),
                     color = palette.ink2,
                     maxLines = 1,
@@ -827,12 +840,12 @@ private fun ConsoleEmptyStateCard(
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "连接电脑，随时远程写代码",
+                    text = "Connect a computer and write code remotely anytime",
                     style = SolType.Title.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
                     color = palette.ink,
                 )
                 Text(
-                    text = "通过 AES-256-GCM 端到端加密直连你的 macOS、Linux 或 Windows 开发环境。代码仓库与执行环境始终留在你的本机。",
+                    text = "Connect directly to your macOS, Linux, or Windows dev environment over AES-256-GCM end-to-end encryption. Your code repos and execution environment always stay on your own machine.",
                     style = SolType.Caption.copy(fontSize = 14.sp, lineHeight = 21.sp),
                     color = palette.ink2,
                 )
@@ -843,13 +856,13 @@ private fun ConsoleEmptyStateCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 PrimaryActionPill(
-                    text = "前往快速配对",
+                    text = "Go to quick pairing",
                     palette = palette,
                     onClick = onGoPairing,
                     modifier = Modifier.weight(1f),
                 )
                 SecondaryActionPill(
-                    text = "复制启动命令",
+                    text = "Copy start command",
                     palette = palette,
                     onClick = onCopyInstallCommand,
                     modifier = Modifier.weight(1f),
@@ -883,7 +896,7 @@ private fun PermissionApprovalBanner(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "需要远程授权确认",
+                    text = "Needs remote authorization",
                     style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                     color = palette.red,
                 )
@@ -919,13 +932,13 @@ private fun PermissionApprovalBanner(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 PrimaryActionPill(
-                    text = "允许继续",
+                    text = "Allow & continue",
                     palette = palette,
                     onClick = onAllow,
                     modifier = Modifier.weight(1f),
                 )
                 SecondaryActionPill(
-                    text = "拒绝",
+                    text = "Decline",
                     palette = palette,
                     onClick = onDeny,
                     modifier = Modifier.weight(1f),
@@ -1052,7 +1065,7 @@ private fun DesktopTerminalCard(
                         ) {
                             OrbitIcon(kind = OrbitIconKind.STOP, tint = palette.red, size = 12.dp)
                             Text(
-                                text = "中断",
+                                text = "Interrupt",
                                 style = SolType.Label.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                 color = palette.red,
                                 maxLines = 1,
@@ -1096,7 +1109,7 @@ private fun DesktopTerminalCard(
                             size = 13.dp,
                         )
                         Text(
-                            text = "复制",
+                            text = "Copy",
                             style = SolType.Label.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                             color = terminalColors.stdoutInk,
                             maxLines = 1,
@@ -1119,7 +1132,7 @@ private fun DesktopTerminalCard(
             ) {
                 if (state.lines.isEmpty()) {
                     Text(
-                        text = "❯ 会话已就绪",
+                        text = "❯ Session ready",
                         style = TextStyle(
                             fontSize = 12.5.sp,
                             lineHeight = 19.sp,
@@ -1129,7 +1142,7 @@ private fun DesktopTerminalCard(
                         color = terminalColors.cwdInk,
                     )
                     Text(
-                        text = "在下方输入代码任务或终端指令，电脑端的实时流式输出与执行进度会在此呈现。",
+                        text = "Enter a coding task or terminal command below — the computer's live streaming output and progress will show here.",
                         style = SolType.Caption.copy(fontSize = 13.sp, lineHeight = 20.sp),
                         color = terminalColors.mutedInk,
                     )
@@ -1221,7 +1234,7 @@ private fun ConsoleQuickStrip(
             ) {
                 OrbitIcon(kind = OrbitIconKind.MIC, tint = palette.blue, size = 15.dp)
                 Text(
-                    text = "语音指挥",
+                    text = "Voice command",
                     style = SolType.Label.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                     color = palette.ink,
                     maxLines = 1,
@@ -1241,7 +1254,7 @@ private fun ConsoleQuickStrip(
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
                 Text(
-                    text = "查看变更",
+                    text = "View changes",
                     style = SolType.Label.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                     color = palette.ink,
                     maxLines = 1,
@@ -1261,7 +1274,7 @@ private fun ConsoleQuickStrip(
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
                 Text(
-                    text = "运行测试",
+                    text = "Run tests",
                     style = SolType.Label.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                     color = palette.ink,
                     maxLines = 1,
@@ -1307,7 +1320,7 @@ private fun TerminalCommandComposer(
                 ) {
                     if (value.isEmpty()) {
                         Text(
-                            text = "向电脑发送指令或代码任务...",
+                            text = "Send a command or coding task to the computer...",
                             style = SolType.Body.copy(fontSize = 14.5.sp, lineHeight = 20.sp),
                             color = palette.ink3,
                             maxLines = 1,
@@ -1348,7 +1361,7 @@ private fun TerminalCommandComposer(
                             size = 15.dp,
                         )
                         Text(
-                            text = "发送",
+                            text = "Send",
                             style = SolType.Label.copy(
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1393,11 +1406,11 @@ private fun PairingTabContent(
         ) {
             StepHeadingRow(
                 step = "01",
-                title = "在电脑终端启动加密桥接",
+                title = "Start the encrypted bridge in the computer terminal",
                 palette = palette,
             )
             Text(
-                text = "支持 macOS、Linux 与 Windows，本地自动生成 256 位会话密钥，中继链路仅传输密文。",
+                text = "Supports macOS, Linux, and Windows — a 256-bit session key is generated locally, and the relay link carries ciphertext only.",
                 style = SolType.Caption.copy(fontSize = 13.sp, lineHeight = 19.sp),
                 color = palette.ink2,
             )
@@ -1408,7 +1421,7 @@ private fun PairingTabContent(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = installCommand,
+                    text = installCommand.ifBlank { "One-line install unavailable in this fork — run your own sol-bridge.mjs on the desktop, then paste the pairing link below." },
                     style = TextStyle(
                         fontSize = 12.5.sp,
                         lineHeight = 19.sp,
@@ -1419,7 +1432,7 @@ private fun PairingTabContent(
                 )
             }
             SecondaryActionPill(
-                text = "复制启动命令",
+                text = "Copy start command",
                 icon = OrbitIconKind.COPY,
                 palette = palette,
                 onClick = onCopyInstallCommand,
@@ -1441,11 +1454,11 @@ private fun PairingTabContent(
         ) {
             StepHeadingRow(
                 step = "02",
-                title = "输入配对链接或识别二维码",
+                title = "Enter a pairing link or scan a QR code",
                 palette = palette,
             )
             Text(
-                text = "粘贴电脑端打印的 solbridge:// 链接，或直接从相册选取电脑屏幕上的配对二维码截图。",
+                text = "Paste the solbridge:// link printed by the computer, or pick a screenshot of the pairing QR code from your gallery.",
                 style = SolType.Caption.copy(fontSize = 13.sp, lineHeight = 19.sp),
                 color = palette.ink2,
             )
@@ -1460,7 +1473,7 @@ private fun PairingTabContent(
             )
 
             PrimaryActionPill(
-                text = "建立加密配对",
+                text = "Establish encrypted pairing",
                 enabled = pairUriDraft.isNotBlank(),
                 palette = palette,
                 onClick = onSubmitPair,
@@ -1472,13 +1485,13 @@ private fun PairingTabContent(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 SecondaryActionPill(
-                    text = "从剪贴板粘贴",
+                    text = "Paste from clipboard",
                     palette = palette,
                     onClick = onPasteClipboard,
                     modifier = Modifier.weight(1f),
                 )
                 SecondaryActionPill(
-                    text = "识别二维码图片",
+                    text = "Scan QR code image",
                     icon = OrbitIconKind.PHOTO,
                     palette = palette,
                     onClick = onPickQrImage,
@@ -1492,7 +1505,7 @@ private fun PairingTabContent(
     if (state.pairedMachines.isNotEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "已配对电脑 (${state.pairedMachines.size})",
+                text = "Paired computers (${state.pairedMachines.size})",
                 style = SolType.Label.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
                 color = palette.ink2,
                 modifier = Modifier.padding(start = 4.dp),
@@ -1550,7 +1563,7 @@ private fun PairingTabContent(
                                             color = palette.blueContainer,
                                         ) {
                                             Text(
-                                                text = "当前",
+                                                text = "Current",
                                                 style = SolType.Label.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                                 color = palette.onBlueContainer,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -1574,7 +1587,7 @@ private fun PairingTabContent(
                             }
 
                             Text(
-                                text = "解绑",
+                                text = "Unbind",
                                 style = SolType.Label.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                                 color = palette.red,
                                 modifier = Modifier
@@ -1623,7 +1636,7 @@ private fun ShortcutsTabContent(
     // 1. Git Quick Commands 2×2 Grid
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            text = "Git 快捷指令",
+            text = "Git shortcuts",
             style = SolType.Label.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
             color = palette.ink2,
             modifier = Modifier.padding(start = 4.dp),
@@ -1676,7 +1689,7 @@ private fun ShortcutsTabContent(
     // 2. Workflows & Integrations
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            text = "工作流与协作",
+            text = "Workflows & collaboration",
             style = SolType.Label.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
             color = palette.ink2,
             modifier = Modifier.padding(start = 4.dp),
@@ -1690,8 +1703,8 @@ private fun ShortcutsTabContent(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 ShortcutListRow(
-                    title = "汇总 Git 改动全景",
-                    subtitle = if (hasMachine) "读取状态、改动统计与近期提交" else "需先配对电脑",
+                    title = "Git changes overview",
+                    subtitle = if (hasMachine) "Read status, change stats, and recent commits" else "Pair a computer first",
                     palette = palette,
                     onClick = onRequestGitDiff,
                 )
@@ -1701,8 +1714,8 @@ private fun ShortcutsTabContent(
                     modifier = Modifier.padding(start = 16.dp),
                 )
                 ShortcutListRow(
-                    title = "自动运行项目测试",
-                    subtitle = if (hasMachine) "检查工作区状态并汇报失败原因" else "需先配对电脑",
+                    title = "Auto-run project tests",
+                    subtitle = if (hasMachine) "Check workspace status and report failure reasons" else "Pair a computer first",
                     palette = palette,
                     onClick = onRunTests,
                 )
@@ -1712,8 +1725,8 @@ private fun ShortcutsTabContent(
                     modifier = Modifier.padding(start = 16.dp),
                 )
                 ShortcutListRow(
-                    title = "语音指挥写代码",
-                    subtitle = "切换语音对话直接驱动电脑端编码",
+                    title = "Voice-command coding",
+                    subtitle = "Switch to voice chat to drive coding on the computer directly",
                     palette = palette,
                     onClick = onStartVoice,
                 )
@@ -1723,8 +1736,8 @@ private fun ShortcutsTabContent(
                     modifier = Modifier.padding(start = 16.dp),
                 )
                 ShortcutListRow(
-                    title = "GitHub 代码仓库",
-                    subtitle = "浏览仓库、议题与代码合并请求",
+                    title = "GitHub code repos",
+                    subtitle = "Browse repos, issues, and pull requests",
                     palette = palette,
                     onClick = onOpenGitHub,
                 )
@@ -1755,7 +1768,7 @@ private fun ShortcutsTabContent(
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Text(
-                        text = "离线开发工具",
+                        text = "Offline dev tools",
                         style = SolType.BodyStrong.copy(fontSize = 15.5.sp),
                         color = palette.ink,
                     )
@@ -1779,7 +1792,7 @@ private fun ShortcutsTabContent(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = if (toolsExpanded) "收起" else "展开",
+                            text = if (toolsExpanded) "Collapse" else "Expand",
                             style = SolType.Label.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
                             color = if (toolsExpanded) palette.onBlueContainer else palette.ink2,
                         )
@@ -1841,14 +1854,14 @@ private fun ShortcutsTabContent(
                     ) {
                         if (selectedTool == QuickDevTool.BASE64) {
                             PrimaryActionPill(
-                                text = "Base64 编码",
+                                text = "Base64 encode",
                                 enabled = toolInput.isNotBlank(),
                                 palette = palette,
                                 onClick = { onRunTool("base64_encode") },
                                 modifier = Modifier.weight(1f),
                             )
                             SecondaryActionPill(
-                                text = "Base64 解码",
+                                text = "Base64 decode",
                                 enabled = toolInput.isNotBlank(),
                                 palette = palette,
                                 onClick = { onRunTool("base64_decode") },
@@ -1856,7 +1869,7 @@ private fun ShortcutsTabContent(
                             )
                         } else {
                             PrimaryActionPill(
-                                text = "立即处理",
+                                text = "Process now",
                                 enabled = toolInput.isNotBlank(),
                                 palette = palette,
                                 onClick = { onRunTool(null) },
@@ -1864,7 +1877,7 @@ private fun ShortcutsTabContent(
                             )
                         }
                         SecondaryActionPill(
-                            text = "粘贴",
+                            text = "Paste",
                             palette = palette,
                             onClick = onPasteToolInput,
                         )
@@ -1915,7 +1928,7 @@ private fun ShortcutsTabContent(
                                                     size = 13.dp,
                                                 )
                                                 Text(
-                                                    text = "复制结果",
+                                                    text = "Copy result",
                                                     style = SolType.Label.copy(
                                                         fontSize = 12.sp,
                                                         fontWeight = FontWeight.Medium,
@@ -2180,7 +2193,7 @@ private data class LocalDevToolResult(
  */
 private fun executeLocalDevUtility(op: String, input: String): LocalDevToolResult {
     val raw = input.trim()
-    if (raw.isEmpty()) return LocalDevToolResult("请先输入需要处理的内容", isError = true)
+    if (raw.isEmpty()) return LocalDevToolResult("Please enter the content to process first", isError = true)
 
     val out = SolSuperToolkitEngine.execute(
         op = op,
@@ -2188,11 +2201,11 @@ private fun executeLocalDevUtility(op: String, input: String): LocalDevToolResul
     )
     if (out.startsWith("✗")) {
         val friendly = when (op) {
-            "json_pretty" -> "内容看起来不是完整的 JSON，请检查括号、引号或逗号"
-            "jwt_decode" -> "JWT 格式不太对，请确认粘贴了完整的令牌字符串"
-            "cron_explain" -> "请输入标准 5 段 Cron 表达式（分 时 日 月 周），例如：0 9 * * 1-5"
-            "base64_decode" -> "无法按 Base64 解码，请确认内容没有多余空格或非法字符"
-            else -> "输入格式不太符合要求，检查后再试试吧"
+            "json_pretty" -> "This doesn't look like complete JSON — check brackets, quotes, or commas"
+            "jwt_decode" -> "The JWT format looks off — please confirm you pasted the complete token string"
+            "cron_explain" -> "Please enter a standard 5-part cron expression (min hour day month weekday), e.g. 0 9 * * 1-5"
+            "base64_decode" -> "Cannot decode as Base64 — please check for extra spaces or invalid characters"
+            else -> "The input format doesn't look right — check it and try again"
         }
         return LocalDevToolResult(friendly, isError = true)
     }

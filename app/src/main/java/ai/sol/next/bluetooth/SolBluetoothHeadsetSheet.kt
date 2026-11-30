@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.bluetooth
 
@@ -98,7 +99,7 @@ import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private val BT_SHEET_TABS = listOf("声学调音", "耳麦与同步", "设备与寻物")
+private val BT_SHEET_TABS = listOf("Acoustic tuning", "Headset mic & sync", "Devices & finder")
 
 private val EQ_BAND_SHORT_LABELS = listOf("60Hz", "230Hz", "910Hz", "3.6k", "14k")
 
@@ -143,9 +144,9 @@ fun SolBluetoothHeadsetSheet(
     ) { granted ->
         engine.refresh()
         localTip = if (granted) {
-            "已授权读取蓝牙耳机名称、编码与实时电量"
+            "Allowed to read headset name, codec, and live battery"
         } else {
-            "未授予附近设备权限，仍可通过系统音频通道使用耳机"
+            "Nearby-devices permission not granted — headset still works through the system audio channel"
         }
     }
 
@@ -155,11 +156,11 @@ fun SolBluetoothHeadsetSheet(
         if (granted) {
             app.realtimeVoicePrefs.setWakeWordEnabled(true)
             SolWakeWordService.sync(app, true)
-            localTip = "已开启耳机免提唤醒"
+            localTip = "Hands-free headset wake is on"
         } else {
             app.realtimeVoicePrefs.setWakeWordEnabled(false)
             SolWakeWordService.sync(app, false)
-            localTip = "未获得麦克风权限，无法开启语音唤醒"
+            localTip = "No microphone permission — cannot enable voice wake"
         }
     }
 
@@ -170,7 +171,7 @@ fun SolBluetoothHeadsetSheet(
             localTip = null
             engine.startMicPickupTest()
         } else {
-            localTip = "请先授予麦克风权限后再测试耳机拾音"
+            localTip = "Please grant microphone permission before testing headset mic pickup"
         }
     }
 
@@ -197,7 +198,7 @@ fun SolBluetoothHeadsetSheet(
                 palette = palette,
                 onRefresh = {
                     engine.refresh()
-                    localTip = "已刷新蓝牙耳机与音频编码状态"
+                    localTip = "Refreshed headset and audio codec status"
                 },
             )
 
@@ -258,7 +259,7 @@ fun SolBluetoothHeadsetSheet(
                     onToggleMicTest = {
                         if (btState.micTestRunning) {
                             engine.stopMicPickupTest()
-                            localTip = "已停止麦克风拾音测试"
+                            localTip = "Stopped the mic pickup test"
                         } else {
                             val hasMic = ContextCompat.checkSelfPermission(
                                 ctx,
@@ -287,12 +288,12 @@ fun SolBluetoothHeadsetSheet(
                             } else {
                                 app.realtimeVoicePrefs.setWakeWordEnabled(true)
                                 SolWakeWordService.sync(app, true)
-                                localTip = "已开启耳机免提唤醒"
+                                localTip = "Hands-free headset wake is on"
                             }
                         } else {
                             app.realtimeVoicePrefs.setWakeWordEnabled(false)
                             SolWakeWordService.sync(app, false)
-                            localTip = "已暂停耳机语音唤醒"
+                            localTip = "Paused headset voice wake"
                         }
                     },
                     onToggleHeadsetBroadcast = { enabled ->
@@ -300,12 +301,12 @@ fun SolBluetoothHeadsetSheet(
                             app.settings.setTaskVoiceBroadcastMode(SolSettingsStore.TASK_VOICE_HEADSET_BT)
                             app.settings.setNotificationVoiceReadout(true)
                             app.settings.setNotificationReadoutHeadsetOnly(true)
-                            localTip = "已开启仅戴耳机时自动语音播报"
+                            localTip = "Auto voice announcements only while wearing the headset: on"
                         } else {
                             app.settings.setTaskVoiceBroadcastMode(SolSettingsStore.TASK_VOICE_OFF)
                             app.settings.setNotificationVoiceReadout(false)
                             app.notificationReader.stop()
-                            localTip = "已关闭耳机自动语音播报"
+                            localTip = "Auto headset voice announcements off"
                         }
                     },
                     onStartVoiceChat = {
@@ -335,11 +336,12 @@ fun SolBluetoothHeadsetSheet(
             // 5. Calm Feedback Strip (only when active)
             val displayMessage = (localTip ?: btState.statusMessage).trim()
             if (displayMessage.isNotEmpty()) {
-                val isWarn = displayMessage.contains("未获得") ||
-                    displayMessage.contains("未授予") ||
-                    displayMessage.contains("请先") ||
-                    displayMessage.contains("失败") ||
-                    displayMessage.contains("占用")
+                // SOLOMON FORK (2026-11-29): match the translated English status messages.
+                val isWarn = displayMessage.contains("not granted", ignoreCase = true) ||
+                    displayMessage.contains("Please") ||
+                    displayMessage.contains("failed", ignoreCase = true) ||
+                    displayMessage.contains("busy", ignoreCase = true) ||
+                    displayMessage.contains("unavailable", ignoreCase = true)
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = if (isWarn) palette.amberSoft else palette.ink.copy(alpha = if (palette.isDark) 0.09f else 0.05f),
@@ -370,7 +372,7 @@ private fun BtSheetHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            text = "蓝牙耳机中心",
+            text = "Bluetooth Headset Center",
             style = SolType.LargeTitle.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold),
             color = palette.ink,
             maxLines = 1,
@@ -386,7 +388,7 @@ private fun BtSheetHeader(
         ) {
             Icon(
                 imageVector = SolIcons.Refresh,
-                contentDescription = "刷新蓝牙状态",
+                contentDescription = "Refresh Bluetooth status",
                 tint = palette.ink2,
                 modifier = Modifier.size(18.dp),
             )
@@ -408,8 +410,8 @@ private fun HeroEarbudsCard(
     val capsuleText = when {
         codec != null && isHiRes -> "Hi-Res · ${codec.toSummary()}"
         btState.codecSummary.isNotBlank() -> btState.codecSummary
-        active != null -> "系统协商中"
-        else -> "未连接"
+        active != null -> "Negotiating with system"
+        else -> "Not connected"
     }
     val capsuleBg = when {
         isHiRes -> palette.amberSoft
@@ -444,7 +446,7 @@ private fun HeroEarbudsCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = active?.name ?: "未连接蓝牙耳机",
+                        text = active?.name ?: "No Bluetooth headset connected",
                         style = SolType.Title.copy(
                             fontSize = 20.sp,
                             lineHeight = 25.sp,
@@ -481,7 +483,7 @@ private fun HeroEarbudsCard(
                         active != null ->
                             "${active.deviceKindLabel} · ${btState.audioRouteLabel}"
                         else ->
-                            "戴上并连接耳机后，自动同步电量与高清编码"
+                            "Put on and connect a headset to auto-sync battery and HD codec"
                     }
                     Text(
                         text = secondaryLine,
@@ -514,7 +516,7 @@ private fun HeroEarbudsCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "授权读取耳机名称、编码与实时电量",
+                        text = "Allow reading headset name, codec, and live battery",
                         style = SolType.Caption.copy(fontSize = 13.sp),
                         color = palette.ink2,
                         modifier = Modifier
@@ -526,7 +528,7 @@ private fun HeroEarbudsCard(
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            text = "去授权",
+                            text = "Grant permission",
                             style = SolType.Caption.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
                             color = palette.blue,
                         )
@@ -718,12 +720,12 @@ private fun AcousticTuningTab(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "五段声学均衡",
+                            text = "5-band acoustic EQ",
                             style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                             color = palette.ink,
                         )
                         Text(
-                            text = if (btState.eqAvailable) "硬件音效引擎已接管" else "已同步偏好配置",
+                            text = if (btState.eqAvailable) "Hardware sound engine active" else "Preferences synced",
                             style = SolType.Caption.copy(fontSize = 13.sp),
                             color = palette.ink3,
                         )
@@ -733,7 +735,7 @@ private fun AcousticTuningTab(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            text = "还原原声",
+                            text = "Restore flat sound",
                             style = SolType.Caption.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                             color = palette.blue,
                         )
@@ -801,7 +803,7 @@ private fun AcousticTuningTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "重低音增强",
+                            text = "Bass boost",
                             style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                             color = palette.ink,
                         )
@@ -852,7 +854,7 @@ private fun AcousticTuningTab(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = "左右耳立体声平衡",
+                            text = "Left/right stereo balance",
                             style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                             color = palette.ink,
                         )
@@ -868,7 +870,7 @@ private fun AcousticTuningTab(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         ) {
                             Text(
-                                text = "归中",
+                                text = "Center",
                                 style = SolType.Caption.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                                 color = palette.blue,
                             )
@@ -900,7 +902,7 @@ private fun AcousticTuningTab(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "左",
+                        text = "L",
                         style = SolType.Caption.copy(
                             fontSize = 13.sp,
                             fontWeight = if (bal < 0f) FontWeight.SemiBold else FontWeight.Normal,
@@ -908,7 +910,7 @@ private fun AcousticTuningTab(
                         color = if (bal < 0f) palette.blue else palette.ink3,
                     )
                     Text(
-                        text = "左 ↔ 平衡 ↔ 右",
+                        text = "Left ↔ Balance ↔ Right",
                         style = SolType.Caption.copy(
                             fontSize = 13.sp,
                             fontWeight = if (bal == 0f) FontWeight.Medium else FontWeight.Normal,
@@ -916,7 +918,7 @@ private fun AcousticTuningTab(
                         color = if (bal == 0f) palette.ink2 else palette.ink3,
                     )
                     Text(
-                        text = "右",
+                        text = "R",
                         style = SolType.Caption.copy(
                             fontSize = 13.sp,
                             fontWeight = if (bal > 0f) FontWeight.SemiBold else FontWeight.Normal,
@@ -935,7 +937,7 @@ private fun AcousticTuningTab(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "试听当前立体声平衡",
+                        text = "Preview current stereo balance",
                         style = SolType.Caption.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
                         color = palette.ink,
                     )
@@ -957,7 +959,7 @@ private fun AcousticTuningTab(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 VolumeSliderRow(
-                    title = "媒体音量",
+                    title = "Media volume",
                     percent = btState.mediaVolumePercent,
                     accent = palette.blue,
                     trackColor = trackColor,
@@ -966,7 +968,7 @@ private fun AcousticTuningTab(
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = hairlineColor)
                 VolumeSliderRow(
-                    title = "通话与语音音量",
+                    title = "Call & voice volume",
                     percent = btState.voiceVolumePercent,
                     accent = palette.green,
                     trackColor = trackColor,
@@ -1198,17 +1200,17 @@ private fun MicAndSyncTab(
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         Text(
-                            text = "耳机麦克风拾音",
+                            text = "Headset mic pickup",
                             style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                             color = palette.ink,
                         )
                         val micSub = when {
                             btState.micTestRunning && btState.micTestSourceLabel.isNotBlank() ->
-                                "正在拾音 · ${btState.micTestSourceLabel}"
+                                "Recording · ${btState.micTestSourceLabel}"
                             btState.hasBtMicInput ->
-                                "蓝牙耳机麦克风已就绪"
+                                "Bluetooth headset mic ready"
                             else ->
-                                "当前通道 · ${btState.audioRouteLabel}"
+                                "Current channel · ${btState.audioRouteLabel}"
                         }
                         Text(
                             text = micSub,
@@ -1229,7 +1231,7 @@ private fun MicAndSyncTab(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     ) {
                         Text(
-                            text = if (btState.micTestRunning) "停止" else "开始测试",
+                            text = if (btState.micTestRunning) "Stop" else "Start test",
                             style = SolType.Caption.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                             maxLines = 1,
                         )
@@ -1247,7 +1249,7 @@ private fun MicAndSyncTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = if (btState.micTestRunning) "正在聆听收音波形（4 秒后自动结束）" else "轻点开始测试并自然说一句话",
+                        text = if (btState.micTestRunning) "Listening to the waveform (ends automatically after 4s)" else "Tap to start the test and say something naturally",
                         style = SolType.Caption.copy(fontSize = 13.sp),
                         color = palette.ink3,
                     )
@@ -1297,12 +1299,12 @@ private fun MicAndSyncTab(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = "耳机语音唤醒",
+                            text = "Headset voice wake",
                             style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                             color = palette.ink,
                         )
                         Text(
-                            text = if (wakeRunning) "喊「${rtCfg.wakePhrase}」即可免提激活" else "离线低功耗待命，戴耳机轻声呼唤",
+                            text = if (wakeRunning) "Say "${rtCfg.wakePhrase}" for hands-free activation" else "Offline low-power standby — speak softly while wearing the headset",
                             style = SolType.Caption.copy(fontSize = 13.sp),
                             color = if (wakeRunning) palette.green else palette.ink3,
                             maxLines = 1,
@@ -1339,12 +1341,12 @@ private fun MicAndSyncTab(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            text = "仅戴耳机时自动语音播报",
+                            text = "Auto voice announcements only while wearing headset",
                             style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                             color = palette.ink,
                         )
                         Text(
-                            text = "外放保持静音，戴上耳机自动贴耳播报结果",
+                            text = "Speaker stays silent — results are spoken into the headset when worn",
                             style = SolType.Caption.copy(fontSize = 13.sp),
                             color = palette.ink3,
                             maxLines = 1,
@@ -1376,7 +1378,7 @@ private fun MicAndSyncTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "进入耳机实时语音对话",
+                        text = "Start headset realtime voice chat",
                         style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
                         color = palette.blue,
                     )
@@ -1480,12 +1482,12 @@ private fun AudioSyncPulseCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "音画同步校准",
+                    text = "AV sync calibration",
                     style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                     color = palette.ink,
                 )
                 Text(
-                    text = "1 Hz 节拍脉冲",
+                    text = "1 Hz beat pulse",
                     style = SolType.Caption.copy(fontSize = 13.sp),
                     color = palette.ink3,
                 )
@@ -1541,9 +1543,9 @@ private fun AudioSyncPulseCard(
 
             Text(
                 text = if (running) {
-                    "第 $beatCount / 12 拍 · 对比闪环与耳机节拍声是否同步"
+                    "Beat $beatCount / 12 · compare the flash ring with the headset beat"
                 } else {
-                    "每秒同步发出节拍音与闪环，直观判断蓝牙音画延迟"
+                    "A beat tone and flash ring fire together every second to show Bluetooth AV delay"
                 },
                 style = SolType.Caption.copy(fontSize = 13.sp, lineHeight = 19.sp),
                 color = if (running) palette.blue else palette.ink3,
@@ -1562,7 +1564,7 @@ private fun AudioSyncPulseCard(
                 ),
             ) {
                 Text(
-                    text = if (running) "停止校准脉冲" else "启动 1 Hz 校准脉冲",
+                    text = if (running) "Stop calibration pulse" else "Start 1 Hz calibration pulse",
                     style = SolType.BodyStrong.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold),
                     maxLines = 1,
                 )
@@ -1606,12 +1608,12 @@ private fun DevicesAndFinderTab(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "播放找耳机提示音",
+                        text = "Play find-headset tone",
                         style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                         color = palette.ink,
                     )
                     Text(
-                        text = "发出清晰双频脉冲音（12 秒后自动停止），播放前请先取下佩戴中的耳机",
+                        text = "Plays a clear dual-tone pulse (stops after 12s) — take the headset off first",
                         style = SolType.Caption.copy(fontSize = 13.sp, lineHeight = 19.sp),
                         color = palette.ink3,
                     )
@@ -1629,7 +1631,7 @@ private fun DevicesAndFinderTab(
                     ),
                 ) {
                     Text(
-                        text = if (btState.finderTonePlaying) "停止提示音" else "播放找耳机提示音",
+                        text = if (btState.finderTonePlaying) "Stop tone" else "Play find-headset tone",
                         style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                         maxLines = 1,
                     )
@@ -1652,12 +1654,12 @@ private fun DevicesAndFinderTab(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "左右耳通道测试",
+                        text = "Left/right channel test",
                         style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                         color = palette.ink,
                     )
                     Text(
-                        text = "轻点播放柔和和弦，快速确认左右耳佩戴与立体声分离正常",
+                        text = "Tap to play a soft chord and check left/right fit and stereo separation",
                         style = SolType.Caption.copy(fontSize = 13.sp, lineHeight = 19.sp),
                         color = palette.ink3,
                     )
@@ -1669,7 +1671,7 @@ private fun DevicesAndFinderTab(
                 ) {
                     ChannelTile(
                         symbol = "L",
-                        label = "左耳",
+                        label = "Left ear",
                         tileBg = tileBg,
                         palette = palette,
                         modifier = Modifier.weight(1f),
@@ -1677,7 +1679,7 @@ private fun DevicesAndFinderTab(
                     )
                     ChannelTile(
                         symbol = "L · R",
-                        label = "双耳",
+                        label = "Both ears",
                         tileBg = tileBg,
                         palette = palette,
                         modifier = Modifier.weight(1f),
@@ -1685,7 +1687,7 @@ private fun DevicesAndFinderTab(
                     )
                     ChannelTile(
                         symbol = "R",
-                        label = "右耳",
+                        label = "Right ear",
                         tileBg = tileBg,
                         palette = palette,
                         modifier = Modifier.weight(1f),
@@ -1713,7 +1715,7 @@ private fun DevicesAndFinderTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "已配对设备",
+                        text = "Paired devices",
                         style = SolType.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                         color = palette.ink,
                     )
@@ -1722,7 +1724,7 @@ private fun DevicesAndFinderTab(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            text = "系统蓝牙",
+                            text = "System Bluetooth",
                             style = SolType.Caption.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                             color = palette.blue,
                         )
@@ -1739,9 +1741,9 @@ private fun DevicesAndFinderTab(
                     ) {
                         Text(
                             text = if (!btState.bluetoothEnabled) {
-                                "手机蓝牙当前未开启"
+                                "Phone Bluetooth is currently off"
                             } else {
-                                "暂未发现已配对的蓝牙音频设备"
+                                "No paired Bluetooth audio devices found"
                             },
                             style = SolType.Caption.copy(fontSize = 13.sp),
                             color = palette.ink3,
@@ -1749,7 +1751,7 @@ private fun DevicesAndFinderTab(
                         )
                         TextButton(onClick = onOpenBluetoothSettings) {
                             Text(
-                                text = "前往系统蓝牙连接",
+                                text = "Go to system Bluetooth to connect",
                                 style = SolType.Caption.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
                                 color = palette.blue,
                             )
@@ -1843,7 +1845,7 @@ private fun PairedDeviceCleanRow(
             val meta = buildString {
                 append(device.deviceKindLabel)
                 if (device.batteryPercent in 0..100) {
-                    append(" · 电量 ${device.batteryPercent}%")
+                    append(" · Battery ${device.batteryPercent}%")
                 }
             }
             Text(
@@ -1860,7 +1862,7 @@ private fun PairedDeviceCleanRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = if (device.connected) "已连接" else "未连接",
+                text = if (device.connected) "Connected" else "Not connected",
                 style = SolType.Caption.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                 color = if (device.connected) palette.green else palette.ink3,
                 maxLines = 1,

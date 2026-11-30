@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.plugins
 
@@ -89,7 +90,7 @@ class SolWechatIlinkBridge(
                     if (batch.unauthorized) {
                         _state.value = _state.value.copy(
                             listening = false,
-                            lastError = batch.message.ifBlank { "微信登录已失效，请重新扫码连接" },
+                            lastError = batch.message.ifBlank { "WeChat login expired — please scan again to connect" },
                         )
                         break
                     }
@@ -163,10 +164,10 @@ class SolWechatIlinkBridge(
                 app.session.turnOutcomes.firstOrNull { it.turnId == turnId }
             }
             val reply = when {
-                outcome == null -> "任务仍在执行中，可在手机 Sol Next「历史报告档案」查看完整结果。"
-                !outcome.error.isNullOrBlank() -> "执行遇到异常：${outcome.error}"
+                outcome == null -> "Task still running — see the full result in Sol Next's "History report archive" on the phone."
+                !outcome.error.isNullOrBlank() -> "Run hit an exception: ${outcome.error}"
                 outcome.reply.isNotBlank() -> outcome.reply
-                else -> "任务已执行完成。"
+                else -> "Task finished."
             }
             val latestWc = app.connectorPlugins.config.value.wechat
             if (latestWc.enabled && latestWc.hasIlinkSession) {

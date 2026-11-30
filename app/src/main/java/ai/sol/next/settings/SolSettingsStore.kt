@@ -181,7 +181,7 @@ class SolSettingsStore internal constructor(
     val uiVisualStyle: StateFlow<String> = _uiVisualStyle.asStateFlow()
 
     /** App UI language (`"auto"` follows phone system language strictly, or any `SolLanguage.code`). */
-    private val _appLanguage = MutableStateFlow(normalizeAppLanguage(prefs.getString(K_APP_LANGUAGE, "auto")))
+    private val _appLanguage = MutableStateFlow(normalizeAppLanguage(prefs.getString(K_APP_LANGUAGE, "en"))) // SOLOMON FORK: default English, not "auto" (phone locale)
     val appLanguage: StateFlow<String> = _appLanguage.asStateFlow()
 
     /** 24kHz On-Device Kokoro v1.1 Neural Voice speaker preset (`3=自然女声, 5=温柔女声, 58=沉稳男声, 1=英文 Sol`). */

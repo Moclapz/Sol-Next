@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.os
 
@@ -114,15 +115,15 @@ object SolRomAdapter {
         }
 
         val label = when {
-            isHarmonyContainer -> "鸿蒙 NEXT 兼容层 (卓易通/零无线调试)"
-            hwIsHarmony && hwPlatform.isNotEmpty() -> "鸿蒙 HarmonyOS $hwPlatform"
-            hwIsHarmony -> "鸿蒙 HarmonyOS / EMUI"
-            hwIsHyperOs && miuiVer.isNotEmpty() -> "小米 HyperOS ($miuiVer)"
-            hwIsHyperOs -> "小米 HyperOS 3"
+            isHarmonyContainer -> "HarmonyOS NEXT compatibility layer (ZhuoYiTong / no wireless debugging)"
+            hwIsHarmony && hwPlatform.isNotEmpty() -> "HarmonyOS $hwPlatform"
+            hwIsHarmony -> "HarmonyOS / EMUI"
+            hwIsHyperOs && miuiVer.isNotEmpty() -> "Xiaomi HyperOS ($miuiVer)"
+            hwIsHyperOs -> "Xiaomi HyperOS 3"
             isColorOs -> "ColorOS / RealmeUI"
             isOriginOs -> "OriginOS (${vivoVer.ifEmpty { "vivo" }})"
-            edition == "harmony" -> "鸿蒙 HarmonyOS 专版"
-            edition == "xiaomi" -> "小米 HyperOS 3 专版"
+            edition == "harmony" -> "HarmonyOS edition"
+            edition == "xiaomi" -> "Xiaomi HyperOS 3 edition"
             else -> "Android ${Build.VERSION.RELEASE}"
         }
 
@@ -347,22 +348,22 @@ object SolRomAdapter {
         }
 
         // 1. Android 13-16 Restricted Settings + Overlay + Background
-        runOk("受限设置放行", "cmd appops set $pkg ACCESS_RESTRICTED_SETTINGS allow")
-        runOk("悬浮窗授权", "cmd appops set $pkg SYSTEM_ALERT_WINDOW allow")
-        runOk("后台常驻放行", "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow")
-        runOk("电池白名单", "dumpsys deviceidle whitelist +$pkg")
+        runOk("Restricted settings allowed", "cmd appops set $pkg ACCESS_RESTRICTED_SETTINGS allow")
+        runOk("Overlay permission granted", "cmd appops set $pkg SYSTEM_ALERT_WINDOW allow")
+        runOk("Background residency allowed", "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow")
+        runOk("Battery whitelist", "dumpsys deviceidle whitelist +$pkg")
 
         // 2. Notification Listener
-        runOk("通知实时感知", "cmd notification allow_listener $noticeComp")
+        runOk("Real-time notification sensing", "cmd notification allow_listener $noticeComp")
 
         // 3. Accessibility Service (non-destructive append preserving user's existing services!)
         val a11yRestored = ensureAccessibilityEnabledViaShell(context, shellRunner)
-        if (a11yRestored) fixed += "无障碍底层驱动"
+        if (a11yRestored) fixed += "accessibility low-level driver"
 
         return if (fixed.isEmpty()) {
-            "Shell 权限修复未生效（请确认后台助手已在线）"
+            "Shell permission fix did not take effect (please confirm the background assistant is online)"
         } else {
-            "⚡ 已通过 uid=2000 一键修复 ${fixed.size} 项：${fixed.joinToString(" · ")}"
+            "⚡ Fixed ${fixed.size} items with the uid=2000 one-tap fix: ${fixed.joinToString(\" · \")}"
         }
     }
 

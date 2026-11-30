@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.os
 
@@ -225,7 +226,7 @@ class SolTouchGuardOverlay(private val service: SolOsAccessibilityService) {
             }
             setOnTouchListener { _, event ->
                 if (event.action == MotionEvent.ACTION_DOWN) {
-                    shieldHintView?.text = "长按「解锁」0.5 秒或点「停止」接管"
+                    shieldHintView?.text = "Long-press "Unlock" for 0.5s or tap "Stop" to take over"
                     mainHandler.removeCallbacks(resetHintRunnable)
                     mainHandler.postDelayed(resetHintRunnable, 1_800L)
                 }
@@ -246,7 +247,7 @@ class SolTouchGuardOverlay(private val service: SolOsAccessibilityService) {
         }
 
         val hint = TextView(service).apply {
-            text = "防误触保护中 · 长按解锁"
+            text = "Accidental-touch protection on · long-press to unlock"
             setTextColor(0xFF1C222D.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = Typeface.DEFAULT_BOLD
@@ -254,7 +255,7 @@ class SolTouchGuardOverlay(private val service: SolOsAccessibilityService) {
         shieldHintView = hint
 
         val unlockBtn = TextView(service).apply {
-            text = "长按解锁"
+            text = "Long-press to unlock"
             setTextColor(0xFF3E78E0.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
@@ -267,7 +268,7 @@ class SolTouchGuardOverlay(private val service: SolOsAccessibilityService) {
                 when (event.action) {
                     MotionEvent.ACTION_DOWN -> {
                         v.alpha = 0.72f
-                        hint.text = "保持按住即可解锁接管…"
+                        hint.text = "Keep holding to unlock and take over…"
                         unlockHoldRunnable?.let { mainHandler.removeCallbacks(it) }
                         val r = Runnable {
                             unlockedTurnId = activeTurnId
@@ -281,7 +282,7 @@ class SolTouchGuardOverlay(private val service: SolOsAccessibilityService) {
                         v.alpha = 1f
                         unlockHoldRunnable?.let { mainHandler.removeCallbacks(it) }
                         unlockHoldRunnable = null
-                        hint.text = "防误触保护中 · 长按解锁"
+                        hint.text = "Accidental-touch protection on · long-press to unlock"
                         true
                     }
                     else -> true
@@ -290,7 +291,7 @@ class SolTouchGuardOverlay(private val service: SolOsAccessibilityService) {
         }
 
         val stopBtn = TextView(service).apply {
-            text = "停止"
+            text = "Stop"
             setTextColor(0xFFDC483E.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
@@ -326,7 +327,7 @@ class SolTouchGuardOverlay(private val service: SolOsAccessibilityService) {
     }
 
     private val resetHintRunnable = Runnable {
-        shieldHintView?.text = "防误触保护中 · 长按解锁"
+        shieldHintView?.text = "Accidental-touch protection on · long-press to unlock"
     }
 
     private data class TaskSurfaceState(

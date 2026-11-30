@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.personal
 
@@ -59,7 +60,7 @@ class SolPersonalFactsStore internal constructor(
         explicitId: String? = null,
     ): SolPersonalFact {
         val clean = SolPrivacyRedactor.redact(fact.trim()).trim().take(240)
-        require(clean.isNotEmpty()) { "记忆内容不能为空" }
+        require(clean.isNotEmpty()) { "Memory content must not be empty" }
         val cleanCat = normalizeCategory(category)
         return synchronized(lock) {
             val current = _facts.value
@@ -99,7 +100,7 @@ class SolPersonalFactsStore internal constructor(
         explicitId: String? = null,
     ): SolPersonalFact {
         val formatted = formatAndRedactUserFact(key, value)
-        require(formatted.isNotEmpty()) { "记忆内容不能为空" }
+        require(formatted.isNotEmpty()) { "Memory content must not be empty" }
         return addFact(fact = formatted, category = normalizeCategory(category), explicitId = explicitId)
     }
 

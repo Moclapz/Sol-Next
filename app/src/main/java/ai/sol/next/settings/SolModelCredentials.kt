@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.settings
 
@@ -54,12 +55,12 @@ object SolModelCredentials {
     )
 
     val OFFICIAL_CLOUD_CATALOG: List<CatalogModel> = listOf(
-        CatalogModel(CHAT_MODEL, "DeepSeek V4.1 Flash (主力直连)", 1_000_000),
-        CatalogModel(ROUTER_AUTO, "Sol RouteX · 自动路由", 1_000_000),
-        CatalogModel(ROUTER_FAST, "Sol RouteX · 极速通道", 1_000_000),
-        CatalogModel(ROUTER_VISION, "Sol RouteX · 视觉专精", 1_000_000),
-        CatalogModel(ROUTER_CODE, "Sol RouteX · 代码专精", 400_000),
-        CatalogModel(ROUTER_PRO, "Sol RouteX · 旗舰推理", 400_000),
+        CatalogModel(CHAT_MODEL, "DeepSeek V4.1 Flash (Main direct)", 1_000_000),
+        CatalogModel(ROUTER_AUTO, "Sol RouteX · Auto routing", 1_000_000),
+        CatalogModel(ROUTER_FAST, "Sol RouteX · Fast lane", 1_000_000),
+        CatalogModel(ROUTER_VISION, "Sol RouteX · Vision", 1_000_000),
+        CatalogModel(ROUTER_CODE, "Sol RouteX · Code", 400_000),
+        CatalogModel(ROUTER_PRO, "Sol RouteX · Flagship reasoning", 400_000),
         CatalogModel("grok-4.20-0309-non-reasoning", "Grok 4.20 Fast", 256_000),
         CatalogModel("gemini-3.1-flash-lite", "Gemini 3.1 Flash Lite", 1_000_000),
         CatalogModel("gpt-6.2-sol", "GPT-6.2 Sol", 400_000),
@@ -150,10 +151,10 @@ object SolModelCredentials {
 
     fun summaryLine(): String {
         val parts = mutableListOf<String>()
-        val vaultTag = if (isUsingNativeVault()) " · 原生加密" else ""
+        val vaultTag = if (isUsingNativeVault()) " · Native encryption" else ""
         parts += "DeepSeek-Flash ${if (hasDeepseekKey()) "✓$vaultTag" else "✗"}"
         parts += "Sol-RouteX ${if (hasRouterToken()) "✓" else "✗"}"
-        parts += "AI电话实时语音 ${if (hasBundledVoiceCredentials()) "✓" else "✗"}"
+        parts += "AI call realtime voice ${if (hasBundledVoiceCredentials()) "✓" else "✗"}"
         return parts.joinToString(" · ")
     }
 

@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.personal
 
@@ -59,19 +60,19 @@ data class SolRoutine(
 
     fun formattedTime(): String =
         if (intervalMinutes > 0) {
-            if (intervalMinutes >= 60 && intervalMinutes % 60 == 0) "每 ${intervalMinutes / 60} 小时"
-            else "每 $intervalMinutes 分钟"
+            if (intervalMinutes >= 60 && intervalMinutes % 60 == 0) "Every ${intervalMinutes / 60} hours"
+            else "Every $intervalMinutes minutes"
         } else {
             String.format(Locale.US, "%02d:%02d", hour.coerceIn(0, 23), minute.coerceIn(0, 59))
         }
 
     fun badgeLabel(): String = buildString {
-        append(if (isGoalMode) "长期 Goal" else "自动化")
+        append(if (isGoalMode) "Long-term Goal" else "Automation")
         when {
-            targetDays > 0 -> append(" · ${completedRuns}/${targetDays}天")
-            isGoalMode && completedRuns > 0 -> append(" · 长期不间断 · 第${completedRuns}轮")
-            isGoalMode -> append(" · 长期不间断")
-            completedRuns > 0 -> append(" · 已稳定运行${completedRuns}次")
+            targetDays > 0 -> append(" · ${completedRuns}/${targetDays} days")
+            isGoalMode && completedRuns > 0 -> append(" · long-term, round ${completedRuns}")
+            isGoalMode -> append(" · long-term")
+            completedRuns > 0 -> append(" · ran steadily ${completedRuns} times")
         }
     }
 
@@ -121,14 +122,14 @@ class SolRoutineStore internal constructor(
         val cleanTitle = SolPrivacyRedactor.redact(routine.title.trim()).take(48)
         val cleanPrompt = SolPrivacyRedactor.redact(routine.prompt.trim()).take(320)
         if (cleanPrompt.isEmpty()) {
-            return UpsertResult.Rejected("请填写定时任务要执行的内容")
+            return UpsertResult.Rejected("Please enter what the scheduled task should do")
         }
         val riskReason = validateSafePrompt(cleanPrompt) ?: validateSafePrompt(cleanTitle)
         if (riskReason != null) {
             return UpsertResult.Rejected(riskReason)
         }
         if (routine.hour !in 0..23 || routine.minute !in 0..59) {
-            return UpsertResult.Rejected("执行时间无效，请选择 00:00 至 23:59")
+            return UpsertResult.Rejected("Invalid run time — please pick 00:00 to 23:59")
         }
 
         val resolvedTitle = cleanTitle.ifBlank {
@@ -201,7 +202,7 @@ class SolRoutineStore internal constructor(
         }
         val cleanSum = SolPrivacyRedactor.redact(summary.trim()).take(180)
         val nextCheckpoint = if (cleanSum.isNotBlank()) {
-            listOf(target.checkpointMemory.takeLast(240), "第${nextRuns}轮：$cleanSum")
+            listOf(target.checkpointMemory.takeLast(240), "Round ${nextRuns}: $cleanSum")
                 .filter { it.isNotBlank() }
                 .joinToString("\n")
                 .takeLast(420)
@@ -333,14 +334,14 @@ class SolRoutineStore internal constructor(
         fun validateSafePrompt(text: String): String? {
             if (text.isBlank()) return null
             val hit = HIGH_RISK_ROUTINE_REGEX.find(text)?.value ?: return null
-            return "出于安全保护，定时自动任务不支持包含「$hit」的支付或破坏性操作"
+            return "For safety, scheduled auto tasks can't include payment or destructive actions like "$hit""
         }
 
         fun defaultStarterTemplates(): List<SolRoutine> = listOf(
             SolRoutine(
                 id = "tpl_xhs_creator_goal",
-                title = "小红书垂直赛道 14 天养号与选题",
-                prompt = "打开小红书浏览我关注的科技与效率垂直领域内容，自然阅读高赞优质笔记并学习爆款标题结构与评论痛点，提炼今日 3 条原创选题与封面文案存入我的闪念盒（遵守平台健康互动规范，不做异常刷量）",
+                title = "Xiaohongshu niche — 14-day account growth & topics",
+                prompt = "Open Xiaohongshu and browse the tech and productivity niche I follow, read popular high-quality notes naturally and study viral title structures and comment pain points, then distil 3 original topics and cover lines for today into my idea box (follow the platform's healthy-interaction rules, no abnormal boosting)",
                 hour = 10,
                 minute = 0,
                 repeatDaily = true,
@@ -350,8 +351,8 @@ class SolRoutineStore internal constructor(
             ),
             SolRoutine(
                 id = "tpl_douyin_creator_goal",
-                title = "抖音/B站创作者每日热点与脚本",
-                prompt = "巡检抖音和B站同赛道最新热门榜单，分析高完播视频前 3 秒开场钩子与评论区高频需求，结合昨日进度生成 1 份今日原创短视频口播脚本并沉淀到长期目标",
+                title = "Douyin / Bilibili creator daily trends & scripts",
+                prompt = "Check the latest trending lists on Douyin and Bilibili in my niche, analyse the first-3-second hooks of high-completion videos and the most common requests in comments, then write 1 original short-video voiceover script for today based on yesterday's progress and save it to the long-term goal",
                 hour = 19,
                 minute = 30,
                 repeatDaily = true,
@@ -361,8 +362,8 @@ class SolRoutineStore internal constructor(
             ),
             SolRoutine(
                 id = "tpl_morning_brief",
-                title = "早安播报 · 电量日程与行业快讯",
-                prompt = "帮我查一下当前电量、今日长期目标进度与最新科技行业重点动态，生成 30 秒简洁早安简报",
+                title = "Morning briefing · battery, schedule & industry news",
+                prompt = "Check the current battery level, today's long-term goal progress and the latest key tech industry news, and make a concise 30-second morning briefing",
                 hour = 8,
                 minute = 30,
                 repeatDaily = true,
@@ -371,8 +372,8 @@ class SolRoutineStore internal constructor(
             ),
             SolRoutine(
                 id = "tpl_evening_review",
-                title = "晚间自媒体复盘与明日内容计划",
-                prompt = "回顾今天已记录的闪念灵感、自媒体草稿与长期目标推进情况，汇总今日复盘结论并排出明天 3 件最值得先做的运营行动项",
+                title = "Evening creator review & tomorrow's content plan",
+                prompt = "Review today's recorded ideas, creator drafts and long-term goal progress, summarise today's review conclusions and list the 3 most worthwhile actions to do first tomorrow",
                 hour = 21,
                 minute = 30,
                 repeatDaily = true,
@@ -382,8 +383,8 @@ class SolRoutineStore internal constructor(
             ),
             SolRoutine(
                 id = "tpl_jcc_daily",
-                title = "金铲铲每日自动领取",
-                prompt = "帮我打开金铲铲之战并领取每日登录与活动奖励",
+                title = "Teamfight Tactics daily auto-claim",
+                prompt = "Open Teamfight Tactics and claim the daily login and event rewards",
                 hour = 12,
                 minute = 30,
                 repeatDaily = true,

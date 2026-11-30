@@ -6,14 +6,14 @@
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
 
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — login/account wall, AI-call tab, pet, GitHub/KnowledgeVault/ParallelTasks hub sheets, media/map/office/car sheets, theme studio, OTA popup removed; app opens straight into the agent, no account. See ~/workspace/sol-next/ADAPTATION_LOG.md.
+
 package ai.sol.next.canvas
 
 import ai.sol.next.BuildConfig
 import ai.sol.next.SolNextApp
 import ai.sol.next.canvas.v8.DawnTokens
 import ai.sol.next.canvas.v8.SolConnectorPluginsSheet
-import ai.sol.next.canvas.v8.SolDawnCallHistorySheet
-import ai.sol.next.canvas.v8.SolFrontierHubSheet
 import ai.sol.next.canvas.v8.SolHomeTaskPill
 import ai.sol.next.canvas.v8.SolOrbitLogoMark
 import ai.sol.next.canvas.v8.SolReportEditorDialog
@@ -43,7 +43,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -123,21 +122,20 @@ import java.util.Locale
  * Complete 9-Screen Sol Next v9.1.0 Navigation Graph + AI Phone Call & Permissions Hub.
  */
 enum class SolTab(val label: String, val icon: ImageVector) {
-    CHAT("首页", SolIcons.Chat),
-    TASKS("对话与任务", SolIcons.Spark),
-    VOICE_LIVE("实时语音", SolIcons.Chat),
-    TASK_CENTER("任务中心", SolIcons.Spark),
-    AGENTS("智能体", SolIcons.Spark),
-    TOOLBOX("工具箱", SolIcons.Spark),
-    MEMORY("记忆与知识", SolIcons.Spark),
-    CALL("AI 通话", SolIcons.Phone),
-    SETTINGS("设置", SolIcons.Shield),
-    CONTROL("权限管理", SolIcons.Shield),
+    CHAT("Home", SolIcons.Chat),
+    TASKS("Chats & Tasks", SolIcons.Spark),
+    VOICE_LIVE("Live Voice", SolIcons.Chat),
+    TASK_CENTER("Task Center", SolIcons.Spark),
+    AGENTS("Agents", SolIcons.Spark),
+    TOOLBOX("Toolbox", SolIcons.Spark),
+    MEMORY("Memory", SolIcons.Spark),
+    SETTINGS("Settings", SolIcons.Shield),
+    CONTROL("Permissions", SolIcons.Shield),
 }
 
 private fun SolTab.depth(): Int = when (this) {
     SolTab.CHAT -> 0
-    SolTab.TASKS, SolTab.VOICE_LIVE, SolTab.TASK_CENTER, SolTab.AGENTS, SolTab.TOOLBOX, SolTab.MEMORY, SolTab.CALL, SolTab.SETTINGS -> 1
+    SolTab.TASKS, SolTab.VOICE_LIVE, SolTab.TASK_CENTER, SolTab.AGENTS, SolTab.TOOLBOX, SolTab.MEMORY, SolTab.SETTINGS -> 1
     SolTab.CONTROL -> 2
 }
 
@@ -148,19 +146,13 @@ fun SolCanvasRoot(
     onConsumeIncoming: () -> Unit,
     requestedTab: SolTab? = null,
     onConsumeRequestedTab: () -> Unit = {},
-    openCallsInitially: Boolean = false,
-    onConsumeOpenCalls: () -> Unit = {},
-    openStarPetInitially: Boolean = false,
-    onConsumeOpenStarPet: () -> Unit = {},
     openDesktopCliInitially: Boolean = false,
     onConsumeOpenDesktopCli: () -> Unit = {},
     permissionRefreshTick: Int = 0,
     onRequestAllRuntimePermissions: () -> Unit = {},
-    onRequestCallPermissions: () -> Unit = {},
     onStartWirelessPairing: () -> Unit = {},
     onRequestVoice: () -> Unit,
     onToggleDuplex: () -> Unit = onRequestVoice,
-    onRequestGoogleLogin: (onFallbackToManual: () -> Unit) -> Unit = { it() },
     isThemeDark: Boolean = false,
     onStatusBarLightIconsChanged: (Boolean) -> Unit = {},
     onVoiceSheetEligibleChanged: (Boolean) -> Unit = {},
@@ -175,26 +167,11 @@ fun SolCanvasRoot(
     var initialAgentId by remember { mutableStateOf<String?>(null) }
     var addCustomModelDialogOpen by remember { mutableStateOf(false) }
     var editingCustomProfile by remember { mutableStateOf<ai.sol.next.settings.SolSettingsStore.CustomModelProfile?>(null) }
-    var loginSheetOpen by remember { mutableStateOf(false) }
-    var callHistoryOpen by remember { mutableStateOf(false) }
     var capabilitySheetOpen by remember { mutableStateOf(false) }
     var routinesSheetOpen by remember { mutableStateOf(false) }
     var reportArchiveSheetOpen by remember { mutableStateOf(false) }
     var connectorPluginsSheetOpen by remember { mutableStateOf(false) }
-    var frontierHubSheetOpen by remember { mutableStateOf(false) }
-    var starPetSheetOpen by remember { mutableStateOf(false) }
-    var superHubSheetOpen by remember { mutableStateOf(false) }
     var desktopCliSheetOpen by remember { mutableStateOf(false) }
-    var githubSheetOpen by remember { mutableStateOf(false) }
-    var knowledgeVaultSheetOpen by remember { mutableStateOf(false) }
-    var parallelTasksSheetOpen by remember { mutableStateOf(false) }
-    var themeStudioSheetOpen by remember { mutableStateOf(false) }
-    var openMediaSheetOpen by remember { mutableStateOf(false) }
-    var openMediaInitialTab by remember { mutableIntStateOf(0) }
-    var openMapSheetOpen by remember { mutableStateOf(false) }
-    var openOfficeSheetOpen by remember { mutableStateOf(false) }
-    var openOfficeInitialTab by remember { mutableIntStateOf(0) }
-    var carDrivingSheetOpen by remember { mutableStateOf(false) }
     var bluetoothHeadsetSheetOpen by remember { mutableStateOf(false) }
     var batteryHealthSheetOpen by remember { mutableStateOf(false) }
     var essentialAppsSheetOpen by remember { mutableStateOf(false) }
@@ -228,31 +205,7 @@ fun SolCanvasRoot(
     val activeAgentId by app.session.activeAgentId.collectAsState()
     val pipExpanded by app.session.virtualPhonePipExpanded.collectAsState()
     val pipHidden by app.session.virtualPhonePipHidden.collectAsState()
-    val starPetState by app.starPet.state.collectAsState()
-    val openMediaState by app.openMedia.state.collectAsState()
-    val parallelTasksList by app.parallelTasks.tasks.collectAsState()
-    val runningParallelCount = remember(parallelTasksList) {
-        parallelTasksList.count { it.status == ai.sol.next.hub.ParallelTaskStatus.RUNNING }
-    }
 
-    LaunchedEffect(app) {
-        app.session.turnOutcomes.collect { outcome ->
-            app.starPet.onTaskCompleted(
-                success = outcome.verified,
-                summary = if (outcome.verified) "刚刚完成：${outcome.intent.take(18)}" else "刚刚遇到点小状况，随时再试",
-            )
-        }
-    }
-
-    LaunchedEffect(anyTurn?.active, pendingConfirm != null) {
-        when {
-            pendingConfirm != null -> app.starPet.setMood(ai.sol.next.pet.StarPetMood.WAITING, "需要你确认一步关键操作哟")
-            anyTurn?.active == true -> app.starPet.setMood(ai.sol.next.pet.StarPetMood.WORKING, "正在全速处理中…")
-            app.starPet.state.value.mood == ai.sol.next.pet.StarPetMood.WORKING ||
-                app.starPet.state.value.mood == ai.sol.next.pet.StarPetMood.WAITING ->
-                app.starPet.setMood(ai.sol.next.pet.StarPetMood.IDLE)
-        }
-    }
 
     // Attached photo (with ML Kit OCR + JPEG Base64) and text/code file state for the composer
     var attachedImageBmp by remember { mutableStateOf<Bitmap?>(null) }
@@ -281,7 +234,7 @@ fun SolCanvasRoot(
                     bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
                     val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
                     val ocrText = runCatching {
-                        val rec = TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
+                        val rec = TextRecognition.getClient()
                         suspendCancellableCoroutine<String> { cont ->
                             rec.process(InputImage.fromBitmap(bmp, 0))
                                 .addOnSuccessListener { res -> if (cont.isActive) cont.resume(res.text.orEmpty()) }
@@ -298,11 +251,11 @@ fun SolCanvasRoot(
                 attachedImageOcr = parsed.third
                 android.widget.Toast.makeText(
                     app,
-                    if (parsed.third.isNotBlank()) "✓ 已附带图片并完成端侧文字识别" else "✓ 已附带图片，发送即可分析",
+                    if (parsed.third.isNotBlank()) "✓ Photo attached, on-device text recognition done" else "✓ Photo attached, send to analyze",
                     android.widget.Toast.LENGTH_SHORT,
                 ).show()
             } else {
-                android.widget.Toast.makeText(app, "无法读取所选图片", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(app, "Could not read the selected photo", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -312,7 +265,7 @@ fun SolCanvasRoot(
         scope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
-                    var name = "已导入文档"
+                    var name = "Imported document"
                     var sizeBytes = 0L
                     app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
                         if (c.moveToFirst()) {
@@ -345,14 +298,12 @@ fun SolCanvasRoot(
                 attachedFileName = loaded.first
                 attachedFileSizeLabel = loaded.second
                 attachedFileContent = loaded.third
-                android.widget.Toast.makeText(app, "✓ 已导入文件「${loaded.first}」", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(app, "✓ Imported file \"${loaded.first}\"", android.widget.Toast.LENGTH_SHORT).show()
             } else {
-                android.widget.Toast.makeText(app, "暂仅支持纯文本 / Markdown / 代码 / JSON / CSV 文件", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(app, "Only plain text / Markdown / code / JSON / CSV files are supported for now", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }
-    val callState by app.calls.state.collectAsState()
-    val otaState by app.otaManager.state.collectAsState()
     val voiceState by app.liveVoice.state.collectAsState()
     val osConnected by SolOsAccessibilityService.connected.collectAsState()
     val pinnedShortcuts by app.settings.pinnedShortcuts.collectAsState()
@@ -363,7 +314,6 @@ fun SolCanvasRoot(
     val speakerOn by app.liveVoice.speakerOnFlow.collectAsState()
     val voiceAutoSpeak by app.settings.voiceAutoSpeak.collectAsState()
     val notificationReadoutEnabled by app.settings.notificationVoiceReadout.collectAsState()
-    val userAccount by app.auth.account.collectAsState()
     val customModelId by app.settings.customModelId.collectAsState()
     val customApiKey by app.settings.customApiKey.collectAsState()
     val customBaseUrl by app.settings.customApiBaseUrl.collectAsState()
@@ -378,8 +328,8 @@ fun SolCanvasRoot(
             activeModelProfileId == ai.sol.next.settings.SolSettingsStore.BUILTIN_DEEPSEEK_FLASH -> "DeepSeek Flash"
             customModelId.isNotBlank() -> customModelId.take(20)
             customApiKey.isNotBlank() -> ai.sol.next.settings.SolSettingsStore.defaultModelForBaseUrl(customBaseUrl).take(20)
-            deepseekEffort == "high" -> "DeepSeek Pro"
-            else -> "DeepSeek Flash"
+            // SOLOMON FORK: no built-in model without a key; show the unconfigured state instead of a DeepSeek default.
+            else -> "No model configured"
         }
     }
     val archivedReports by app.reportArchive.reports.collectAsState()
@@ -414,17 +364,15 @@ fun SolCanvasRoot(
     val isHarmonySystem = remember { app.isHarmonyEdition }
     val onboardingSkipped by app.settings.onboardingWirelessSkipped.collectAsState()
     val mandatoryPermsVerified by app.settings.mandatoryPermsVerified.collectAsState()
-    val isSignedIn = userAccount != null
     val runtimeStepReady = micReady && notifReady && callPermsReady
     val mandatoryPermsReady = runtimeStepReady && a11yReady && overlayReady && batteryReady
-    LaunchedEffect(isSignedIn, mandatoryPermsReady) {
-        if (isSignedIn && mandatoryPermsReady) {
+    LaunchedEffect(mandatoryPermsReady) {
+        if (mandatoryPermsReady) {
             if (!mandatoryPermsVerified) app.settings.setMandatoryPermsVerified(true)
             if (!app.settings.onboardingCompletedOnce.value) app.settings.setOnboardingCompletedOnce(true)
         }
     }
     val startupGateStage = ai.sol.next.os.SolPermissionBootstrap.evaluateStartupGate(
-        isSignedIn = isSignedIn,
         runtimeStepGranted = runtimeStepReady,
         accessibilityGranted = a11yReady,
         overlayGranted = overlayReady,
@@ -451,18 +399,7 @@ fun SolCanvasRoot(
         routinesSheetOpen ||
         reportArchiveSheetOpen ||
         connectorPluginsSheetOpen ||
-        frontierHubSheetOpen ||
-        starPetSheetOpen ||
-        superHubSheetOpen ||
         desktopCliSheetOpen ||
-        githubSheetOpen ||
-        knowledgeVaultSheetOpen ||
-        parallelTasksSheetOpen ||
-        themeStudioSheetOpen ||
-        openMediaSheetOpen ||
-        openMapSheetOpen ||
-        openOfficeSheetOpen ||
-        carDrivingSheetOpen ||
         bluetoothHeadsetSheetOpen ||
         batteryHealthSheetOpen ||
         essentialAppsSheetOpen
@@ -491,23 +428,10 @@ fun SolCanvasRoot(
         onVoiceSheetEligibleChanged(voiceSheetEligible)
     }
 
-    if (startupGateStage == ai.sol.next.os.SolPermissionBootstrap.StartupGateStage.LOGIN_REQUIRED) {
-        ai.sol.next.canvas.orbit.SolOrbitLoginGateScreen(
-            isDark = isThemeDark,
-            authManager = app.auth,
-            onRequestGooglePicker = onRequestGoogleLogin,
-            onSignedInToast = { msg ->
-                android.widget.Toast.makeText(app, msg, android.widget.Toast.LENGTH_SHORT).show()
-            },
-        )
-        return
-    }
-
     if (startupGateStage == ai.sol.next.os.SolPermissionBootstrap.StartupGateStage.PERMISSIONS_REQUIRED) {
         ai.sol.next.canvas.orbit.SolOrbitOnboardingScreen(
             isDark = isThemeDark,
             app = app,
-            currentAccount = userAccount,
             bgConnected = bgConnected,
             permAudit = permAudit,
             notifGranted = notifReady,
@@ -516,10 +440,6 @@ fun SolCanvasRoot(
             onRequestAllRuntimePermissions = onRequestAllRuntimePermissions,
             onStartWirelessPairing = onStartWirelessPairing,
             onManualRefresh = { gatePollTick += 1 },
-            onSwitchAccount = {
-                app.auth.signOut()
-                android.widget.Toast.makeText(app, "已切换账号，请重新登录", android.widget.Toast.LENGTH_SHORT).show()
-            },
             onEnterWorkspace = {
                 if (mandatoryPermsReady) {
                     app.settings.setMandatoryPermsVerified(true)
@@ -570,9 +490,9 @@ fun SolCanvasRoot(
         attachedFileContent = null
 
         val enrichedTask = buildString {
-            append(clean.ifBlank { if (fileName != null) "请结合文件「$fileName」完成处理" else "分析附带图片并协助完成任务" })
+            append(clean.ifBlank { if (fileName != null) "Use the file \"$fileName\" to complete this" else "Analyze the attached photo and help complete the task" })
             if (!fileContent.isNullOrBlank()) {
-                append("\n\n【附带文件：${fileName.orEmpty()}】\n")
+                append("\n\n[Attached file: ${fileName.orEmpty()}]\n")
                 append(fileContent.take(3_500))
             }
         }
@@ -616,106 +536,62 @@ fun SolCanvasRoot(
         dismissedChatTurnId = null
         orbitMode = SolOrbitMode.CHAT
         activeTab = SolTab.CHAT
-        // Zero-token in-chat Starling Pet companion commands ("摸摸阿比比" / "喝水打卡" / "开启25分钟专注")
+        // SOLOMON FORK: pet-command branch removed; the zero-token built-in launcher below stays.
         if (imgB64 == null && fileContent == null) {
-            val petReply = runCatching { app.starPet.tryHandleCommand(clean) }.getOrNull()
-            if (!petReply.isNullOrBlank()) {
-                app.tokenSaver.recordExternalZeroTokenSave(700L)
-                app.conversations.upsertTurn(
-                    threadId = activeThreadId,
-                    turn = SolConversationStore.PersistedTurn(
-                        id = "pet_${System.currentTimeMillis()}",
-                        intentText = clean,
-                        replyText = petReply,
-                        routeInfo = "星光伴生 · 零算力直达",
-                        system0Fast = true,
-                        totalMs = 1L,
-                    ),
-                )
-                return
-            }
             // Zero-token 0ms direct launcher for Sol Next's built-in open-source OS modules
             val lowerClean = clean.lowercase()
             val launchedBuiltIn: String? = when {
                 lowerClean.matches(Regex("""^(打开|开启|进入|启动|切到)?\s*(拨号盘|电话拨号|拨号器|dialer)$""")) -> {
                     essentialInitialApp = ai.sol.next.osapps.EssentialAppKind.DIALER
                     essentialAppsSheetOpen = true
-                    "已为你打开内置拨号盘 📞"
+                    "Opened the built-in dialer 📞"
                 }
                 lowerClean.matches(Regex("""^(打开|开启|进入|启动)?\s*(计算器|科学计算器|calculator)$""")) -> {
                     essentialInitialApp = ai.sol.next.osapps.EssentialAppKind.CALCULATOR
                     essentialAppsSheetOpen = true
-                    "已为你打开内置科学计算器 🧮"
+                    "Opened the built-in scientific calculator 🧮"
                 }
                 lowerClean.matches(Regex("""^(打开|开启|进入|启动)?\s*(时钟|世界时钟|秒表|倒计时|计时器|clock|timer)$""")) -> {
                     essentialInitialApp = ai.sol.next.osapps.EssentialAppKind.CLOCK
                     essentialAppsSheetOpen = true
-                    "已为你打开内置时钟与秒表 ⏰"
+                    "Opened the built-in clock and stopwatch ⏰"
                 }
                 lowerClean.matches(Regex("""^(打开|开启|进入|启动)?\s*(日历|月历|calendar)$""")) -> {
                     essentialInitialApp = ai.sol.next.osapps.EssentialAppKind.CALENDAR
                     essentialAppsSheetOpen = true
-                    "已为你打开内置月历 📅"
+                    "Opened the built-in calendar 📅"
                 }
                 lowerClean.matches(Regex("""^(打开|开启|进入|启动)?\s*(录音|录音机|语音备忘录|recorder)$""")) -> {
                     essentialInitialApp = ai.sol.next.osapps.EssentialAppKind.RECORDER
                     essentialAppsSheetOpen = true
-                    "已为你打开内置录音机 🎙️"
+                    "Opened the built-in voice recorder 🎙️"
                 }
                 lowerClean.matches(Regex("""^(打开|开启|进入|启动)?\s*(手电筒|指南针|水平仪|传感器工具|flashlight|compass)$""")) -> {
                     essentialInitialApp = ai.sol.next.osapps.EssentialAppKind.TOOLS_SENSORS
                     essentialAppsSheetOpen = true
-                    "已为你打开手电筒与指南针工具箱 🔦"
+                    "Opened the flashlight and compass toolbox 🔦"
                 }
                 lowerClean.matches(Regex("""^(打开|开启|进入|启动)?\s*(浏览器|内置浏览器|隐私浏览器|轻浏览器|browser)$""")) -> {
                     essentialInitialApp = ai.sol.next.osapps.EssentialAppKind.BROWSER
                     essentialAppsSheetOpen = true
-                    "已为你打开内置隐私浏览器 🌐"
+                    "Opened the built-in private browser 🌐"
                 }
                 lowerClean.matches(Regex("""^(打开|开启|进入|启动)?\s*(文件管理|文件管理器|我的文件|files)$""")) -> {
                     essentialInitialApp = ai.sol.next.osapps.EssentialAppKind.FILES
                     essentialAppsSheetOpen = true
-                    "已为你打开内置文件管理器 📁"
+                    "Opened the built-in file manager 📁"
                 }
-                lowerClean.matches(Regex("""^(打开|开启|进入|启动)?\s*(开源音乐|音乐播放器|听歌|电台|music)$""")) -> {
-                    openMediaInitialTab = 0
-                    openMediaSheetOpen = true
-                    "已为你打开内置开源音乐播放器 🎵"
-                }
-                lowerClean.matches(Regex("""^(打开|开启|进入|启动)?\s*(开源视频|视频播放器|看视频|媒体爬虫|video)$""")) -> {
-                    openMediaInitialTab = 1
-                    openMediaSheetOpen = true
-                    "已为你打开内置开源视频播放器 🎬"
-                }
-                lowerClean.matches(Regex("""^(打开|开启|进入|启动)?\s*(开源地图|导航地图|地图导航|osm地图|map)$""")) -> {
-                    openMapSheetOpen = true
-                    "已为你打开内置开源导航地图 🗺️"
-                }
-                lowerClean.matches(Regex("""^(打开|开启|进入|启动)?\s*(开源wps|开源办公|办公套件|文档编辑|word|excel|ppt|表格|演示|wps)$""")) -> {
-                    openOfficeInitialTab = when {
-                        lowerClean.contains("excel") || lowerClean.contains("表格") -> 1
-                        lowerClean.contains("ppt") || lowerClean.contains("演示") -> 2
-                        else -> 0
-                    }
-                    openOfficeSheetOpen = true
-                    "已为你打开内置开源办公套件（支持与 WPS 深度互通）📄"
-                }
-                lowerClean.matches(Regex("""^(打开|开启|进入|启动|切到)?\s*(车载模式|驾驶模式|车机模式|车机投屏|android\s*auto|car\s*mode)$""")) -> {
-                    carDrivingSheetOpen = true
-                    "已为你切入防眩光车载驾驶模式（支持多协议车机投屏）🚗"
-                }
+
+
                 lowerClean.matches(Regex("""^(打开|开启|进入|启动|查看)?\s*(蓝牙耳机|耳机中心|耳机设置|耳机唤醒|找耳机|bluetooth\s*headset)$""")) -> {
                     bluetoothHeadsetSheetOpen = true
-                    "已为你打开蓝牙耳机中心 🎧"
+                    "Opened the Bluetooth headset center 🎧"
                 }
                 lowerClean.matches(Regex("""^(打开|开启|进入|启动|查看|检测)?\s*(电池健康|电池健康度|电池检测|电池诊断|电池状态|电池寿命|battery\s*health)$""")) -> {
                     batteryHealthSheetOpen = true
-                    "已为你打开电池健康度检测 🔋"
+                    "Opened the battery health check 🔋"
                 }
-                lowerClean.matches(Regex("""^(打开|开启|进入|启动)?\s*(主题|主题工坊|主题风格|换肤|换个主题|theme)$""")) -> {
-                    themeStudioSheetOpen = true
-                    "已为你打开开源主题与界面风格工坊 🎨"
-                }
+
                 else -> null
             }
             if (launchedBuiltIn != null) {
@@ -778,7 +654,6 @@ fun SolCanvasRoot(
     }
     val anySheetAbovePip = drawerState.targetValue == DrawerValue.Open ||
         anyOverlaySheetOpen ||
-        loginSheetOpen ||
         addCustomModelDialogOpen
     // Cleanly sync floating PiP lifecycle across tab switches, drawer/sheets, async startup, and virtual display close!
     LaunchedEffect(activeTab, vDisplayActive, pipExpanded, pipHidden, isRunning, preparingVirtualDisplay, anySheetAbovePip) {
@@ -810,19 +685,6 @@ fun SolCanvasRoot(
             if (requestedTab != SolTab.CHAT && requestedTab != SolTab.TASKS) stopIdleVoice()
             activeTab = requestedTab
             onConsumeRequestedTab()
-        }
-    }
-    LaunchedEffect(openCallsInitially) {
-        if (openCallsInitially) {
-            stopIdleVoice()
-            activeTab = SolTab.CALL
-            onConsumeOpenCalls()
-        }
-    }
-    LaunchedEffect(openStarPetInitially) {
-        if (openStarPetInitially) {
-            starPetSheetOpen = true
-            onConsumeOpenStarPet()
         }
     }
     LaunchedEffect(openDesktopCliInitially) {
@@ -857,7 +719,6 @@ fun SolCanvasRoot(
             else -> null
         }
     }
-    val callActive = callState.phase != ai.sol.next.calls.CallPhase.IDLE
     val vsStatus by app.session.virtualScreenStatus.collectAsState()
     val resolvedAppLabel = remember(vsStatus.topAppLabel, vsStatus.topPackage) {
         val raw = vsStatus.topAppLabel.ifBlank {
@@ -880,15 +741,15 @@ fun SolCanvasRoot(
         app.settings.setNotificationVoiceReadout(next)
         if (next) {
             if (!app.notificationReader.isNotificationAccessEnabled()) {
-                showToast("已开启通知语音朗读 · 请勾选 Sol Next 的通知读取权限")
+                showToast("Notification voice readout on - grant Sol Next notification access")
                 app.notificationReader.openNotificationAccessSettings()
             } else {
-                showToast("✓ 通知语音朗读已开启（开车 / 休息自动播报）")
+                showToast("✓ Notification voice readout on (auto-reads while driving or resting)")
                 app.notificationReader.speakTestSample()
             }
         } else {
             app.notificationReader.stop()
-            showToast("已关闭通知语音朗读")
+            showToast("Notification voice readout off")
         }
     }
 
@@ -927,7 +788,7 @@ fun SolCanvasRoot(
             app.session.setVirtualPhoneExpanded(true)
         } else {
             preparingVirtualDisplay = true
-            showToast("正在启动后台独立虚拟屏…")
+            showToast("Starting the background virtual display…")
             app.session.prepareTaskVirtualDisplay(expandWhenReady = true) { msg ->
                 preparingVirtualDisplay = false
                 explicitFloatingPip = app.session.virtualDisplayActive.value
@@ -939,8 +800,8 @@ fun SolCanvasRoot(
     // System Back: unwind top-most overlay/drawer/dialog first, then sub-screens -> Screen 1 -> stop voice.
     val drawerOpen = drawerState.isOpen
     val backConsumable = pendingDeleteThread != null || pendingDeleteReport != null || editingReportTarget != null ||
-        exportingReportTarget != null || loginSheetOpen || addCustomModelDialogOpen || drawerOpen ||
-        anyOverlaySheetOpen || callHistoryOpen || activeTab != SolTab.CHAT || voiceState.active
+        exportingReportTarget != null || addCustomModelDialogOpen || drawerOpen ||
+        anyOverlaySheetOpen || activeTab != SolTab.CHAT || voiceState.active
     BackHandler(enabled = backConsumable) {
         when {
             pendingDeleteReport != null -> pendingDeleteReport = null
@@ -948,26 +809,13 @@ fun SolCanvasRoot(
             editingReportTarget != null -> editingReportTarget = null
             pendingDeleteThread != null -> pendingDeleteThread = null
             addCustomModelDialogOpen -> addCustomModelDialogOpen = false
-            loginSheetOpen -> loginSheetOpen = false
             drawerOpen -> scope.launch { drawerState.close() }
             essentialAppsSheetOpen -> essentialAppsSheetOpen = false
             batteryHealthSheetOpen -> batteryHealthSheetOpen = false
             bluetoothHeadsetSheetOpen -> bluetoothHeadsetSheetOpen = false
-            carDrivingSheetOpen -> carDrivingSheetOpen = false
-            openOfficeSheetOpen -> openOfficeSheetOpen = false
-            openMapSheetOpen -> openMapSheetOpen = false
-            openMediaSheetOpen -> openMediaSheetOpen = false
-            themeStudioSheetOpen -> themeStudioSheetOpen = false
             desktopCliSheetOpen -> desktopCliSheetOpen = false
-            githubSheetOpen -> githubSheetOpen = false
-            knowledgeVaultSheetOpen -> knowledgeVaultSheetOpen = false
-            parallelTasksSheetOpen -> parallelTasksSheetOpen = false
-            frontierHubSheetOpen -> frontierHubSheetOpen = false
-            starPetSheetOpen -> starPetSheetOpen = false
-            superHubSheetOpen -> superHubSheetOpen = false
             reportArchiveSheetOpen -> reportArchiveSheetOpen = false
             connectorPluginsSheetOpen -> connectorPluginsSheetOpen = false
-            callHistoryOpen -> callHistoryOpen = false
             routinesSheetOpen -> routinesSheetOpen = false
             capabilitySheetOpen -> capabilitySheetOpen = false
             activeTab == SolTab.CONTROL -> activeTab = SolTab.SETTINGS
@@ -979,10 +827,10 @@ fun SolCanvasRoot(
     fun handlePushToFeishu(title: String, reportText: String) {
         if (!connectorCfg.feishuConnected) {
             connectorPluginsSheetOpen = true
-            showToast("请先配置飞书群机器人 Webhook 或自建应用")
+            showToast("Set up the Feishu group bot webhook or your own app first")
             return
         }
-        showToast("正在推送至飞书…")
+        showToast("Pushing to Feishu…")
         app.session.pushReportToFeishu(title, reportText) { res ->
             showToast(res.message)
         }
@@ -995,10 +843,6 @@ fun SolCanvasRoot(
     }
 
     fun openTab(tab: SolTab) {
-        if (tab == SolTab.CALL) {
-            stopIdleVoice()
-            app.calls.preWarmVoicePipelineAsync()
-        }
         activeTab = tab
         scope.launch { drawerState.close() }
     }
@@ -1013,8 +857,7 @@ fun SolCanvasRoot(
                 mode = orbitMode,
                 activeTab = activeTab,
                 activeModelName = activeModelName,
-                currentAccount = userAccount,
-                threads = threads,
+                    threads = threads,
                 activeThreadId = activeThreadId,
                 agents = agents,
                 archivedReportCount = archivedReports.size,
@@ -1023,10 +866,7 @@ fun SolCanvasRoot(
                 notificationReadoutEnabled = notificationReadoutEnabled,
                 activeRoutineCount = routines.count { it.enabled },
                 onCloseDrawer = { scope.launch { drawerState.close() } },
-                onOpenLogin = {
-                    scope.launch { drawerState.close() }
-                    loginSheetOpen = true
-                },
+                onOpenLogin = {},
                 onSelectMode = { m ->
                     scope.launch { drawerState.close() }
                     selectGeminiMode(m)
@@ -1057,24 +897,10 @@ fun SolCanvasRoot(
                 onOpenAutomations = {
                     openTab(SolTab.TASK_CENTER)
                 },
-                onOpenOpenMedia = {
-                    scope.launch { drawerState.close() }
-                    openMediaInitialTab = 0
-                    openMediaSheetOpen = true
-                },
-                onOpenOpenMap = {
-                    scope.launch { drawerState.close() }
-                    openMapSheetOpen = true
-                },
-                onOpenOfficeWps = {
-                    scope.launch { drawerState.close() }
-                    openOfficeInitialTab = 0
-                    openOfficeSheetOpen = true
-                },
-                onOpenCarDriving = {
-                    scope.launch { drawerState.close() }
-                    carDrivingSheetOpen = true
-                },
+                onOpenOpenMedia = {},
+                onOpenOpenMap = {},
+                onOpenOfficeWps = {},
+                onOpenCarDriving = {},
                 onOpenBluetoothHeadset = {
                     scope.launch { drawerState.close() }
                     bluetoothHeadsetSheetOpen = true
@@ -1088,10 +914,7 @@ fun SolCanvasRoot(
                     essentialInitialApp = ai.sol.next.osapps.EssentialAppKind.DIALER
                     essentialAppsSheetOpen = true
                 },
-                onOpenThemeStudio = {
-                    scope.launch { drawerState.close() }
-                    themeStudioSheetOpen = true
-                },
+                onOpenThemeStudio = {},
                 onLaunchGem = { gem ->
                     initialAgentId = gem.id
                     openTab(SolTab.AGENTS)
@@ -1140,9 +963,7 @@ fun SolCanvasRoot(
                         activeProfileId = activeModelProfileId,
                         customProfiles = customModelProfiles,
                         deepseekEffort = deepseekEffort,
-                        currentAccount = userAccount,
-                        activeThreadId = activeThreadId,
-                        otaState = otaState,
+                                    activeThreadId = activeThreadId,
                         taskPill = taskPill,
                         persistedTurns = persistedTurns,
                         liveTurn = liveTurn,
@@ -1156,10 +977,10 @@ fun SolCanvasRoot(
                         onSelectAgent = { agId ->
                             app.session.setActiveAgent(agId)
                             if (agId == null) {
-                                showToast("已退出专属智能体")
+                                showToast("Exited the dedicated agent")
                             } else {
                                 val nm = agents.firstOrNull { it.id == agId }?.name.orEmpty()
-                                if (nm.isNotBlank()) showToast("✓ 已切换智能体「$nm」")
+                                if (nm.isNotBlank()) showToast("✓ Switched agent to \"$nm\"")
                             }
                         },
                         attachedImage = attachedImageBmp,
@@ -1188,22 +1009,22 @@ fun SolCanvasRoot(
                             app.conversations.createNewThread()
                             activeTab = SolTab.CHAT
                         },
-                        onOpenAccount = { loginSheetOpen = true },
+                        onOpenAccount = {},
                         onOpenReportArchive = { reportArchiveSheetOpen = true },
                         onSelectProfile = { id ->
                             app.settings.selectModelProfile(id)
                             // Pre-warm DNS + TLS 1.3 + HTTP/2 immediately for ANY newly selected custom/BYOK model!
                             app.appScope.launch(Dispatchers.IO) { runCatching { app.mesh.warmConnections() } }
                             val label = when (id) {
-                                ai.sol.next.settings.SolSettingsStore.BUILTIN_DEEPSEEK_FLASH -> "DeepSeek Flash（最低思考强度）"
-                                ai.sol.next.settings.SolSettingsStore.BUILTIN_DEEPSEEK_PRO -> "DeepSeek Pro（深度思考）"
-                                else -> customModelProfiles.firstOrNull { it.id == id }?.displayName ?: "自定义模型"
+                                ai.sol.next.settings.SolSettingsStore.BUILTIN_DEEPSEEK_FLASH -> "DeepSeek Flash (lowest thinking)"
+                                ai.sol.next.settings.SolSettingsStore.BUILTIN_DEEPSEEK_PRO -> "DeepSeek Pro (deep thinking)"
+                                else -> customModelProfiles.firstOrNull { it.id == id }?.displayName ?: "Custom model"
                             }
-                            showToast("已切换模型：$label")
+                            showToast("Switched model: $label")
                         },
                         onDeleteCustomProfile = { id ->
                             app.settings.deleteCustomModelProfile(id)
-                            showToast("已删除自定义模型")
+                            showToast("Custom model deleted")
                         },
                         onRequestAddCustomModel = {
                             editingCustomProfile = null
@@ -1215,12 +1036,12 @@ fun SolCanvasRoot(
                         },
                         onSelectQuickEffort = { eff ->
                             app.settings.setDeepseekEffort(eff)
-                            showToast(if (eff == "low") "已切换最低思考等级（极速）" else "已切换深度思考等级")
+                            showToast(if (eff == "low") "Switched to lowest thinking (fastest)" else "Switched to deep thinking")
                         },
                         onQuickSwitchModelId = { profileId, newModelId ->
                             val updated = app.settings.quickSwitchModelId(profileId, newModelId)
                             if (updated != null) {
-                                showToast("✓ 已切换模型为「${updated.modelId}」")
+                                showToast("✓ Switched model to \"${updated.modelId}\"")
                             }
                         },
                         onEditCustomProfile = { profile ->
@@ -1228,8 +1049,6 @@ fun SolCanvasRoot(
                             addCustomModelDialogOpen = true
                         },
                         onOpenPlusMenu = { capabilitySheetOpen = true },
-                        onTriggerOtaUpgrade = { app.otaManager.reopenUpdatePopup() },
-                        onDismissOtaBanner = { app.otaManager.dismissBannerForCurrentUpdate() },
                         onSubmitChat = ::submitChatOnlyText,
                         onSubmitTask = ::sendOrSteer,
                         onStopCurrent = { app.session.stopCurrent() },
@@ -1245,32 +1064,15 @@ fun SolCanvasRoot(
                             app.session.closeVirtualDisplay()
                             explicitFloatingPip = false
                         },
-                        starPetState = starPetState,
-                        onOpenStarPet = { starPetSheetOpen = true },
-                        onOpenSuperHub = { superHubSheetOpen = true },
-                        runningParallelCount = runningParallelCount,
-                        onOpenParallelTasks = { parallelTasksSheetOpen = true },
+                        runningParallelCount = 0,
+                        onOpenParallelTasks = {},
                         onOpenDesktopCli = { desktopCliSheetOpen = true },
-                        onOpenKnowledgeVault = { knowledgeVaultSheetOpen = true },
-                        onOpenThemeStudio = { themeStudioSheetOpen = true },
-                        nowPlayingTitle = openMediaState.currentAudio?.title,
-                        nowPlayingActive = openMediaState.isAudioPlaying,
-                        onToggleMusicPlayPause = { app.openMedia.togglePlayPause() },
-                        onNextMusicTrack = { app.openMedia.nextAudio() },
-                        onOpenMusicPlayer = {
-                            openMediaInitialTab = 0
-                            openMediaSheetOpen = true
-                        },
-                        onOpenVideoPlayer = {
-                            openMediaInitialTab = 1
-                            openMediaSheetOpen = true
-                        },
-                        onOpenMapNav = { openMapSheetOpen = true },
-                        onOpenOfficeWps = {
-                            openOfficeInitialTab = 0
-                            openOfficeSheetOpen = true
-                        },
-                        onOpenCarDriving = { carDrivingSheetOpen = true },
+                        onOpenKnowledgeVault = {},
+                        nowPlayingTitle = null,
+                        nowPlayingActive = false,
+                        onToggleMusicPlayPause = {},
+                        onNextMusicTrack = {},
+                        onOpenCarDriving = {},
                         onOpenBluetoothHeadset = { bluetoothHeadsetSheetOpen = true },
                         onOpenBatteryHealth = { batteryHealthSheetOpen = true },
                         onOpenEssentialApp = { key ->
@@ -1291,7 +1093,7 @@ fun SolCanvasRoot(
                         onOpenOrbitVoice = ::openVoiceLiveScreen,
                         onToggleVoiceMute = {
                             val m = app.liveVoice.toggleMicMuted()
-                            showToast(if (m) "已静音麦克风" else "已恢复麦克风收音")
+                            showToast(if (m) "Microphone muted" else "Microphone unmuted")
                         },
                         onStopVoice = {
                             app.liveVoice.stop()
@@ -1301,19 +1103,19 @@ fun SolCanvasRoot(
                         onCopyText = { txt ->
                             val cm = app.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                             cm?.setPrimaryClip(android.content.ClipData.newPlainText("sol_reply", txt))
-                            showToast("已复制到剪贴板")
+                            showToast("Copied to clipboard")
                         },
                         onFeedback = { intent, positive ->
                             if (positive) {
                                 runCatching {
                                     app.titansMemory.observeAndMemorize(
-                                        topic = "偏好正向反馈",
-                                        content = "用户认可针对「${intent.take(36)}」的回复风格与结果",
-                                        category = "偏好",
+                                        topic = "Positive feedback preference",
+                                        content = "User liked the reply style and result for \"${intent.take(36)}\"",
+                                        category = "Preference",
                                     )
                                 }
                             }
-                            showToast(if (positive) "感谢认可，已记住你的偏好" else "已记录反馈，可点击刷新重试")
+                            showToast(if (positive) "Thanks - preference saved" else "Feedback saved - tap refresh to retry")
                         },
                         onRegenerate = { prompt, isTask ->
                             if (isTask) sendOrSteer(prompt) else submitChatOnlyText(prompt)
@@ -1344,14 +1146,14 @@ fun SolCanvasRoot(
                             when (res) {
                                 is ai.sol.next.personal.SolRoutineStore.UpsertResult.Saved -> {
                                     ai.sol.next.personal.SolRoutineScheduler.schedule(app, res.routine)
-                                    showToast("✓ 已设为每天 09:00 定时任务")
+                                    showToast("✓ Set as a daily 09:00 scheduled task")
                                 }
                                 is ai.sol.next.personal.SolRoutineStore.UpsertResult.Rejected -> showToast(res.reason)
                             }
                         },
                         onSaveSkill = { title, intent, logs ->
                             app.teachRepeat.captureFromCompletedTask(title = title, intent = intent, stepLogs = logs)
-                            showToast("✓ 已沉淀为可复用自动化技能")
+                            showToast("✓ Saved as a reusable automation skill")
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -1370,11 +1172,11 @@ fun SolCanvasRoot(
                         virtualFrameFlow = app.session.virtualPhoneFrames,
                         onToggleMute = {
                             val m = app.liveVoice.toggleMicMuted()
-                            showToast(if (m) "已静音麦克风" else "已恢复麦克风收音")
+                            showToast(if (m) "Microphone muted" else "Microphone unmuted")
                         },
                         onToggleSpeaker = {
                             val sp = app.liveVoice.toggleSpeakerphone()
-                            showToast(if (sp) "已切换扬声器外放" else "已切换听筒/耳机")
+                            showToast(if (sp) "Switched to speaker" else "Switched to earpiece/headset")
                         },
                         onTogglePauseResume = onToggleDuplex,
                         onOpenVirtualScreenInChat = {
@@ -1387,7 +1189,7 @@ fun SolCanvasRoot(
                         },
                         onStopCurrentTask = {
                             app.session.stopCurrent()
-                            showToast("已停止当前任务")
+                            showToast("Current task stopped")
                         },
                         onSteerVoiceTask = { steer ->
                             sendOrSteer(steer)
@@ -1427,7 +1229,7 @@ fun SolCanvasRoot(
                             if (runNow) {
                                 sendOrSteer(created.prompt)
                             } else {
-                                showToast("✓ 已加入待执行任务队列")
+                                showToast("✓ Added to the task queue")
                             }
                         },
                         onCreateRoutine = { title, prompt, hour, minute, repeatDaily ->
@@ -1445,7 +1247,7 @@ fun SolCanvasRoot(
                             when (res) {
                                 is ai.sol.next.personal.SolRoutineStore.UpsertResult.Saved -> {
                                     ai.sol.next.personal.SolRoutineScheduler.schedule(app, res.routine)
-                                    showToast("✓ 已创建每日 %02d:%02d 定时任务".format(hour, minute))
+                                    showToast("✓ Created daily scheduled task %02d:%02d".format(hour, minute))
                                     null
                                 }
                                 is ai.sol.next.personal.SolRoutineStore.UpsertResult.Rejected -> res.reason
@@ -1469,7 +1271,7 @@ fun SolCanvasRoot(
                             when (res) {
                                 is ai.sol.next.personal.SolRoutineStore.UpsertResult.Saved -> {
                                     ai.sol.next.personal.SolRoutineScheduler.schedule(app, res.routine)
-                                    showToast(if (isGoal) "✓ 已开启长期自主 Goal，跨年自愈守护就绪" else "✓ 已开启自动化例程")
+                                    showToast(if (isGoal) "✓ Long-term autonomous goal started, self-healing guard ready" else "✓ Automation routine started")
                                     null
                                 }
                                 is ai.sol.next.personal.SolRoutineStore.UpsertResult.Rejected -> res.reason
@@ -1486,7 +1288,7 @@ fun SolCanvasRoot(
                         onDeleteRoutine = { id ->
                             ai.sol.next.personal.SolRoutineScheduler.cancel(app, id)
                             app.routineStore.delete(id)
-                            showToast("已删除定时任务")
+                            showToast("Scheduled task deleted")
                         },
                         onRunTaskNow = { centerId, prompt ->
                             if (centerId != null) {
@@ -1516,16 +1318,16 @@ fun SolCanvasRoot(
                         onBack = { activeTab = SolTab.CHAT },
                         onCreateAgent = { name, sub, cat, inst ->
                             app.agentPersonaStore.createCustomAgent(name, sub, cat, inst)
-                            showToast("✓ 已创建专属智能体「$name」")
+                            showToast("✓ Created dedicated agent \"$name\"")
                         },
                         onUpdateAgent = { id, name, sub, cat, inst ->
                             app.agentPersonaStore.updateCustomAgent(id, name, sub, cat, inst)
-                            showToast("✓ 已更新智能体「$name」")
+                            showToast("✓ Updated agent \"$name\"")
                         },
                         onDeleteAgent = { id ->
                             if (activeAgentId == id) app.session.setActiveAgent(null)
                             app.agentPersonaStore.deleteCustomAgent(id)
-                            showToast("已删除自定义智能体")
+                            showToast("Custom agent deleted")
                         },
                         onLaunchAgent = { ag, userInput ->
                             app.session.setActiveAgent(ag.id)
@@ -1535,7 +1337,7 @@ fun SolCanvasRoot(
                             } else {
                                 userInput
                             }
-                            showToast("✓ 已绑定智能体「${ag.name}」")
+                            showToast("✓ Bound agent \"${ag.name}\"")
                             submitChatOnlyText(cleanPrompt)
                         },
                         modifier = Modifier.fillMaxSize(),
@@ -1546,17 +1348,17 @@ fun SolCanvasRoot(
                         isDark = isThemeDark,
                         notificationReadoutEnabled = notificationReadoutEnabled,
                         virtualScreenActive = virtualScreen.active,
-                        autoAnswerActive = callState.config.enabled && callState.config.autoAnswer,
+                        autoAnswerActive = false,
                         braveSearchReady = ai.sol.next.settings.SolModelCredentials.hasBraveSearchKey(),
                         archivedReportCount = archivedReports.size,
                         onBack = { activeTab = SolTab.CHAT },
                         onOpenVirtualScreen = { selectGeminiMode(SolOrbitMode.TASK) },
-                        onOpenPhoneCall = { activeTab = SolTab.CALL },
+                        onOpenPhoneCall = {},
                         onToggleNotificationReadout = ::toggleNotificationReadout,
                         onQuickWebSearch = {
                             orbitMode = SolOrbitMode.CHAT
                             activeTab = SolTab.CHAT
-                            submitChatOnlyText("联网搜索今天最重要的科技与 AI 新闻，分点总结核心亮点")
+                            submitChatOnlyText("Search the web for today's most important tech and AI news and summarize the key points")
                         },
                         onOpenScreenRecognize = {
                             orbitMode = SolOrbitMode.TASK
@@ -1564,25 +1366,19 @@ fun SolCanvasRoot(
                             app.session.runScreenTranslateOrSummary(translate = false)
                         },
                         onOpenFileArchive = { reportArchiveSheetOpen = true },
-                        onOpenFrontierHub = { frontierHubSheetOpen = true },
+                        onOpenFrontierHub = {},
                         onOpenConnectors = { connectorPluginsSheetOpen = true },
-                        onOpenOpenMedia = {
-                            openMediaInitialTab = 0
-                            openMediaSheetOpen = true
-                        },
-                        onOpenOpenMap = { openMapSheetOpen = true },
-                        onOpenOfficeWps = {
-                            openOfficeInitialTab = 0
-                            openOfficeSheetOpen = true
-                        },
-                        onOpenCarDriving = { carDrivingSheetOpen = true },
+                        onOpenOpenMedia = {},
+                        onOpenOpenMap = {},
+                        onOpenOfficeWps = {},
+                        onOpenCarDriving = {},
                         onOpenBluetoothHeadset = { bluetoothHeadsetSheetOpen = true },
                         onOpenBatteryHealth = { batteryHealthSheetOpen = true },
                         onOpenEssentialApps = {
                             essentialInitialApp = ai.sol.next.osapps.EssentialAppKind.DIALER
                             essentialAppsSheetOpen = true
                         },
-                        onOpenThemeStudio = { themeStudioSheetOpen = true },
+                        onOpenThemeStudio = {},
                         modifier = Modifier.fillMaxSize(),
                     )
 
@@ -1600,24 +1396,13 @@ fun SolCanvasRoot(
                         modifier = Modifier.fillMaxSize(),
                     )
 
-                    // --- Native Material 3: AI 智能电话（内置端侧四级语音） ---
-                    SolTab.CALL -> ai.sol.next.canvas.orbit.SolOrbitAiCallScreen(
-                        isDark = isThemeDark,
-                        app = app,
-                        callState = callState,
-                        onBack = { activeTab = SolTab.CHAT },
-                        onOpenCallHistory = { callHistoryOpen = true },
-                        onRequestCallPermissions = onRequestCallPermissions,
-                        onStartWirelessPairing = onStartWirelessPairing,
-                        modifier = Modifier.fillMaxSize(),
-                    )
 
                     // --- Native Material 3: 设置 ---
                     SolTab.SETTINGS -> ai.sol.next.canvas.orbit.SolOrbitSettingsScreen(
                         isDark = isThemeDark,
                         app = app,
                         onBack = { activeTab = SolTab.CHAT },
-                        onOpenLogin = { loginSheetOpen = true },
+                        onOpenLogin = {},
                         onRequestAddCustomModel = {
                             editingCustomProfile = null
                             addCustomModelDialogOpen = true
@@ -1629,17 +1414,17 @@ fun SolCanvasRoot(
                         onOpenPermissionsHub = { activeTab = SolTab.CONTROL },
                         onOpenConnectorPlugins = { connectorPluginsSheetOpen = true },
                         onOpenReportArchive = { reportArchiveSheetOpen = true },
-                        onOpenFrontierHub = { frontierHubSheetOpen = true },
+                        onOpenFrontierHub = {},
                         onOpenRoutines = { activeTab = SolTab.TASK_CENTER },
                         onOpenMemory = { activeTab = SolTab.MEMORY },
-                        onOpenCallCenter = { activeTab = SolTab.CALL },
-                        onOpenStarPet = { starPetSheetOpen = true },
-                        onOpenSuperHub = { superHubSheetOpen = true },
+                        onOpenCallCenter = {},
+                        onOpenStarPet = {},
+                        onOpenSuperHub = {},
                         onOpenDesktopCli = { desktopCliSheetOpen = true },
-                        onOpenGitHub = { githubSheetOpen = true },
-                        onOpenKnowledgeVault = { knowledgeVaultSheetOpen = true },
-                        onOpenThemeStudio = { themeStudioSheetOpen = true },
-                        onOpenCarDriving = { carDrivingSheetOpen = true },
+                        onOpenGitHub = {},
+                        onOpenKnowledgeVault = {},
+                        onOpenThemeStudio = {},
+                        onOpenCarDriving = {},
                         onOpenBluetoothHeadset = { bluetoothHeadsetSheetOpen = true },
                         onOpenBatteryHealth = { batteryHealthSheetOpen = true },
                         permissionRefreshTick = permissionRefreshTick,
@@ -1656,7 +1441,7 @@ fun SolCanvasRoot(
                         permissionRefreshTick = permissionRefreshTick,
                         onBack = { activeTab = SolTab.SETTINGS },
                         onRequestMicPermission = onRequestAllRuntimePermissions,
-                        onRequestCallPermissions = onRequestCallPermissions,
+                        onRequestCallPermissions = {},
                         onStartWirelessPairing = onStartWirelessPairing,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -1670,12 +1455,11 @@ fun SolCanvasRoot(
                 ((vDisplayActive && (explicitFloatingPip || isRunning || orbitMode == SolOrbitMode.TASK)) || pipExpanded)
             if (showVirtualPip) {
                 val overlayDensity = androidx.compose.ui.platform.LocalDensity.current
-                val otaBannerVisible = otaState.shouldShowBanner && otaState.info != null
                 val composerHasExtraRow = attachedImageBmp != null ||
                     attachedImageBusy ||
                     attachedFileName != null ||
                     activeAgent != null
-                val pipTopChromeDp = if (otaBannerVisible) 104.dp else 60.dp
+                val pipTopChromeDp = 60.dp
                 val pipBottomChromeDp = 128.dp +
                     (if (voiceState.active) 62.dp else 0.dp) +
                     (if (composerHasExtraRow) 40.dp else 0.dp)
@@ -1698,53 +1482,17 @@ fun SolCanvasRoot(
                 )
             }
 
-            // Xiaomi-YU7-inspired 3D Living Dynamic Island (strolling 3D selected pet, tap to expand / 1-tap closeable)
-            if ((activeTab == SolTab.CHAT || activeTab == SolTab.TASKS) &&
-                !anySheetAbovePip &&
-                !loginSheetOpen &&
-                !addCustomModelDialogOpen &&
-                !drawerState.isOpen
-            ) {
-                ai.sol.next.pet.Sol3DPetDynamicIslandBar(
-                    app = app,
-                    onOpenPetCenter = { starPetSheetOpen = true },
-                    onStartVoice = { openVoiceLiveScreen() },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .statusBarsPadding()
-                        .padding(top = 58.dp),
-                )
-            }
-
-            // Native Material 3 Free Login & Account Sheet (Phone SMS OTP · Email · Google · WeChat · QQ · Apple · GitHub · Huawei/Feishu)
-            if (loginSheetOpen) {
-                ai.sol.next.canvas.orbit.OrbitLoginBottomSheet(
-                    palette = ai.sol.next.canvas.orbit.rememberOrbitPalette(isThemeDark),
-                    authManager = app.auth,
-                    currentAccount = userAccount,
-                    onDismiss = { loginSheetOpen = false },
-                    onRequestGooglePicker = onRequestGoogleLogin,
-                    onOpenSettings = { activeTab = SolTab.SETTINGS },
-                    onOpenModelSettings = {
-                        settingsInitialSheet = "model"
-                        activeTab = SolTab.SETTINGS
-                    },
-                    onSignedInToast = { msg -> showToast(msg) },
-                )
-            }
 
             // Native Material 3 Model & Provider Studio Sheet (Sub2API / New API / 深度链接 Import / Subscription OAuth)
             if (addCustomModelDialogOpen) {
                 val targetEdit = editingCustomProfile
                 ai.sol.next.canvas.orbit.OrbitAddCustomModelDialog(
                     palette = ai.sol.next.canvas.orbit.rememberOrbitPalette(isThemeDark),
-                    subscriptionOAuth = app.subscriptionOAuth,
                     editingProfile = targetEdit,
                     onDismiss = {
                         addCustomModelDialogOpen = false
                         editingCustomProfile = null
                     },
-                    onLaunchedExternalOAuth = { msg -> showToast(msg) },
                     onSave = { name, url, mdl, key, eff, authMode, subProvider, proto, cachedModels ->
                         if (targetEdit != null) {
                             app.settings.updateCustomModelProfile(
@@ -1760,7 +1508,7 @@ fun SolCanvasRoot(
                                 cachedModels = cachedModels,
                                 activateNow = true,
                             )
-                            showToast("✓ 已更新并启用「$name · $mdl」")
+                            showToast("✓ Updated and enabled \"$name · $mdl\"")
                         } else {
                             app.settings.addCustomModelProfile(
                                 displayName = name,
@@ -1774,7 +1522,7 @@ fun SolCanvasRoot(
                                 protocol = proto,
                                 cachedModels = cachedModels,
                             )
-                            showToast("✓ 已添加并切换至「$name · $mdl」")
+                            showToast("✓ Added and switched to \"$name · $mdl\"")
                         }
                         addCustomModelDialogOpen = false
                         editingCustomProfile = null
@@ -1794,11 +1542,11 @@ fun SolCanvasRoot(
                             photoPickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                             )
-                        }.onFailure { showToast("无法打开系统相册") }
+                        }.onFailure { showToast("Could not open the system gallery") }
                     },
                     onPickFile = {
                         runCatching { filePickerLauncher.launch("*/*") }
-                            .onFailure { showToast("无法打开系统文件选择器") }
+                            .onFailure { showToast("Could not open the system file picker") }
                     },
                     onOpenVirtualScreen = {
                         orbitMode = SolOrbitMode.TASK
@@ -1806,92 +1554,26 @@ fun SolCanvasRoot(
                     },
                     onToggleLiveVoice = ::toggleInChatSimultaneousVoice,
                     onToggleNotificationReadout = ::toggleNotificationReadout,
-                    onOpenPhoneCall = {
-                        stopIdleVoice()
-                        activeTab = SolTab.CALL
-                    },
+                    onOpenPhoneCall = {},
                     onOpenRoutines = { activeTab = SolTab.TASK_CENTER },
-                    onOpenFrontierHub = { frontierHubSheetOpen = true },
+                    onOpenFrontierHub = {},
                     onOpenReportArchive = { reportArchiveSheetOpen = true },
                     onOpenConnectors = { connectorPluginsSheetOpen = true },
                     onOpenToolbox = { activeTab = SolTab.TOOLBOX },
-                    onOpenOpenMedia = {
-                        openMediaInitialTab = 0
-                        openMediaSheetOpen = true
-                    },
-                    onOpenOpenMap = { openMapSheetOpen = true },
-                    onOpenOfficeWps = {
-                        openOfficeInitialTab = 0
-                        openOfficeSheetOpen = true
-                    },
-                    onOpenCarDriving = { carDrivingSheetOpen = true },
+                    onOpenOpenMedia = {},
+                    onOpenOpenMap = {},
+                    onOpenOfficeWps = {},
+                    onOpenCarDriving = {},
                     onOpenBluetoothHeadset = { bluetoothHeadsetSheetOpen = true },
                     onOpenBatteryHealth = { batteryHealthSheetOpen = true },
                     onOpenEssentialApps = {
                         essentialInitialApp = ai.sol.next.osapps.EssentialAppKind.DIALER
                         essentialAppsSheetOpen = true
                     },
-                    onOpenThemeStudio = { themeStudioSheetOpen = true },
+                    onOpenThemeStudio = {},
                 )
             }
 
-            // Singularity Frontier OS Command Center (Swarm · Deep Research · Tree Search · System-0 技能 · GenUI Apps · MCP/A2A · Titans/GraphRAG · World Model)
-            SolFrontierHubSheet(
-                visible = frontierHubSheetOpen,
-                app = app,
-                onDismiss = { frontierHubSheetOpen = false },
-                onRunPrompt = { sendOrSteer(it) },
-                onOpenTaskScreen = { activeTab = SolTab.TASKS },
-            )
-
-            if (starPetSheetOpen) {
-                ai.sol.next.pet.SolStarPetSheet(
-                    app = app,
-                    isDark = isThemeDark,
-                    onDismiss = { starPetSheetOpen = false },
-                    onLaunchVoice = { openVoiceLiveScreen() },
-                    onTriggerScreenRadar = {
-                        orbitMode = SolOrbitMode.TASK
-                        activeTab = SolTab.CHAT
-                        app.session.runScreenTranslateOrSummary(translate = false)
-                    },
-                )
-            }
-
-            if (superHubSheetOpen) {
-                ai.sol.next.canvas.v8.SolSuperHubSheet(
-                    app = app,
-                    isDark = isThemeDark,
-                    onDismiss = { superHubSheetOpen = false },
-                    onSubmitWorkflow = { prompt ->
-                        activeTab = SolTab.CHAT
-                        sendOrSteer(prompt)
-                    },
-                    onExecuteWorkflow = { wf ->
-                        when (wf.routeKind) {
-                            "screen_summary" -> {
-                                orbitMode = SolOrbitMode.TASK
-                                activeTab = SolTab.CHAT
-                                app.session.runScreenTranslateOrSummary(translate = false)
-                            }
-                            "screen_translate" -> {
-                                orbitMode = SolOrbitMode.TASK
-                                activeTab = SolTab.CHAT
-                                app.session.runScreenTranslateOrSummary(translate = true)
-                            }
-                            "chat" -> {
-                                orbitMode = SolOrbitMode.CHAT
-                                activeTab = SolTab.CHAT
-                                submitChatOnlyText(wf.prompt)
-                            }
-                            else -> {
-                                activeTab = SolTab.CHAT
-                                sendOrSteer(wf.prompt)
-                            }
-                        }
-                    },
-                )
-            }
 
             if (desktopCliSheetOpen) {
                 ai.sol.next.bridge.SolDesktopCodingSheet(
@@ -1901,137 +1583,6 @@ fun SolCanvasRoot(
                 )
             }
 
-            if (githubSheetOpen) {
-                ai.sol.next.github.SolGitHubSheet(
-                    app = app,
-                    isDark = isThemeDark,
-                    onDismiss = { githubSheetOpen = false },
-                    onHandoffToDesktopCli = { prompt ->
-                        githubSheetOpen = false
-                        desktopCliSheetOpen = true
-                        app.appScope.launch(Dispatchers.IO) {
-                            runCatching {
-                                app.desktopBridge.handleAgentToolCall(
-                                    op = "run",
-                                    cli = "",
-                                    prompt = prompt,
-                                    workspace = "",
-                                    approvalId = "",
-                                    allow = null,
-                                )
-                            }
-                        }
-                        showToast("✓ 已通过加密通道转交电脑端修复")
-                    },
-                )
-            }
-
-            if (knowledgeVaultSheetOpen) {
-                ai.sol.next.hub.SolKnowledgeVaultSheet(
-                    app = app,
-                    isDark = isThemeDark,
-                    onDismiss = { knowledgeVaultSheetOpen = false },
-                    onRunPattern = { prompt ->
-                        knowledgeVaultSheetOpen = false
-                        orbitMode = SolOrbitMode.CHAT
-                        activeTab = SolTab.CHAT
-                        submitChatOnlyText(prompt)
-                    },
-                )
-            }
-
-            if (parallelTasksSheetOpen) {
-                ai.sol.next.hub.SolParallelTasksSheet(
-                    app = app,
-                    isDark = isThemeDark,
-                    onDismiss = { parallelTasksSheetOpen = false },
-                    onAdoptResultToChat = { text ->
-                        parallelTasksSheetOpen = false
-                        activeTab = SolTab.CHAT
-                        submitChatOnlyText("请基于我刚刚并发完成的这份成果，继续细化下一步可执行计划：\n\n${text.take(1_600)}")
-                    },
-                )
-            }
-
-            if (themeStudioSheetOpen) {
-                val curThemeMode by app.settings.themeMode.collectAsState()
-                val curPresetId by app.settings.uiThemePreset.collectAsState()
-                val curStyleId by app.settings.uiVisualStyle.collectAsState()
-                ai.sol.next.canvas.orbit.SolThemeStudioSheet(
-                    isDark = isThemeDark,
-                    themeMode = curThemeMode,
-                    activePreset = ai.sol.next.ui.theme.SolThemePreset.fromId(curPresetId),
-                    activeStyle = ai.sol.next.ui.theme.SolUiStyle.fromId(curStyleId),
-                    onSelectThemeMode = { m -> app.settings.setThemeMode(m) },
-                    onSelectPreset = { p ->
-                        app.settings.setUiThemePreset(p.id)
-                        showToast("✨ 已切换主题：${p.displayNameZh}")
-                    },
-                    onSelectStyle = { s ->
-                        app.settings.setUiVisualStyle(s.id)
-                        showToast("✨ 已切换风格：${s.displayNameZh}")
-                    },
-                    onDismiss = { themeStudioSheetOpen = false },
-                )
-            }
-
-            if (openMediaSheetOpen) {
-                ai.sol.next.media.SolOpenMediaSheet(
-                    app = app,
-                    isDark = isThemeDark,
-                    initialTab = openMediaInitialTab,
-                    onDismiss = { openMediaSheetOpen = false },
-                )
-            }
-
-            if (openMapSheetOpen) {
-                ai.sol.next.map.SolOpenMapSheet(
-                    app = app,
-                    isDark = isThemeDark,
-                    onDismiss = { openMapSheetOpen = false },
-                )
-            }
-
-            if (openOfficeSheetOpen) {
-                ai.sol.next.office.SolOpenOfficeSheet(
-                    app = app,
-                    isDark = isThemeDark,
-                    initialTab = openOfficeInitialTab,
-                    onDismiss = { openOfficeSheetOpen = false },
-                    onAskSolAi = { prompt ->
-                        openOfficeSheetOpen = false
-                        orbitMode = SolOrbitMode.CHAT
-                        activeTab = SolTab.CHAT
-                        submitChatOnlyText(prompt)
-                    },
-                )
-            }
-
-            if (carDrivingSheetOpen) {
-                ai.sol.next.auto.SolCarDrivingModeSheet(
-                    app = app,
-                    isDark = isThemeDark,
-                    onDismiss = { carDrivingSheetOpen = false },
-                    onOpenVoiceLive = {
-                        carDrivingSheetOpen = false
-                        openVoiceLiveScreen()
-                    },
-                    onOpenOpenMap = {
-                        carDrivingSheetOpen = false
-                        openMapSheetOpen = true
-                    },
-                    onOpenOpenMedia = {
-                        carDrivingSheetOpen = false
-                        openMediaInitialTab = 0
-                        openMediaSheetOpen = true
-                    },
-                    onOpenDialer = {
-                        carDrivingSheetOpen = false
-                        essentialInitialApp = ai.sol.next.osapps.EssentialAppKind.DIALER
-                        essentialAppsSheetOpen = true
-                    },
-                )
-            }
 
             if (batteryHealthSheetOpen) {
                 ai.sol.next.battery.SolBatteryHealthSheet(
@@ -2069,24 +1620,10 @@ fun SolCanvasRoot(
                         essentialAppsSheetOpen = false
                         orbitMode = SolOrbitMode.CHAT
                         activeTab = SolTab.CHAT
-                        submitChatOnlyText("请快速读取并总结这个网页的核心要点：$url")
+                        submitChatOnlyText("Quickly read and summarize the key points of this page: $url")
                     },
-                    onCrawlUrlMedia = { url ->
-                        essentialAppsSheetOpen = false
-                        openMediaInitialTab = 2
-                        openMediaSheetOpen = true
-                        app.appScope.launch(Dispatchers.IO) {
-                            runCatching { app.openMedia.crawlPageForMedia(url) }
-                        }
-                        showToast("🕷 正在爬取该网页里的开放音视频…")
-                    },
-                    onPlaceAiCall = { num ->
-                        essentialAppsSheetOpen = false
-                        activeTab = SolTab.CALL
-                        if (num.isNotBlank()) {
-                            showToast("已切到 AI 智能电话，号码：$num")
-                        }
-                    },
+                    onCrawlUrlMedia = { _ -> },
+                    onPlaceAiCall = { _ -> },
                 )
             }
 
@@ -2099,7 +1636,7 @@ fun SolCanvasRoot(
                 onCopyReport = { txt ->
                     val cm = app.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                     cm?.setPrimaryClip(android.content.ClipData.newPlainText("sol_report", txt))
-                    showToast("已复制完整报告到剪贴板")
+                    showToast("Full report copied to clipboard")
                 },
                 onSpeakReport = { txt -> app.voiceSpeaker.speak(txt, force = true) },
                 onMergeThreadReports = {
@@ -2107,7 +1644,7 @@ fun SolCanvasRoot(
                     app.session.mergeThreadReports(activeThreadId)
                 },
                 onFollowUpReport = { rec ->
-                    sendOrSteer("请查阅我已保存的第 ${rec.roundIndex} 轮任务报告「${rec.title.take(28)}」（编号 ${rec.id}），在此基础上继续深入补充分析与下一步建议")
+                    sendOrSteer("Look up my saved round ${rec.roundIndex} task report \"${rec.title.take(28)}\" (ID ${rec.id}) and continue with deeper analysis and next steps")
                 },
                 onPushToFeishu = ::handlePushToFeishu,
                 onPushToWechat = ::handlePushToWechat,
@@ -2125,7 +1662,7 @@ fun SolCanvasRoot(
                     showToast(res.message)
                 },
                 onRequestDeleteReport = { rec ->
-                    pendingDeleteReport = rec.id to "第 ${rec.roundIndex} 轮 · ${rec.title}"
+                    pendingDeleteReport = rec.id to "Round ${rec.roundIndex} · ${rec.title}"
                 },
             )
 
@@ -2138,7 +1675,7 @@ fun SolCanvasRoot(
                     onSave = { newTitle, newBody ->
                         val ok = app.session.updateReportContent(repId, editingReportThreadId, newTitle, newBody)
                         editingReportTarget = null
-                        showToast(if (ok) "✓ 报告修改已保存" else "保存失败")
+                        showToast(if (ok) "✓ Report changes saved" else "Save failed")
                     },
                     onAiRewrite = { t, b, inst, onDone ->
                         app.session.rewriteReportWithAi(t, b, inst, onDone)
@@ -2185,7 +1722,7 @@ fun SolCanvasRoot(
                     containerColor = if (m3Pal.isDark) m3Pal.surface else Color.White,
                     title = {
                         Text(
-                            text = "删除历史报告文档",
+                            text = "Delete report history document",
                             style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium),
                             color = m3Pal.ink,
                         )
@@ -2193,7 +1730,7 @@ fun SolCanvasRoot(
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "删除后无法恢复，是否确认移除？",
+                                text = "This cannot be undone. Delete it?",
                                 style = SolType.Micro.copy(fontSize = 13.sp),
                                 color = m3Pal.ink3,
                             )
@@ -2208,7 +1745,7 @@ fun SolCanvasRoot(
                     },
                     dismissButton = {
                         androidx.compose.material3.TextButton(onClick = { pendingDeleteReport = null }) {
-                            Text("保留")
+                            Text("Keep")
                         }
                     },
                     confirmButton = {
@@ -2216,10 +1753,10 @@ fun SolCanvasRoot(
                             onClick = {
                                 val deleted = app.session.deleteArchivedReport(repId)
                                 pendingDeleteReport = null
-                                showToast(if (deleted) "已删除该历史报告文档" else "该报告未在档案中或已移除")
+                                showToast(if (deleted) "Report history document deleted" else "That report is not in the archive or was already removed")
                             },
                         ) {
-                            Text("确认删除", color = m3Pal.red, fontWeight = FontWeight.SemiBold)
+                            Text("Confirm delete", color = m3Pal.red, fontWeight = FontWeight.SemiBold)
                         }
                     },
                 )
@@ -2232,19 +1769,6 @@ fun SolCanvasRoot(
                 onDismiss = { connectorPluginsSheetOpen = false },
             )
 
-            // Call History & Auto-Answer sheet
-            SolDawnCallHistorySheet(
-                visible = callHistoryOpen && activeTab == SolTab.CALL,
-                app = app,
-                callState = callState,
-                onDismiss = { callHistoryOpen = false },
-                onOpenPermissions = {
-                    callHistoryOpen = false
-                    activeTab = SolTab.CONTROL
-                },
-                onRequestCallPermissions = onRequestCallPermissions,
-                onStartWirelessPairing = onStartWirelessPairing,
-            )
 
             // Sensitive Operation & Sensitive App Confirmation Dialog (Native Material 3 Light/Dark)
             val confirm = pendingConfirm
@@ -2277,7 +1801,7 @@ fun SolCanvasRoot(
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(
-                                text = confirm.detail.ifBlank { "请确认是否允许 Sol Next 继续执行这一步操作。" },
+                                text = confirm.detail.ifBlank { "Confirm that Sol Next may continue with this step." },
                                 style = SolType.Body.copy(fontSize = 14.5.sp, lineHeight = 21.sp),
                                 color = m3Pal.ink,
                             )
@@ -2305,12 +1829,12 @@ fun SolCanvasRoot(
                                 )
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        text = "始终允许「${category.label}」并继续",
+                                        text = "Always allow \"${category.label}\" and continue",
                                         style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
                                         color = m3Pal.blue,
                                     )
                                     Text(
-                                        text = "将同步开启设置中的允许选项，随时可重新关闭",
+                                        text = "This also turns on the matching allow option in Settings; you can turn it off anytime",
                                         style = SolType.Micro.copy(fontSize = 11.sp),
                                         color = m3Pal.ink3,
                                     )
@@ -2320,12 +1844,12 @@ fun SolCanvasRoot(
                     },
                     dismissButton = {
                         androidx.compose.material3.TextButton(onClick = { app.session.respondConfirmation(false) }) {
-                            Text("拒绝拦截", color = m3Pal.ink2)
+                            Text("Deny", color = m3Pal.ink2)
                         }
                     },
                     confirmButton = {
                         androidx.compose.material3.TextButton(onClick = { app.session.respondConfirmation(true) }) {
-                            Text("本次允许", color = m3Pal.blue, fontWeight = FontWeight.SemiBold)
+                            Text("Allow this time", color = m3Pal.blue, fontWeight = FontWeight.SemiBold)
                         }
                     },
                 )
@@ -2379,16 +1903,6 @@ fun SolCanvasRoot(
                 )
             }
 
-            // Flagship Visual Scrollable Material 3 OTA Upgrade Bottom Sheet
-            val otaUpd = otaState.info
-            if (otaState.shouldShowPopup && otaUpd != null && pendingConfirm == null && pendingDeleteThread == null) {
-                ai.sol.next.canvas.orbit.SolOtaUpdateSheet(
-                    palette = m3Pal,
-                    otaState = otaState,
-                    onDismiss = { app.otaManager.dismissPopupForCurrentUpdate() },
-                    onStartOrInstall = { scope.launch { app.otaManager.downloadAndInstallNow(app) } },
-                )
-            }
         }
     }
 }

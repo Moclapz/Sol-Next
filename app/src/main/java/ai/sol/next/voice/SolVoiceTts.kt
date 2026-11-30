@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.voice
 
@@ -1118,7 +1119,7 @@ class SolVoiceTts(
         internal fun estimateMaxSpeechMs(text: String): Long = 4_000L + text.length * 260L
 
         internal fun sanitize(raw: String): String = raw
-            .replace(Regex("""```[\s\S]*?```"""), "，详细内容已显示在屏幕上。")
+            .replace(Regex("""```[\s\S]*?```"""), ", details are shown on screen.")
             .replace(Regex("""!?\[([^\]]*)]\([^)]*\)"""), "$1")
             .replace(Regex("""https?://\S+"""), "")
             .replace(Regex("""[*#`_>\[\]()⚡⚔🧬👁🔊🔇✓✕⚠✦•·|~]"""), " ")

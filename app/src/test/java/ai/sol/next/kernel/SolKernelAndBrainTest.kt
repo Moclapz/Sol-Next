@@ -1,3 +1,5 @@
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
+
 package ai.sol.next.kernel
 
 import org.junit.Assert.assertEquals
@@ -150,11 +152,5 @@ class SolKernelAndBrainTest {
         assertTrue(lp.xs.all { it == 540 } && lp.ys.all { it == 1920 })
     }
 
-    @Test
-    fun onDeviceCallScamShieldFlagsRealFraudWithoutFalsePositives() {
-        assertTrue(ai.sol.next.calls.SolCallScamShield.detectWarning("请开启屏幕共享，我教您关闭微信百万保障扣费") != null)
-        assertTrue(ai.sol.next.calls.SolCallScamShield.detectWarning("把刚收到的短信验证码报给我") != null)
-        assertTrue(ai.sol.next.calls.SolCallScamShield.detectWarning("这里是公安机关，您涉嫌洗钱需要转入安全账户") != null)
-        assertEquals(null, ai.sol.next.calls.SolCallScamShield.detectWarning("您好，您的顺丰快递到了，放菜鸟驿站可以吗？"))
-    }
+    // SOLOMON FORK (2026-11-29): call scam-shield test removed with the deleted calls module.
 }

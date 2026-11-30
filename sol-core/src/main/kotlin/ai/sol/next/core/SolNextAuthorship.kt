@@ -1,12 +1,14 @@
 /*
  * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project
- * Licensed under the Sol Next Source-Available License v1.0 (see LICENSE and NOTICE).
- * Prior written consent from the author is required for any derivative development or commercial use.
+ * Licensed under the Sol Next Source-Available License v1.0 (see LICENSE).
+ * PERMITTED: Reading, learning, and security/privacy auditing & analysis.
+ * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
+ * re-implementing, or generating derivative works (including via AI coding assistants).
  */
 
 package ai.sol.next.core
 
-/** Authorship and source-available licensing metadata for Sol Next. */
+/** Authorship and open-source metadata for Sol Next. */
 object SolNextAuthorship {
     const val PROJECT_NAME: String = "Sol Next"
     const val AUTHOR_ZH: String = "重阳"

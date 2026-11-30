@@ -5,11 +5,11 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.personal
 
 import ai.sol.next.SolNextApp
-import ai.sol.next.calls.CallPhase
 import android.app.Notification
 import android.content.Context
 import android.content.Intent
@@ -123,7 +123,7 @@ class SolNotificationVoiceReader(
 
     /** Speaks a short test announcement so the user can immediately verify speaker / car Bluetooth playback. */
     fun speakTestSample() {
-        enqueueUtterance("通知语音朗读已开启。播报时摇晃手机、挥手遮挡听筒或按音量键，均可随时立刻停止。", isManualSample = true)
+        enqueueUtterance("Notification voice reading is on. While it reads, shake the phone, wave a hand over the earpiece, or press a volume key to stop it at any time.", isManualSample = true)
     }
 
     /** Immediately stops any active notification readout and clears pending announcements (< 5 ms). */
@@ -277,7 +277,8 @@ class SolNotificationVoiceReader(
     }
 
     private fun isBusyWithCallOrVoice(): Boolean {
-        if (app.calls.state.value.phase != CallPhase.IDLE) return true
+        // SOLOMON FORK (2026-11-29): AI-call busy check removed with the deleted calls module;
+        // AudioManager telephony modes below still suppress reading during real calls.
         if (app.liveVoice.state.value.active) return true
         val mode = audioManager?.mode ?: AudioManager.MODE_NORMAL
         return mode == AudioManager.MODE_IN_CALL ||
@@ -394,32 +395,32 @@ class SolNotificationVoiceReader(
         )
 
         private val FRIENDLY_APP_NAMES = mapOf(
-            "com.tencent.mm" to "微信",
+            "com.tencent.mm" to "WeChat",
             "com.tencent.mobileqq" to "QQ",
             "com.tencent.tim" to "TIM",
-            "com.tencent.wework" to "企业微信",
-            "com.alibaba.android.rimet" to "钉钉",
-            "com.ss.android.lark" to "飞书",
-            "com.android.mms" to "短信",
-            "com.google.android.apps.messaging" to "短信",
-            "com.samsung.android.messaging" to "短信",
-            "com.miui.mms" to "短信",
-            "com.huawei.message" to "短信",
-            "com.eg.android.AlipayGphone" to "支付宝",
-            "com.sankuai.meituan" to "美团",
-            "com.sankuai.meituan.takeoutnew" to "美团外卖",
-            "me.ele" to "饿了么",
-            "com.sdu.didi.psnger" to "滴滴出行",
-            "com.autonavi.minimap" to "高德地图",
-            "com.baidu.BaiduMap" to "百度地图",
-            "com.tencent.androidqqmail" to "QQ邮箱",
+            "com.tencent.wework" to "WeCom",
+            "com.alibaba.android.rimet" to "DingTalk",
+            "com.ss.android.lark" to "Lark",
+            "com.android.mms" to "SMS",
+            "com.google.android.apps.messaging" to "SMS",
+            "com.samsung.android.messaging" to "SMS",
+            "com.miui.mms" to "SMS",
+            "com.huawei.message" to "SMS",
+            "com.eg.android.AlipayGphone" to "Alipay",
+            "com.sankuai.meituan" to "Meituan",
+            "com.sankuai.meituan.takeoutnew" to "Meituan Takeout",
+            "me.ele" to "Ele.me",
+            "com.sdu.didi.psnger" to "DiDi",
+            "com.autonavi.minimap" to "Amap",
+            "com.baidu.BaiduMap" to "Baidu Maps",
+            "com.tencent.androidqqmail" to "QQ Mail",
             "com.google.android.gm" to "Gmail",
             "org.telegram.messenger" to "Telegram",
             "com.whatsapp" to "WhatsApp",
-            "com.jingdong.app.mall" to "京东",
-            "com.taobao.taobao" to "淘宝",
-            "com.sf.activity" to "顺丰",
-            "com.cainiao.wireless" to "菜鸟",
+            "com.jingdong.app.mall" to "JD.com",
+            "com.taobao.taobao" to "Taobao",
+            "com.sf.activity" to "SF Express",
+            "com.cainiao.wireless" to "Cainiao",
         )
 
         private val URL_REGEX = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
@@ -501,11 +502,11 @@ class SolNotificationVoiceReader(
 
             val safeApp = appLabel.trim()
             if (privateMode) {
-                val src = safeApp.ifBlank { "系统" }
+                val src = safeApp.ifBlank { "System" }
                 return if (cleanTitle.isNotBlank() && !cleanTitle.equals(safeApp, ignoreCase = true)) {
-                    "${src}收到来自${cleanTitle.take(24)}的新消息。"
+                    "${src} got a new message from ${cleanTitle.take(24)}."
                 } else {
-                    "${src}收到一条新通知。"
+                    "${src} got a new notification."
                 }
             }
 
@@ -514,8 +515,8 @@ class SolNotificationVoiceReader(
                     NATIONAL_ID_OR_CARD_REGEX.containsMatchIn(combined) ||
                     (SENSITIVE_PRIVACY_REGEX.containsMatchIn(combined) && SENSITIVE_DIGIT_REGEX.containsMatchIn(combined)))
             ) {
-                val src = safeApp.ifBlank { "系统" }
-                return "${src}收到一条验证码或隐私通知，已自动隐藏具体数字。"
+                val src = safeApp.ifBlank { "System" }
+                return "${src} got a verification code or private notification — the numbers were hidden automatically."
             }
 
             val messagePart = when {
@@ -526,7 +527,7 @@ class SolNotificationVoiceReader(
                 else -> "${cleanTitle}：${cleanBody}"
             }
             val full = if (safeApp.isNotBlank() && !messagePart.startsWith(safeApp)) {
-                "${safeApp}通知，${messagePart}"
+                "${safeApp} notification, ${messagePart}"
             } else {
                 messagePart
             }
@@ -534,7 +535,7 @@ class SolNotificationVoiceReader(
         }
 
         private fun cleanSpeechFragment(raw: String): String =
-            raw.replace(URL_REGEX, "链接")
+            raw.replace(URL_REGEX, "link")
                 .replace(COUNT_PREFIX_REGEX, "")
                 .replace(Regex("""[*#`_>\[\]()⚡✓✕▶•🔥🎉]"""), " ")
                 .replace(Regex("""\s+"""), " ")

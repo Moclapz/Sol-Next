@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.canvas.v8
 
@@ -12,7 +13,6 @@ import ai.sol.next.R
 import ai.sol.next.canvas.SolTab
 import ai.sol.next.canvas.rememberSolMarkdown
 import ai.sol.next.core.proactive.SolMagicCueEngine
-import ai.sol.next.os.SolOtaManager
 import ai.sol.next.ui.theme.SolShapes
 import ai.sol.next.ui.theme.SolTheme
 import ai.sol.next.ui.theme.SolType
@@ -527,9 +527,7 @@ internal fun DawnGlyph(kind: DawnGlyphKind, color: Color, size: Dp = 20.dp, modi
 @Composable
 fun SolDawnOrbitVoiceStage(
     voiceState: SolLiveVoiceEngine.VoiceState,
-    otaState: SolOtaManager.OtaState,
     virtualScreen: SolVirtualScreenStatus,
-    callActive: Boolean,
     taskPill: SolHomeTaskPill?,
     magicCue: SolMagicCueEngine.MagicCue?,
     onOpenMenu: () -> Unit,
@@ -542,9 +540,6 @@ fun SolDawnOrbitVoiceStage(
     onRetryVoice: () -> Unit,
     onDismissVoiceError: () -> Unit,
     onOpenVirtualScreen: () -> Unit,
-    onOpenCallCenter: () -> Unit,
-    onTriggerOtaUpgrade: () -> Unit,
-    onDismissOtaBanner: () -> Unit,
     onTapMagicCue: (SolMagicCueEngine.MagicCue) -> Unit,
     onDismissMagicCue: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -619,41 +614,10 @@ fun SolDawnOrbitVoiceStage(
         ) {
             // 2. Clean header — hides idle "虚拟屏就绪" to keep Dawn sky pure
             DawnHeaderBar(
-                callActive = callActive,
                 virtualActive = virtualScreen.active,
-                onOpenCallCenter = onOpenCallCenter,
                 onOpenVirtualScreen = onOpenVirtualScreen,
                 onOpenMenu = onOpenMenu,
             )
-
-            // Optional whisper-quiet OTA banner (tapping opens full Update Popup with Release Notes!)
-            val i18n = ai.sol.next.i18n.LocalSolStrings.current
-            AnimatedVisibility(
-                visible = otaState.shouldShowBanner && otaState.info != null,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
-            ) {
-                val upd = otaState.info
-                if (upd != null) {
-                    val readyLocal = !otaState.downloadedApkPath.isNullOrBlank()
-                    val speedSuffix = if (otaState.downloading && otaState.speedBytesPerSec > 0L) {
-                        " · ${ai.sol.next.i18n.SolI18n.formatSpeed(otaState.speedBytesPerSec)}"
-                    } else {
-                        ""
-                    }
-                    DawnFloatingPill(
-                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
-                        leading = { DawnDot(DawnTokens.Gold) },
-                        text = when {
-                            otaState.downloading -> String.format(java.util.Locale.US, i18n.otaBannerDownloading, upd.latestVersion, otaState.progressPct) + speedSuffix
-                            readyLocal -> String.format(java.util.Locale.US, i18n.otaBannerReady, upd.latestVersion)
-                            else -> String.format(java.util.Locale.US, i18n.otaBannerAvailable, upd.latestVersion)
-                        },
-                        onClick = onTriggerOtaUpgrade,
-                        onClose = if (otaState.downloading) null else onDismissOtaBanner,
-                    )
-                }
-            }
 
             // Live / recently-completed task status pill
             AnimatedVisibility(
@@ -794,9 +758,7 @@ private fun DawnSkyCanvas(
 
 @Composable
 private fun DawnHeaderBar(
-    callActive: Boolean,
     virtualActive: Boolean,
-    onOpenCallCenter: () -> Unit,
     onOpenVirtualScreen: () -> Unit,
     onOpenMenu: () -> Unit,
 ) {
@@ -820,10 +782,6 @@ private fun DawnHeaderBar(
         )
         Spacer(Modifier.weight(1f))
         val i18n = ai.sol.next.i18n.LocalSolStrings.current
-        if (callActive) {
-            DawnSkyChip(text = i18n.inCallChip, dot = DawnTokens.Green, onClick = onOpenCallCenter)
-            Spacer(Modifier.width(6.dp))
-        }
         if (virtualActive) {
             DawnSkyChip(text = i18n.virtualScreenActiveChip, dot = DawnTokens.Green, onClick = onOpenVirtualScreen)
             Spacer(Modifier.width(4.dp))
@@ -832,7 +790,7 @@ private fun DawnHeaderBar(
             Modifier
                 .size(48.dp)
                 .clip(CircleShape)
-                .dawnPressable(onClick = onOpenMenu, label = "打开菜单", pressedScale = 0.84f),
+                .dawnPressable(onClick = onOpenMenu, label = "Open menu", pressedScale = 0.84f),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(Modifier.size(22.dp)) {
@@ -975,7 +933,7 @@ private fun DawnContextOverlay(
             "error" -> DawnVoiceGuidancePill(
                 message = voiceState.errorMessage?.takeIf { it.isNotBlank() }
                     ?: voiceState.statusPrompt.takeIf { it.isNotBlank() && it != "说出你的指令" }
-                    ?: "暂时没听清，请再试一次",
+                    ?: "Didn't catch that — please try again",
                 needsApiKey = voiceState.needsApiKeyConfig,
                 onPrimary = if (voiceState.needsApiKeyConfig) onOpenModelSettings else onRetryVoice,
                 onDismiss = onDismissVoiceError,
@@ -1112,7 +1070,7 @@ internal fun DawnFloatingPill(
                 Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .dawnPressable(onClick = onClose, label = "关闭", pressedScale = 0.82f),
+                    .dawnPressable(onClick = onClose, label = "Close", pressedScale = 0.82f),
                 contentAlignment = Alignment.Center,
             ) {
                 Canvas(Modifier.size(10.dp)) {
@@ -1188,7 +1146,7 @@ private fun DawnVoiceGuidancePill(
             Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .dawnPressable(onClick = onDismiss, label = "关闭提示", pressedScale = 0.82f),
+                .dawnPressable(onClick = onDismiss, label = "Dismiss hint", pressedScale = 0.82f),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(Modifier.size(10.dp)) {
@@ -1293,7 +1251,7 @@ private fun DawnVoiceTranscriptCard(
                     Modifier
                         .size(28.dp)
                         .clip(CircleShape)
-                        .dawnPressable(onClick = onDismiss, label = "收起对话卡片", pressedScale = 0.85f),
+                        .dawnPressable(onClick = onDismiss, label = "Collapse chat card", pressedScale = 0.85f),
                     contentAlignment = Alignment.Center,
                 ) {
                     Canvas(Modifier.size(9.dp)) {
@@ -1321,7 +1279,7 @@ private fun DawnVoiceTranscriptCard(
                 if (prevUser.isNotBlank()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                         Text(
-                            "你",
+                            "You",
                             style = SolType.Micro.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
                             color = DawnTokens.Blue.copy(alpha = 0.8f),
                             modifier = Modifier
@@ -1362,7 +1320,7 @@ private fun DawnVoiceTranscriptCard(
             if (userText.isNotBlank()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                     Text(
-                        "你",
+                        "You",
                         style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
                         color = DawnTokens.Blue,
                         modifier = Modifier
@@ -1415,7 +1373,7 @@ private fun DawnVoiceTranscriptCard(
                             .background(DawnTokens.GoldSoft)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
-                    Text("正在组织回复…", style = SolType.Micro.copy(fontSize = 12.5.sp), color = DawnTokens.Ink3)
+                    Text("Composing a reply…", style = SolType.Micro.copy(fontSize = 12.5.sp), color = DawnTokens.Ink3)
                 }
             }
         }
@@ -1481,10 +1439,10 @@ private fun DawnOrbitVoiceDock(
     }
 
     val orbStateDesc = when {
-        isError -> "语音出错，轻点重试"
-        voiceState.canCommitRecording -> "正在聆听，轻点发送"
-        voiceState.active -> "实时语音对话中"
-        else -> "待命，轻点开始说话"
+        isError -> "Voice error — tap to retry"
+        voiceState.canCommitRecording -> "Listening — tap to send"
+        voiceState.active -> "Live voice chat in progress"
+        else -> "Ready — tap to start speaking"
     }
 
     Column(
@@ -1559,8 +1517,8 @@ private fun DawnOrbitVoiceDock(
                         .testTag("sol-dawn-duplex-btn")
                         .size(56.dp)
                         .clip(CircleShape)
-                        .semantics { stateDescription = if (activeDuplex) "已开启连续对话" else "未开启连续对话" }
-                        .dawnPressable(onClick = onToggleDuplex, label = "连续实时语音对话", pressedScale = 0.84f),
+                        .semantics { stateDescription = if (activeDuplex) "Continuous conversation on" else "Continuous conversation off" }
+                        .dawnPressable(onClick = onToggleDuplex, label = "Continuous realtime voice chat", pressedScale = 0.84f),
                     contentAlignment = Alignment.Center,
                 ) {
                     Canvas(Modifier.size(48.dp)) {
@@ -1610,7 +1568,7 @@ private fun DawnOrbitVoiceDock(
                                 dismissKeyboardAndClearFocus()
                                 onTapVoiceOrb()
                             },
-                            label = if (voiceState.canCommitRecording) "发送语音" else "实时语音指令",
+                            label = if (voiceState.canCommitRecording) "Send voice" else "Realtime voice command",
                             pressedScale = 0.88f,
                             strongHaptic = true,
                         ),
@@ -1728,7 +1686,7 @@ private fun DawnOrbitVoiceDock(
                         .testTag("sol-dawn-capability-btn")
                         .size(56.dp)
                         .clip(CircleShape)
-                        .dawnPressable(onClick = onOpenCapabilityGrid, label = "快捷中心", pressedScale = 0.84f),
+                        .dawnPressable(onClick = onOpenCapabilityGrid, label = "Quick center", pressedScale = 0.84f),
                     contentAlignment = Alignment.Center,
                 ) {
                     Canvas(Modifier.size(24.dp)) {
@@ -1754,12 +1712,12 @@ private fun DawnOrbitVoiceDock(
             voiceState.canCommitRecording && (voiceState.recordingSeconds > 0 || voiceState.tier == 2) -> {
                 val secs = voiceState.recordingSeconds.coerceAtLeast(0)
                 if (voiceState.partialUserText.isNotBlank()) {
-                    "正在聆听 ${secs / 60}:${(secs % 60).toString().padStart(2, '0')} · 轻点光球发送"
+                    "Listening ${secs / 60}:${(secs % 60).toString().padStart(2, '0')} · tap the orb to send"
                 } else {
-                    "正在聆听 ${secs / 60}:${(secs % 60).toString().padStart(2, '0')} · 说话即可识别"
+                    "Listening ${secs / 60}:${(secs % 60).toString().padStart(2, '0')} · just speak to be recognized"
                 }
             }
-            voiceState.canCommitRecording -> if (voiceState.partialUserText.isNotBlank()) "正在聆听 · 轻点光球发送" else "正在聆听 · 直接说出指令"
+            voiceState.canCommitRecording -> if (voiceState.partialUserText.isNotBlank()) "Listening · tap the orb to send" else "Listening · just say the command"
             isError -> i18n.retryBtn
             activeDuplex && voiceState.statusPrompt.isBlank() -> i18n.voicePromptIdle
             voiceState.statusPrompt.isBlank() || voiceState.statusPrompt == "说出你的指令" -> i18n.voicePromptIdle
@@ -1913,7 +1871,7 @@ private fun DawnOrbitVoiceDock(
                             Modifier
                                 .size(28.dp)
                                 .clip(CircleShape)
-                                .dawnPressable(onClick = { textDraft = "" }, label = "清空输入", pressedScale = 0.85f),
+                                .dawnPressable(onClick = { textDraft = "" }, label = "Clear input", pressedScale = 0.85f),
                             contentAlignment = Alignment.Center,
                         ) {
                             Canvas(Modifier.size(9.dp)) {
@@ -1932,7 +1890,7 @@ private fun DawnOrbitVoiceDock(
                             .dawnPressable(
                                 onClick = { submitNow() },
                                 enabled = canSend,
-                                label = "发送文字指令",
+                                label = "Send text command",
                                 pressedScale = 0.88f,
                                 strongHaptic = canSend,
                             ),
@@ -2074,14 +2032,12 @@ fun SolDawnCapabilitySheet(
     onRunPrompt: (String) -> Unit,
     currentAppName: String = "",
     activeRoutineCount: Int = 0,
-    onScreenTranslate: () -> Unit = { onRunPrompt("翻译当前屏幕") },
+    onScreenTranslate: () -> Unit = { onRunPrompt("Translate the current screen") },
     onOpenRoutines: () -> Unit = {},
     archivedReportCount: Int = 0,
-    pluginStatusSummary: String = "未连接",
+    pluginStatusSummary: String = "Not connected",
     onOpenReportArchive: () -> Unit = {},
     onOpenConnectorPlugins: () -> Unit = {},
-    frontierSummary: String = "蜂群 · 深度研究 · 树搜索 · MCP/A2A",
-    onOpenFrontierHub: () -> Unit = {},
 ) {
     val gameActive = vDisplayActive || isKnownGameLabel(currentAppName)
     val reduceMotion = SolTheme.reduceMotion
@@ -2115,68 +2071,12 @@ fun SolDawnCapabilitySheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Spotlight Singularity OS Command Center Card (`前沿智核 · 蜂群 / 深研 / 树搜索 / 技能工坊 / MCP / A2A / Titans / World Model`)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .dawnGlass(
-                        shape = RoundedCornerShape(20.dp),
-                        fill = Color(0xFFF3F8FF),
-                        borderColor = Color(0xFFBFD7FA),
-                        elevation = 4.dp,
-                    )
-                    .dawnPressable(
-                        onClick = {
-                            onDismiss()
-                            onOpenFrontierHub()
-                        },
-                        pressedScale = 0.96f,
-                        strongHaptic = true,
-                    )
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(11.dp),
-            ) {
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(DawnTokens.Blue),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    DawnGlyph(DawnGlyphKind.SPARK, Color.White, 21.dp)
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        "前沿智核 · Singularity OS",
-                        style = SolType.BodyStrong.copy(fontSize = 14.5.sp),
-                        color = DawnTokens.Ink,
-                    )
-                    Text(
-                        frontierSummary,
-                        style = SolType.Micro.copy(fontSize = 11.5.sp),
-                        color = DawnTokens.Blue,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Box(
-                    Modifier
-                        .clip(SolShapes.Pill)
-                        .background(DawnTokens.Blue)
-                        .padding(horizontal = 11.dp, vertical = 5.dp),
-                ) {
-                    Text("进入", style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
-                }
-            }
-
             data class Tile(val title: String, val sub: String, val glyph: DawnGlyphKind, val tint: Color, val bg: Color, val action: () -> Unit)
             val routineSub = if (activeRoutineCount > 0) "$activeRoutineCount · ${i18n.scheduledTasksSub}" else i18n.scheduledTasksSub
             val tiles = listOf(
                 Tile(i18n.tabTasks, i18n.tabTasksSub, DawnGlyphKind.TASKS, DawnTokens.Blue, DawnTokens.BlueSoft) { onOpenTab(SolTab.TASKS) },
-                Tile(i18n.tabCall, i18n.tabCallSub, DawnGlyphKind.CALL, DawnTokens.Green, DawnTokens.GreenSoft) { onOpenTab(SolTab.CALL) },
-                Tile("历史报告", if (archivedReportCount > 0) "已归档 $archivedReportCount 份" else "多轮报告检索", DawnGlyphKind.HISTORY, DawnTokens.Blue, DawnTokens.BlueSoft, onOpenReportArchive),
-                Tile("微信 · 飞书", pluginStatusSummary, DawnGlyphKind.SPARK, DawnTokens.Green, DawnTokens.GreenSoft, onOpenConnectorPlugins),
+                Tile("History reports", if (archivedReportCount > 0) "Archived $archivedReportCount reports" else "Multi-round report search", DawnGlyphKind.HISTORY, DawnTokens.Blue, DawnTokens.BlueSoft, onOpenReportArchive),
+                Tile("WeChat · Feishu", pluginStatusSummary, DawnGlyphKind.SPARK, DawnTokens.Green, DawnTokens.GreenSoft, onOpenConnectorPlugins),
                 Tile(i18n.screenTranslate, i18n.screenTranslateSub, DawnGlyphKind.TRANSLATE, DawnTokens.Blue, DawnTokens.BlueSoft, onScreenTranslate),
                 Tile(i18n.scheduledTasks, routineSub, DawnGlyphKind.CLOCK, DawnTokens.Amber, DawnTokens.GoldSoft, onOpenRoutines),
                 Tile(i18n.tabSettings, i18n.tabSettingsSub, DawnGlyphKind.SETTINGS, DawnTokens.Ink2, Color(0xFFEEF1F6)) { onOpenTab(SolTab.SETTINGS) },
@@ -2231,9 +2131,9 @@ fun SolDawnCapabilitySheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     DawnGlyph(DawnGlyphKind.SPARK, DawnTokens.Blue, 15.dp)
-                    Text("高频一键指令", style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Ink2)
+                    Text("Frequent one-tap commands", style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Ink2)
                     Spacer(Modifier.weight(1f))
-                    Text("点一下即刻自动执行", style = SolType.Micro.copy(fontSize = 11.sp), color = DawnTokens.Ink3)
+                    Text("Tap once to run automatically", style = SolType.Micro.copy(fontSize = 11.sp), color = DawnTokens.Ink3)
                 }
                 Row(
                     Modifier
@@ -2243,11 +2143,11 @@ fun SolDawnCapabilitySheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     listOf(
-                        "查电量和存储" to "帮我查一下电量和剩余存储空间",
-                        "切换深色模式" to "帮我切换深色模式",
-                        "打开蓝牙设置" to "打开蓝牙设置",
-                        "总结当前屏幕" to "总结当前屏幕重点",
-                        "淘宝比价搜好物" to "打开淘宝",
+                        "Check battery & storage" to "Check my battery and remaining storage",
+                        "Switch to dark mode" to "Switch me to dark mode",
+                        "Open Bluetooth settings" to "Open Bluetooth settings",
+                        "Summarize this screen" to "Summarize the key points on this screen",
+                        "Compare prices on Taobao" to "Open Taobao",
                     ).forEach { (label, prompt) ->
                         Text(
                             text = label,
@@ -2278,10 +2178,10 @@ fun SolDawnCapabilitySheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     DawnGlyph(DawnGlyphKind.GAMEPAD, DawnTokens.Ink2, 15.dp)
-                    Text("游戏直通舱", style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Ink2)
+                    Text("Game live hub", style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Ink2)
                     Spacer(Modifier.weight(1f))
                     Text(
-                        text = if (gameActive) "后台虚拟屏实时托管" else "默认后台独立屏运行",
+                        text = if (gameActive) "Live managed by background virtual display" else "Runs on a background virtual display by default",
                         style = SolType.Micro.copy(fontSize = 11.sp),
                         color = if (gameActive) DawnTokens.Green else DawnTokens.Ink3,
                     )
@@ -2303,7 +2203,7 @@ fun SolDawnCapabilitySheet(
                                 .dawnPressable(
                                     onClick = {
                                         onDismiss()
-                                        onRunPrompt("帮我实时操作并打通当前游戏")
+                                        onRunPrompt("Play the current game live for me and beat it")
                                     },
                                     pressedScale = 0.94f,
                                     strongHaptic = true,
@@ -2314,7 +2214,7 @@ fun SolDawnCapabilitySheet(
                         ) {
                             DawnPulsingDot(DawnTokens.Green, reduceMotion = reduceMotion)
                             Text(
-                                text = "当前游戏 · 实时托管",
+                                text = "Current game · live managed",
                                 style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
                                 color = DawnTokens.Green,
                                 maxLines = 1,
@@ -2322,11 +2222,11 @@ fun SolDawnCapabilitySheet(
                         }
                     }
                     val gameChips = listOf(
-                        Triple("金铲铲之战", DawnTokens.Gold, "帮我打开金铲铲之战并实时运营帮我吃鸡"),
-                        Triple("斗地主", DawnTokens.Amber, "帮我玩斗地主实时出牌获胜"),
-                        Triple("王者荣耀", DawnTokens.Blue, "帮我实时操控王者荣耀对局"),
-                        Triple("和平精英", DawnTokens.Green, "帮我实时玩和平精英"),
-                        Triple("当前游戏通关", DawnTokens.Ink2, "帮我实时操作并打通当前游戏"),
+                        Triple("Teamfight Tactics", DawnTokens.Gold, "Open Teamfight Tactics and play it live for me to win"),
+                        Triple("Dou Dizhu", DawnTokens.Amber, "Play Dou Dizhu live and win"),
+                        Triple("Honor of Kings", DawnTokens.Blue, "Play my Honor of Kings match live"),
+                        Triple("Game for Peace", DawnTokens.Green, "Play Game for Peace live for me"),
+                        Triple("Beat the current game", DawnTokens.Ink2, "Play the current game live for me and beat it"),
                     )
                     gameChips.forEach { (label, dotColor, prompt) ->
                         Row(
@@ -2359,13 +2259,13 @@ fun SolDawnCapabilitySheet(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("试试这样说", style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Ink2)
+                Text("Try saying", style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Ink2)
                 val quickPrompts = (
                     pinnedShortcuts.take(2).map { "★ ${it.take(10)}" to it } + listOf(
-                        "查看电量和存储" to "帮我查一下当前电量、剩余存储空间和内存状态",
-                        "总结当前页面" to "总结当前页面",
-                        "关掉烦人弹窗" to "检查当前屏幕是否有广告弹窗或升级提示，并帮我安全关闭",
-                        "打开深色模式" to "帮我打开系统深色模式",
+                        "Check battery & storage" to "Check my current battery, remaining storage and memory",
+                        "Summarize this page" to "Summarize this page",
+                        "Close annoying pop-ups" to "Check this screen for ad pop-ups or upgrade prompts and close them safely",
+                        "Turn on dark mode" to "Turn on the system dark mode",
                     )
                     ).take(4)
                 quickPrompts.chunked(2).forEach { row ->
@@ -2439,21 +2339,21 @@ fun SolDawnRoutinesSheet(
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("定时任务", style = SolType.Title.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Ink)
-                Text("按时自动执行 · 锁屏时自动转为一键提醒", style = SolType.Micro.copy(fontSize = 11.5.sp), color = DawnTokens.Ink3)
+                Text("Scheduled tasks", style = SolType.Title.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Ink)
+                Text("Runs automatically on schedule · becomes a one-tap reminder on the lock screen", style = SolType.Micro.copy(fontSize = 11.5.sp), color = DawnTokens.Ink3)
             }
             Row(
                 Modifier
                     .heightIn(min = 48.dp)
                     .clip(SolShapes.Pill)
                     .background(DawnTokens.Blue)
-                    .dawnPressable(onClick = { createDialogOpen = true }, label = "新建定时任务", pressedScale = 0.94f, strongHaptic = true)
+                    .dawnPressable(onClick = { createDialogOpen = true }, label = "New scheduled task", pressedScale = 0.94f, strongHaptic = true)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 DawnGlyph(DawnGlyphKind.PLUS, Color.White, 12.dp)
-                Text("新建", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+                Text("New", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
             }
         }
 
@@ -2468,9 +2368,9 @@ fun SolDawnRoutinesSheet(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text("还没有定时自动任务", style = SolType.BodyStrong.copy(fontSize = 14.5.sp), color = DawnTokens.Ink)
+                Text("No scheduled tasks yet", style = SolType.BodyStrong.copy(fontSize = 14.5.sp), color = DawnTokens.Ink)
                 Text(
-                    "点击右上角「+ 新建」，或直接对 Sol 说“每天早上8点帮我查电量”。",
+                    "Tap “+ New” at the top right, or just tell Sol “Check my battery every morning at 8”.",
                     style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 18.sp),
                     color = DawnTokens.Ink3,
                     textAlign = TextAlign.Center,
@@ -2519,7 +2419,7 @@ fun SolDawnRoutinesSheet(
                                     .padding(horizontal = 8.dp, vertical = 3.dp),
                             ) {
                                 Text(
-                                    text = if (routine.repeatDaily) "每天" else "单次",
+                                    text = if (routine.repeatDaily) "Daily" else "Once",
                                     style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
                                     color = if (routine.repeatDaily) DawnTokens.Blue else DawnTokens.Ink2,
                                 )
@@ -2555,7 +2455,7 @@ fun SolDawnRoutinesSheet(
                             )
                             if (routine.lastSummary.isNotBlank()) {
                                 Text(
-                                    text = "上次：${routine.lastSummary}",
+                                    text = "Last: ${routine.lastSummary}",
                                     style = SolType.Micro.copy(fontSize = 11.sp),
                                     color = DawnTokens.Green,
                                     maxLines = 1,
@@ -2576,13 +2476,13 @@ fun SolDawnRoutinesSheet(
                                     .background(DawnTokens.BlueSoft)
                                     .dawnPressable(
                                         onClick = { onRunRoutineNow(routine) },
-                                        label = "立即运行${routine.title}",
+                                        label = "Run ${routine.title} now",
                                         pressedScale = 0.94f,
                                     )
                                     .padding(horizontal = 16.dp, vertical = 10.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("运行", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Blue)
+                                Text("Run", style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = DawnTokens.Blue)
                             }
                             Spacer(Modifier.weight(1f))
                             Box(
@@ -2592,7 +2492,7 @@ fun SolDawnRoutinesSheet(
                                     .background(Color(0xFFF4F6FA))
                                     .dawnPressable(
                                         onClick = { onDeleteRoutine(routine.id) },
-                                        label = "删除${routine.title}",
+                                        label = "Delete ${routine.title}",
                                         pressedScale = 0.88f,
                                     ),
                                 contentAlignment = Alignment.Center,
@@ -2610,7 +2510,7 @@ fun SolDawnRoutinesSheet(
         }
 
         Text(
-            text = "端侧 AES-256 加密保存 · 拒绝支付、转账、删除或卸载类高风险自动指令",
+            text = "Saved on-device with AES-256 encryption · refuses high-risk automatic commands like payments, transfers, deletions or uninstalls",
             style = SolType.Micro.copy(fontSize = 11.sp),
             color = DawnTokens.Ink3,
         )
@@ -2634,10 +2534,10 @@ fun SolDawnRoutinesSheet(
         }
 
         DawnDialog(
-            title = "新建定时任务",
-            subtitle = "设置执行时间与自然语言目标，到点自动运行",
+            title = "New scheduled task",
+            subtitle = "Set a time and a plain-language goal — it runs automatically when due",
             onDismiss = { createDialogOpen = false },
-            confirmText = "保存并启用",
+            confirmText = "Save & enable",
             onConfirm = ::submitCreate,
         ) {
             DawnTextField(
@@ -2646,7 +2546,7 @@ fun SolDawnRoutinesSheet(
                     title = it
                     errorText = null
                 },
-                label = "任务名称（可选，如 早安电量简报）",
+                label = "Task name (optional, e.g. Morning battery briefing)",
                 imeAction = ImeAction.Next,
             )
             DawnTextField(
@@ -2655,7 +2555,7 @@ fun SolDawnRoutinesSheet(
                     prompt = it
                     errorText = null
                 },
-                label = "要自动执行的内容（必填）",
+                label = "What to run automatically (required)",
                 singleLine = false,
                 maxLines = 3,
                 errorText = errorText,
@@ -2739,9 +2639,9 @@ fun SolDawnRoutinesSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("每天重复执行", style = SolType.Body.copy(fontSize = 14.sp), color = DawnTokens.Ink)
+                    Text("Repeat daily", style = SolType.Body.copy(fontSize = 14.sp), color = DawnTokens.Ink)
                     Text(
-                        if (repeatDaily) "每天同一时间自动触发" else "仅执行一次后自动关闭",
+                        if (repeatDaily) "Triggers at the same time every day" else "Runs once, then turns itself off",
                         style = SolType.Micro.copy(fontSize = 11.sp),
                         color = DawnTokens.Ink3,
                     )
@@ -2788,7 +2688,7 @@ internal fun DawnDialog(
     onConfirm: (() -> Unit)? = null,
     confirmEnabled: Boolean = true,
     confirmColor: Color = DawnTokens.Blue,
-    dismissText: String? = "取消",
+    dismissText: String? = "Cancel",
     secondaryActionText: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
     subtitle: String? = null,
@@ -2961,7 +2861,7 @@ internal fun DawnTextField(
                             .clip(CircleShape)
                             .dawnPressable(
                                 onClick = { revealed = !revealed },
-                                label = if (revealed) "隐藏密钥" else "显示密钥",
+                                label = if (revealed) "Hide key" else "Show key",
                                 pressedScale = 0.86f,
                             ),
                         contentAlignment = Alignment.Center,

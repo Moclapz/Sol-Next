@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.canvas.v8
 
@@ -314,8 +315,8 @@ fun SolDawnTaskExecutionScreen(
     val pctText = "${(animatedProgress * 100).toInt()}%"
     val progressStepLabel = when {
         !isRunning && !isStopped && displayError.isNullOrBlank() && displayReply.isNotBlank() -> "$totalPhases / $totalPhases"
-        isStopped -> "已停在第 $currentStepNum / $totalPhases 步"
-        isRunning -> "第 $currentStepNum / $totalPhases 步"
+        isStopped -> "Stopped at step $currentStepNum / $totalPhases"
+        isRunning -> "Step $currentStepNum / $totalPhases"
         else -> "$completedPhases / $totalPhases"
     }
 
@@ -384,7 +385,7 @@ fun SolDawnTaskExecutionScreen(
                     Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .dawnPressable(onClick = onBackToHome, label = "返回语音主屏", pressedScale = 0.86f),
+                        .dawnPressable(onClick = onBackToHome, label = "Back to voice home", pressedScale = 0.86f),
                     contentAlignment = Alignment.Center,
                 ) {
                     DawnBackChevron(color = DawnInk)
@@ -404,7 +405,7 @@ fun SolDawnTaskExecutionScreen(
                         Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .dawnPressable(onClick = { menuExpanded = true }, label = "更多操作", pressedScale = 0.86f),
+                            .dawnPressable(onClick = { menuExpanded = true }, label = "More actions", pressedScale = 0.86f),
                         contentAlignment = Alignment.Center,
                     ) {
                         DawnMoreDots(color = DawnInk)
@@ -419,7 +420,7 @@ fun SolDawnTaskExecutionScreen(
                     ) {
                         if (isRunning) {
                             DropdownMenuItem(
-                                text = { Text("停止当前任务", style = SolType.Body.copy(fontSize = 14.5.sp), color = DawnTokens.Red) },
+                                text = { Text("Stop current task", style = SolType.Body.copy(fontSize = 14.5.sp), color = DawnTokens.Red) },
                                 onClick = {
                                     menuExpanded = false
                                     onStopTask()
@@ -428,7 +429,7 @@ fun SolDawnTaskExecutionScreen(
                         }
                         if (hasTask) {
                             DropdownMenuItem(
-                                text = { Text(if (isPinned) "取消常用" else "存为常用", style = SolType.Body.copy(fontSize = 14.5.sp), color = DawnInk) },
+                                text = { Text(if (isPinned) "Remove from favorites" else "Save as favorite", style = SolType.Body.copy(fontSize = 14.5.sp), color = DawnInk) },
                                 onClick = {
                                     menuExpanded = false
                                     onTogglePinShortcut(displayIntent)
@@ -438,7 +439,7 @@ fun SolDawnTaskExecutionScreen(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    if (archivedReportCount > 0) "历史任务报告档案 ($archivedReportCount)" else "历史任务报告档案",
+                                    if (archivedReportCount > 0) "Task report archive ($archivedReportCount)" else "Task report archive",
                                     style = SolType.Body.copy(fontSize = 14.5.sp),
                                     color = DawnRoyalBlue,
                                 )
@@ -450,7 +451,7 @@ fun SolDawnTaskExecutionScreen(
                         )
                         if (persistedTurns.size >= 2) {
                             DropdownMenuItem(
-                                text = { Text("汇总本会话全部轮次报告", style = SolType.Body.copy(fontSize = 14.5.sp), color = DawnInk) },
+                                text = { Text("Summarize all rounds in this session", style = SolType.Body.copy(fontSize = 14.5.sp), color = DawnInk) },
                                 onClick = {
                                     menuExpanded = false
                                     onMergeThreadReports()
@@ -459,7 +460,7 @@ fun SolDawnTaskExecutionScreen(
                         }
                         if (vDisplayActive || virtualScreen.active) {
                             DropdownMenuItem(
-                                text = { Text("打开悬浮操控窗", style = SolType.Body.copy(fontSize = 14.5.sp), color = DawnInk) },
+                                text = { Text("Open floating control window", style = SolType.Body.copy(fontSize = 14.5.sp), color = DawnInk) },
                                 onClick = {
                                     menuExpanded = false
                                     onExpandVirtualPhone()
@@ -469,7 +470,7 @@ fun SolDawnTaskExecutionScreen(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    if (keepScreenOn) "任务常亮屏：已开启" else "任务常亮屏：已关闭",
+                                    if (keepScreenOn) "Keep screen on during tasks: On" else "Keep screen on during tasks: Off",
                                     style = SolType.Body.copy(fontSize = 14.5.sp),
                                     color = if (keepScreenOn) DawnRoyalBlue else DawnInk,
                                 )
@@ -482,7 +483,7 @@ fun SolDawnTaskExecutionScreen(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    if (touchGuard) "防误触保护：已开启" else "防误触保护：已关闭",
+                                    if (touchGuard) "Touch guard: On" else "Touch guard: Off",
                                     style = SolType.Body.copy(fontSize = 14.5.sp),
                                     color = if (touchGuard) DawnRoyalBlue else DawnInk,
                                 )
@@ -493,7 +494,7 @@ fun SolDawnTaskExecutionScreen(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("返回首页", style = SolType.Body.copy(fontSize = 14.5.sp), color = DawnInk) },
+                            text = { Text("Back to home", style = SolType.Body.copy(fontSize = 14.5.sp), color = DawnInk) },
                             onClick = {
                                 menuExpanded = false
                                 onBackToHome()
@@ -584,7 +585,7 @@ fun SolDawnTaskExecutionScreen(
                                             .padding(horizontal = 12.dp, vertical = 7.dp),
                                     ) {
                                         Text(
-                                            text = if (idx == persistedTurns.lastIndex) "第 $roundNum 轮 · 最新" else "第 $roundNum 轮",
+                                            text = if (idx == persistedTurns.lastIndex) "Round $roundNum · latest" else "Round $roundNum",
                                             style = SolType.Micro.copy(
                                                 fontSize = 12.sp,
                                                 fontWeight = if (isCurrentSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -603,7 +604,7 @@ fun SolDawnTaskExecutionScreen(
                                         .padding(horizontal = 12.dp, vertical = 7.dp),
                                 ) {
                                     Text(
-                                        text = if (archivedReportCount > 0) "全部报告 ($archivedReportCount)" else "报告档案",
+                                        text = if (archivedReportCount > 0) "All reports ($archivedReportCount)" else "Report archive",
                                         style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
                                         color = DawnRoyalBlue,
                                     )
@@ -646,10 +647,10 @@ fun SolDawnTaskExecutionScreen(
                                     )
                                     val subLine = when {
                                         isRunning -> cleanStatusHint(activeTurn?.statusHint)
-                                        isStopped -> "已手动停止 · 可随时重新执行"
+                                        isStopped -> "Stopped manually · re-run any time"
                                         displayTotalMs != null && displayTotalMs > 0 ->
-                                            "自动规划 · 精准完成 · 耗时 ${String.format(Locale.US, "%.1fs", displayTotalMs / 1000.0)}"
-                                        else -> "理解目标 · 自动执行 · 核验结果"
+                                            "Auto-planned · precisely done · took ${String.format(Locale.US, "%.1fs", displayTotalMs / 1000.0)}"
+                                        else -> "Understand the goal · run it · verify the result"
                                     }
                                     Text(
                                         text = subLine,
@@ -785,7 +786,7 @@ fun SolDawnTaskExecutionScreen(
                                         text = when {
                                             !displayError.isNullOrBlank() -> i18nRep.taskErrorTitle
                                             isStopped -> i18nRep.taskStoppedTitle
-                                            viewingHistoricalRound -> "第 $selectedRoundIndex 轮历史报告"
+                                            viewingHistoricalRound -> "Round $selectedRoundIndex history report"
                                             isPartialReport -> i18nRep.statusPartial
                                             else -> i18nRep.taskReport
                                         },
@@ -795,7 +796,7 @@ fun SolDawnTaskExecutionScreen(
                                     )
                                     if (!isRunning && displayError.isNullOrBlank() && !isStopped) {
                                         Text(
-                                            text = if (isPartialReport) "可接着往下查" else "执行结果已生成",
+                                            text = if (isPartialReport) "Can keep digging" else "Result generated",
                                             style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
                                             color = if (isPartialReport) DawnAmber else DawnEmerald,
                                             modifier = Modifier
@@ -829,7 +830,7 @@ fun SolDawnTaskExecutionScreen(
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Text(
-                                                if (needsKey) "去配置 API" else "从中断处继续",
+                                                if (needsKey) "Set up an API key" else "Resume from where it stopped",
                                                 style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
                                                 color = Color.White,
                                             )
@@ -837,7 +838,7 @@ fun SolDawnTaskExecutionScreen(
                                     }
                                     isStopped -> {
                                         Text(
-                                            text = "本次任务已手动停止。",
+                                            text = "This task was stopped manually.",
                                             style = SolType.Body.copy(fontSize = 14.sp),
                                             color = DawnInk2,
                                         )
@@ -854,7 +855,7 @@ fun SolDawnTaskExecutionScreen(
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Text(
-                                                "重新执行",
+                                                "Re-run",
                                                 style = SolType.Micro.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
                                                 color = Color.White,
                                             )
@@ -884,7 +885,7 @@ fun SolDawnTaskExecutionScreen(
                                             ) {
                                                 if (isPartialReport && displayIntent.isNotBlank()) {
                                                     Text(
-                                                        "继续执行",
+                                                        "Continue",
                                                         style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                                         color = Color.White,
                                                         modifier = Modifier
@@ -899,14 +900,14 @@ fun SolDawnTaskExecutionScreen(
                                                 }
                                                 if (onEditCurrentReport != null && displayTurnId.isNotBlank()) {
                                                     Text(
-                                                        "编辑 / AI改写",
+                                                        "Edit / AI rewrite",
                                                         style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                                         color = DawnRoyalBlue,
                                                         modifier = Modifier
                                                             .clip(SolShapes.Pill)
                                                             .background(DawnRoyalBlueSoft)
                                                             .dawnPressable(
-                                                                onClick = { onEditCurrentReport(displayTurnId, displayIntent.ifBlank { "任务报告" }, displayReply) },
+                                                                onClick = { onEditCurrentReport(displayTurnId, displayIntent.ifBlank { "Task report" }, displayReply) },
                                                                 pressedScale = 0.93f,
                                                             )
                                                             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -914,7 +915,7 @@ fun SolDawnTaskExecutionScreen(
                                                 }
                                                 if (onExportCurrentReport != null) {
                                                     Text(
-                                                        "导出 / 分享",
+                                                        "Export / share",
                                                         style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                                         color = DawnEmerald,
                                                         modifier = Modifier
@@ -924,7 +925,7 @@ fun SolDawnTaskExecutionScreen(
                                                                 onClick = {
                                                                     onExportCurrentReport(
                                                                         displayTurnId,
-                                                                        displayIntent.ifBlank { "Sol Next 任务报告" },
+                                                                        displayIntent.ifBlank { "Sol Next task report" },
                                                                         displayReply,
                                                                         selectedRoundIndex.coerceAtLeast(1),
                                                                     )
@@ -936,7 +937,7 @@ fun SolDawnTaskExecutionScreen(
                                                 }
                                                 if (onSaveAsTeachRepeatMacro != null && displayIntent.isNotBlank()) {
                                                     Text(
-                                                        "存为技能",
+                                                        "Save as skill",
                                                         style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                                         color = DawnRoyalBlue,
                                                         modifier = Modifier
@@ -957,7 +958,7 @@ fun SolDawnTaskExecutionScreen(
                                                 }
                                                 if (onScheduleTaskAsRoutine != null && displayIntent.isNotBlank()) {
                                                     Text(
-                                                        "设为定时",
+                                                        "Schedule it",
                                                         style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                                         color = DawnAmber,
                                                         modifier = Modifier
@@ -977,7 +978,7 @@ fun SolDawnTaskExecutionScreen(
                                                 }
                                                 if (persistedTurns.size >= 2) {
                                                     Text(
-                                                        "汇总全部轮次",
+                                                        "Summarize all rounds",
                                                         style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                                         color = Color.White,
                                                         modifier = Modifier
@@ -991,7 +992,7 @@ fun SolDawnTaskExecutionScreen(
                                                     )
                                                 }
                                                 Text(
-                                                    "复制报告",
+                                                    "Copy report",
                                                     style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                                                     color = DawnInk2,
                                                     modifier = Modifier
@@ -1004,7 +1005,7 @@ fun SolDawnTaskExecutionScreen(
                                                         .padding(horizontal = 12.dp, vertical = 6.dp),
                                                 )
                                                 Text(
-                                                    "语音朗读",
+                                                    "Read aloud",
                                                     style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                                                     color = DawnRoyalBlue,
                                                     modifier = Modifier
@@ -1018,14 +1019,14 @@ fun SolDawnTaskExecutionScreen(
                                                 )
                                                 if (onPushToFeishu != null) {
                                                     Text(
-                                                        "推到飞书",
+                                                        "Push to Feishu",
                                                         style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                                         color = Color(0xFF1F5BD8),
                                                         modifier = Modifier
                                                             .clip(SolShapes.Pill)
                                                             .background(Color(0xFFE8F1FE))
                                                             .dawnPressable(
-                                                                onClick = { onPushToFeishu(displayIntent.ifBlank { "Sol Next 任务报告" }, displayReply) },
+                                                                onClick = { onPushToFeishu(displayIntent.ifBlank { "Sol Next task report" }, displayReply) },
                                                                 pressedScale = 0.93f,
                                                             )
                                                             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1033,14 +1034,14 @@ fun SolDawnTaskExecutionScreen(
                                                 }
                                                 if (onPushToWechat != null) {
                                                     Text(
-                                                        "发到微信",
+                                                        "Send to WeChat",
                                                         style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                                         color = DawnEmerald,
                                                         modifier = Modifier
                                                             .clip(SolShapes.Pill)
                                                             .background(DawnEmeraldSoft)
                                                             .dawnPressable(
-                                                                onClick = { onPushToWechat(displayIntent.ifBlank { "Sol Next 任务报告" }, displayReply) },
+                                                                onClick = { onPushToWechat(displayIntent.ifBlank { "Sol Next task report" }, displayReply) },
                                                                 pressedScale = 0.93f,
                                                             )
                                                             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1048,7 +1049,7 @@ fun SolDawnTaskExecutionScreen(
                                                 }
                                                 if (displayIntent.isNotBlank()) {
                                                     Text(
-                                                        if (isPinned) "已存常用" else "存为常用",
+                                                        if (isPinned) "Saved as favorite" else "Save as favorite",
                                                         style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                                                         color = if (isPinned) DawnEmerald else DawnInk2,
                                                         modifier = Modifier
@@ -1063,14 +1064,14 @@ fun SolDawnTaskExecutionScreen(
                                                 }
                                                 if (onDeleteCurrentReport != null && displayTurnId.isNotBlank()) {
                                                     Text(
-                                                        "删除档案",
+                                                        "Delete archive",
                                                         style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                                                         color = DawnTokens.Red,
                                                         modifier = Modifier
                                                             .clip(SolShapes.Pill)
                                                             .background(DawnTokens.RedSoft)
                                                             .dawnPressable(
-                                                                onClick = { onDeleteCurrentReport(displayTurnId, displayIntent.ifBlank { "当前报告" }) },
+                                                                onClick = { onDeleteCurrentReport(displayTurnId, displayIntent.ifBlank { "Current report" }) },
                                                                 pressedScale = 0.93f,
                                                             )
                                                             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1118,13 +1119,13 @@ fun SolDawnTaskExecutionScreen(
                             ) {
                                 DawnMiniClockDot(color = DawnRoyalBlue)
                                 Text(
-                                    text = if (isRunning) "执行步骤" else "执行步骤（共 ${rawHumanSteps.size.coerceAtLeast(phases.size)} 步）",
+                                    text = if (isRunning) "Execution steps" else "Execution steps (${rawHumanSteps.size.coerceAtLeast(phases.size)} total)",
                                     style = SolType.BodyStrong.copy(fontSize = 13.5.sp),
                                     color = DawnInk,
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
-                                    text = if (stepsExpanded) "收起 ▴" else "展开详情 ▾",
+                                    text = if (stepsExpanded) "Collapse ▴" else "Expand details ▾",
                                     style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
                                     color = DawnRoyalBlue,
                                 )
@@ -1222,7 +1223,7 @@ fun SolDawnTaskExecutionScreen(
                     item(key = "timeline_section") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "执行时间线",
+                                text = "Execution timeline",
                                 style = SolType.BodyStrong.copy(fontSize = 13.5.sp),
                                 color = DawnInk,
                                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -1330,7 +1331,7 @@ fun SolDawnTaskExecutionScreen(
                                 text = voiceState.partialUserText.ifBlank {
                                     voiceState.errorMessage?.takeIf { it.isNotBlank() }
                                         ?: voiceState.statusPrompt.ifBlank {
-                                            if (isRunning) "请直接说出需要调整的要求…" else "请说出下一步操作指令…"
+                                            if (isRunning) "Say what to adjust…" else "Say the next instruction…"
                                         }
                                 },
                                 style = SolType.Caption.copy(fontSize = 13.sp),
@@ -1340,7 +1341,7 @@ fun SolDawnTaskExecutionScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                text = if (voiceState.canCommitRecording && voiceState.partialUserText.isNotBlank()) "发送" else "停止",
+                                text = if (voiceState.canCommitRecording && voiceState.partialUserText.isNotBlank()) "Send" else "Stop",
                                 style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                 color = DawnRoyalBlue,
                                 modifier = Modifier
@@ -1378,7 +1379,7 @@ fun SolDawnTaskExecutionScreen(
                                         dismissIme()
                                         onStartVoiceSteer()
                                     },
-                                    label = "语音指令",
+                                    label = "Voice command",
                                     pressedScale = 0.94f,
                                     strongHaptic = true,
                                 )
@@ -1389,10 +1390,10 @@ fun SolDawnTaskExecutionScreen(
                             DawnGlyph(DawnGlyphKind.MIC, if (voiceActive) Color.White else DawnRoyalBlue, 16.dp)
                             Text(
                                 text = when {
-                                    voiceState.canCommitRecording && voiceState.partialUserText.isNotBlank() -> "发送"
-                                    voiceActive -> "聆听中"
-                                    isRunning -> "语音调整"
-                                    else -> "继续说"
+                                    voiceState.canCommitRecording && voiceState.partialUserText.isNotBlank() -> "Send"
+                                    voiceActive -> "Listening"
+                                    isRunning -> "Voice adjust"
+                                    else -> "Keep talking"
                                 },
                                 style = SolType.Micro.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                                 color = if (voiceActive) Color.White else DawnRoyalBlue,
@@ -1413,7 +1414,7 @@ fun SolDawnTaskExecutionScreen(
                             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                                 if (followUpInput.isEmpty()) {
                                     Text(
-                                        text = if (isRunning) "输入实时调整要求…" else "输入下一步指令（如：找个卖5090的商家）",
+                                        text = if (isRunning) "Type a live adjustment…" else "Type the next instruction (e.g. find a shop selling a 5090)",
                                         style = SolType.Body.copy(fontSize = 13.5.sp),
                                         color = DawnInk3,
                                         maxLines = 1,
@@ -1436,7 +1437,7 @@ fun SolDawnTaskExecutionScreen(
                                     Modifier
                                         .size(26.dp)
                                         .clip(CircleShape)
-                                        .dawnPressable(onClick = { followUpInput = "" }, label = "清空输入", pressedScale = 0.85f),
+                                        .dawnPressable(onClick = { followUpInput = "" }, label = "Clear input", pressedScale = 0.85f),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Canvas(Modifier.size(8.dp)) {
@@ -1454,7 +1455,7 @@ fun SolDawnTaskExecutionScreen(
                                     .dawnPressable(
                                         onClick = { submitFollowUp() },
                                         enabled = canSend,
-                                        label = "发送指令",
+                                        label = "Send command",
                                         pressedScale = 0.88f,
                                         strongHaptic = canSend,
                                     ),
@@ -1474,7 +1475,7 @@ fun SolDawnTaskExecutionScreen(
                                     .padding(horizontal = 16.dp, vertical = 11.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("停止", style = SolType.BodyStrong.copy(fontSize = 13.5.sp), color = DawnTokens.Red)
+                                Text("Stop", style = SolType.BodyStrong.copy(fontSize = 13.5.sp), color = DawnTokens.Red)
                             }
                         }
                     }
@@ -1542,9 +1543,9 @@ private fun DawnInlineVirtualScreenCard(
                     }
                     Text(
                         text = when {
-                            status.active -> "虚拟屏运行中 · 不打扰主屏"
-                            status.ready -> "虚拟屏已就绪"
-                            else -> "主屏执行"
+                            status.active -> "Virtual display running · main screen undisturbed"
+                            status.ready -> "Virtual display ready"
+                            else -> "Running on main screen"
                         },
                         style = SolType.BodyStrong.copy(fontSize = 13.5.sp),
                         color = DawnInk,
@@ -1553,10 +1554,10 @@ private fun DawnInlineVirtualScreenCard(
                 }
                 Text(
                     text = when {
-                        status.active && localizedApp.isNotBlank() -> "当前应用：$localizedApp"
-                        status.active -> "任务正在后台独立屏幕中操作"
-                        status.ready -> if (taskRunning) "本次任务在主屏执行" else "下个任务将默认在后台虚拟屏执行"
-                        else -> "未连接虚拟屏，可在 设置 › 权限管理 开启"
+                        status.active && localizedApp.isNotBlank() -> "Current app: $localizedApp"
+                        status.active -> "Task running on a separate background screen"
+                        status.ready -> if (taskRunning) "This task runs on the main screen" else "Next task defaults to the background virtual display"
+                        else -> "Virtual display not connected — enable it in Settings › Permissions"
                     },
                     style = SolType.Micro.copy(fontSize = 11.5.sp),
                     color = DawnInk2,
@@ -1575,9 +1576,9 @@ private fun DawnInlineVirtualScreenCard(
                 ) {
                     Text(
                         text = when {
-                            status.active && expanded -> "收起预览"
-                            status.active -> "实时画面"
-                            else -> "启动"
+                            status.active && expanded -> "Collapse preview"
+                            status.active -> "Live view"
+                            else -> "Start"
                         },
                         style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                         color = DawnRoyalBlue,
@@ -1607,7 +1608,7 @@ private fun DawnInlineVirtualScreenCard(
                     if (frame != null) {
                         Image(
                             bitmap = frame,
-                            contentDescription = "后台独立虚拟屏实时画面",
+                            contentDescription = "Background virtual display live view",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1615,7 +1616,7 @@ private fun DawnInlineVirtualScreenCard(
                         )
                     } else {
                         Text(
-                            text = "正在同步虚拟屏实时画面…",
+                            text = "Syncing the virtual display live view…",
                             style = SolType.Micro.copy(fontSize = 12.sp),
                             color = DawnInk3,
                         )
@@ -1635,7 +1636,7 @@ private fun DawnInlineVirtualScreenCard(
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("展开全屏操控", style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+                        Text("Expand to full-screen control", style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
                     }
                     Box(
                         Modifier
@@ -1647,7 +1648,7 @@ private fun DawnInlineVirtualScreenCard(
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("切到主屏", style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium), color = DawnInk)
+                        Text("Switch to main screen", style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium), color = DawnInk)
                     }
                 }
             }
@@ -1813,10 +1814,10 @@ private fun DawnLightGenUiCard(
                                     val local = SolSessionHub.parseLocalGenUiAction(
                                         actionPrompt = act.prompt,
                                         fallbackContent = compiledPayload,
-                                        defaultKey = cleanTitle.ifBlank { "屏幕要点" }.take(18),
+                                        defaultKey = cleanTitle.ifBlank { "Screen highlights" }.take(18),
                                     )
                                     if (local != null) {
-                                        localFeedback = onLocalAction(local) ?: "已执行"
+                                        localFeedback = onLocalAction(local) ?: "Done"
                                     } else {
                                         onPickPrompt(act.prompt)
                                     }
@@ -1932,12 +1933,12 @@ private fun formatClock(ms: Long): String =
 
 private fun cleanStatusHint(hint: String?): String {
     val raw = hint?.trim().orEmpty()
-    if (raw.isBlank()) return "理解目标 · 自动执行 · 核验结果"
+    if (raw.isBlank()) return "Understand the goal · run it · verify the result"
     return when {
-        raw.contains("视觉感知") || raw.contains("截屏") -> "正在查看当前界面…"
-        raw.contains("DeepSeek", true) || raw.contains("调度") || raw.contains("推演") -> "正在规划下一步…"
-        raw.contains("System-0", true) || raw.contains("思行并发") || raw.contains("多模态闭环") -> "正在执行任务…"
-        Regex("""\(\d+\s*ms\)""").containsMatchIn(raw) -> raw.replace(Regex("""\s*\(\d+\s*ms\)"""), "").ifBlank { "正在执行任务…" }
+        raw.contains("视觉感知") || raw.contains("截屏") -> "Looking at the current screen…"
+        raw.contains("DeepSeek", true) || raw.contains("调度") || raw.contains("推演") -> "Planning the next step…"
+        raw.contains("System-0", true) || raw.contains("思行并发") || raw.contains("多模态闭环") -> "Running the task…"
+        Regex("""\(\d+\s*ms\)""").containsMatchIn(raw) -> raw.replace(Regex("""\s*\(\d+\s*ms\)"""), "").ifBlank { "Running the task…" }
         else -> raw
     }
 }
@@ -1946,15 +1947,15 @@ internal fun localizeAppLabel(raw: String): String {
     val clean = raw.trim().substringBefore('/')
     if (clean.isBlank()) return ""
     return when {
-        clean.equals("Settings", true) || clean.equals("SubSettings", true) || clean.contains("android.settings", true) -> "系统设置"
-        clean.equals("WeChat", true) || clean.contains("tencent.mm", true) -> "微信"
-        clean.contains("jkchess", true) -> "金铲铲之战"
-        clean.contains("tmgp.sgame", true) -> "王者荣耀"
-        clean.contains("tmgp.pubgmhd", true) -> "和平精英"
-        clean.contains("alipay", true) -> "支付宝"
-        clean.contains("taobao", true) -> "淘宝"
-        clean.contains("meituan", true) -> "美团"
-        clean.contains("launcher", true) -> "桌面"
+        clean.equals("Settings", true) || clean.equals("SubSettings", true) || clean.contains("android.settings", true) -> "System settings"
+        clean.equals("WeChat", true) || clean.contains("tencent.mm", true) -> "WeChat"
+        clean.contains("jkchess", true) -> "Teamfight Tactics"
+        clean.contains("tmgp.sgame", true) -> "Honor of Kings"
+        clean.contains("tmgp.pubgmhd", true) -> "Game for Peace"
+        clean.contains("alipay", true) -> "Alipay"
+        clean.contains("taobao", true) -> "Taobao"
+        clean.contains("meituan", true) -> "Meituan"
+        clean.contains("launcher", true) -> "Home screen"
         else -> clean
     }
 }
@@ -1964,9 +1965,7 @@ internal fun sanitizeGenUiText(raw: String): String {
         .replace(Regex("""#\d+\s*"""), "")
         .replace(Regex("""\bSubSettings\b\s*"""), "")
         .replace(Regex("""\s*\([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+\)"""), "")
-        .replace(Regex("""Android 17 Generative UI\s*·\s*本机\s*0\s*Token\s*直读"""), "本机实时采集 · 无需联网")
-        .replace("Display & touch", "显示与触控")
-        .replace("Dark theme", "深色主题")
+        .replace(Regex("""Android 17 Generative UI\s*·\s*本机\s*0\s*Token\s*直读"""), "Collected on-device in real time · no network needed")
         .replace(Regex("""\s{2,}"""), " ")
         .trim()
 }
@@ -2001,17 +2000,17 @@ internal fun humanizeExecutionStep(raw: String): String? {
             .trim()
             .trim('「', '」', '"', '“', '”')
         return when {
-            clean.equals("Settings", true) -> "系统设置"
-            clean.equals("WeChat", true) -> "微信"
-            clean.contains("Display & touch", true) || clean.equals("Display", true) -> "显示与触控"
-            clean.contains("Dark theme", true) -> "深色主题"
-            clean.equals("Allow", true) || clean.equals("While using the app", true) -> "允许权限"
-            clean.equals("OK", true) || clean.equals("Confirm", true) -> "确认"
-            clean.contains("Network & internet", true) -> "网络与互联网"
-            clean.contains("Battery", true) -> "电池"
-            clean.contains("Storage", true) -> "存储空间"
-            clean.contains("Sound", true) -> "声音与振动"
-            clean.contains("jkchess", true) || clean.contains("Golden Spatula", true) -> "金铲铲之战"
+            clean.equals("Settings", true) -> "System settings"
+            clean.equals("WeChat", true) -> "WeChat"
+            clean.contains("Display & touch", true) || clean.equals("Display", true) -> "Display & touch"
+            clean.contains("Dark theme", true) -> "Dark theme"
+            clean.equals("Allow", true) || clean.equals("While using the app", true) -> "Allow permission"
+            clean.equals("OK", true) || clean.equals("Confirm", true) -> "Confirm"
+            clean.contains("Network & internet", true) -> "Network & internet"
+            clean.contains("Battery", true) -> "Battery"
+            clean.contains("Storage", true) -> "Storage"
+            clean.contains("Sound", true) -> "Sound & vibration"
+            clean.contains("jkchess", true) || clean.contains("Golden Spatula", true) -> "Teamfight Tactics"
             else -> clean.take(18)
         }
     }
@@ -2019,65 +2018,65 @@ internal fun humanizeExecutionStep(raw: String): String? {
     // 1. App open
     Regex("""(?:已打开|已在后台虚拟屏启动|已在后台独立屏启动|已启动)\s*[「"']?([^「」"'()]+)[」"']?""").find(s)?.let { m ->
         val appName = localizeLabel(m.groupValues[1])
-        return "打开「$appName」"
+        return "Open “$appName”"
     }
 
     // 2. Tap sequence
     Regex("""已高速连点\s*\d+\s*步[：:]\s*(.+)""").find(s)?.let { m ->
         val seq = m.groupValues[1].trim()
         return when {
-            seq.contains("Allow", true) -> "确认系统权限授权"
-            seq.contains("点亮") || seq.contains("唤醒") -> "唤醒应用界面"
-            else -> "连续操作：$seq".take(26)
+            seq.contains("Allow", true) -> "Confirm system permission grant"
+            seq.contains("点亮") || seq.contains("唤醒") -> "Wake the app screen"
+            else -> "Continuous actions: $seq".take(26)
         }
     }
 
     // 3. Click / Tap on labeled element
     Regex("""(?:已原生精准点击|已精准像素点击|已点击|已原生点击)\s*(?:#\d+\s*)?(.+)""").find(s)?.let { m ->
         val label = localizeLabel(m.groupValues[1])
-        if (label.isBlank()) return "选择目标选项"
+        if (label.isBlank()) return "Select the target option"
         return when {
-            label == "允许权限" -> "同意系统权限请求"
-            label == "深色主题" -> "切换「深色主题」开关"
-            label == "显示与触控" -> "进入「显示与触控」页面"
-            else -> "选择「$label」"
+            label == "Allow permission" -> "Allow the system permission request"
+            label == "Dark theme" -> "Toggle the “Dark theme” switch"
+            label == "Display & touch" -> "Open the “Display & touch” page"
+            else -> "Select “$label”"
         }
     }
 
     // 4. Coordinate / Game tap
     if (s.contains("点击游戏坐标") || s.contains("精准坐标点击")) {
-        return "执行实时画面操作"
+        return "Act on the live screen"
     }
 
     // 5. Long press / Drag / Pinch / Multi-touch
-    if (s.contains("长按")) return "长按目标位置确认"
-    if (s.contains("拖动") || s.contains("拖拽")) return "拖动滑块至目标区域"
-    if (s.contains("双指缩放") || s.contains("缩放")) return "双指缩放调整画面"
-    if (s.contains("多指")) return "同步多指实时操控"
+    if (s.contains("长按")) return "Long-press the target to confirm"
+    if (s.contains("拖动") || s.contains("拖拽")) return "Drag the slider to the target area"
+    if (s.contains("双指缩放") || s.contains("缩放")) return "Pinch to zoom the screen"
+    if (s.contains("多指")) return "Multi-finger live control"
 
     // 6. Text input
     Regex("""(?:已输入|已填写|写入)[：:\s]*[「"']?([^「」"']+)[」"']?""").find(s)?.let { m ->
-        return "填写「${m.groupValues[1].trim().take(16)}」"
+        return "Fill in “${m.groupValues[1].trim().take(16)}”"
     }
 
     // 7. System telemetry
-    if (s.contains("电池电量") || s.contains("电量")) return "读取电池与健康状态"
-    if (s.contains("存储")) return "读取存储空间使用情况"
-    if (s.contains("内存")) return "读取运行内存状态"
-    if (s.contains("屏幕显示") || s.contains("亮度")) return "读取当前屏幕显示状态"
+    if (s.contains("电池电量") || s.contains("电量")) return "Read battery & health status"
+    if (s.contains("存储")) return "Read storage usage"
+    if (s.contains("内存")) return "Read memory status"
+    if (s.contains("屏幕显示") || s.contains("亮度")) return "Read the current screen state"
 
     // 8. System navigation
-    if (s.contains("执行系统动作：back") || s.contains("手势返回")) return "返回上一级页面"
+    if (s.contains("执行系统动作：back") || s.contains("手势返回")) return "Go back a level"
     if (s.contains("执行失败：当前任务限定")) return null
 
     // 9. Self-healing recoveries
-    if (s.contains("清除遮挡弹窗") || s.contains("关闭弹窗")) return "关闭遮挡的弹窗"
-    if (s.contains("返回上页换路")) return "返回上一页，换个方式继续"
-    if (s.contains("微滚") || s.contains("滑动换页")) return "滑动页面寻找目标"
-    if (s.contains("Deep-Link", ignoreCase = true) || s.contains("直达 URI")) return "直接跳转到目标页面"
-    if (s.contains("发送系统通知")) return "发送提醒通知"
-    Regex("""直达「([^」]+)」搜索""").find(s)?.let { m -> return "打开「${localizeLabel(m.groupValues[1])}」并搜索" }
-    Regex("""直达「([^」]+)」""").find(s)?.let { m -> return "打开「${localizeLabel(m.groupValues[1])}」" }
+    if (s.contains("清除遮挡弹窗") || s.contains("关闭弹窗")) return "Close the blocking pop-up"
+    if (s.contains("返回上页换路")) return "Go back a page and try another way"
+    if (s.contains("微滚") || s.contains("滑动换页")) return "Swipe the page to find the target"
+    if (s.contains("Deep-Link", ignoreCase = true) || s.contains("直达 URI")) return "Jump straight to the target page"
+    if (s.contains("发送系统通知")) return "Send a reminder notification"
+    Regex("""直达「([^」]+)」搜索""").find(s)?.let { m -> return "Open “${localizeLabel(m.groupValues[1])}” and search" }
+    Regex("""直达「([^」]+)」""").find(s)?.let { m -> return "Open “${localizeLabel(m.groupValues[1])}”" }
     Regex("""系统底层(?:\s*API|接口)\s*直达\s*[：:·]\s*(.+)""").find(s)?.let { m -> return m.groupValues[1].trim().take(20) }
 
     val fallback = s
@@ -2095,13 +2094,13 @@ private fun extractCleanSteps(logs: List<String>): List<String> {
     val collapsed = mutableListOf<String>()
     for (step in rawHuman) {
         // Collapse transient "正在直达 系统设置..." once "打开「系统设置」" lands
-        if (step.startsWith("打开「") && collapsed.lastOrNull()?.startsWith("正在直达") == true) {
+        if (step.startsWith("Open “") && collapsed.lastOrNull()?.startsWith("正在直达") == true) {
             collapsed[collapsed.lastIndex] = step
             continue
         }
         if (collapsed.lastOrNull() == step) {
-            if (step == "切换「深色主题」开关") {
-                collapsed += "恢复「深色主题」原状"
+            if (step == "Toggle the “Dark theme” switch") {
+                collapsed += "Restore the “Dark theme” switch"
             }
         } else {
             collapsed += step
@@ -2112,15 +2111,15 @@ private fun extractCleanSteps(logs: List<String>): List<String> {
 
 private fun deriveDomainPhaseTitles(intent: String): Triple<String, String, String> = when {
     Regex("""设置|深色|显示|亮度|蓝牙|wifi|音量|闹钟""", RegexOption.IGNORE_CASE).containsMatchIn(intent) ->
-        Triple("进入并定位相关设置", "调整设置并核验状态", "确认最终状态并汇总")
+        Triple("Open and locate the right settings", "Adjust settings and verify state", "Confirm the final state and summarize")
     Regex("""金铲铲|铲铲|云顶|王者|吃鸡|手游|原神|崩铁|和平精英|推图|刷本|竞速|跑酷|斗地主|游戏|代打|纸牌|触控|手势""").containsMatchIn(intent) ->
-        Triple("识别当前画面与局势", "实时操作推进对局", "确认战果并汇总结果")
+        Triple("Recognize the screen and game state", "Play the match live", "Confirm the result and summarize")
     Regex("""电量|存储|内存|体检|巡检|网络|状态""").containsMatchIn(intent) ->
-        Triple("采集设备实时运行状态", "汇总关键指标数据", "生成可视化状态报告")
+        Triple("Collect live device status", "Summarize the key metrics", "Build a visual status report")
     Regex("""预订|餐厅|外卖|机票|酒店|打车|导航|购买|搜索""").containsMatchIn(intent) ->
-        Triple("搜索并筛选合适目标", "填写信息并执行操作", "接收并验证完成结果")
+        Triple("Search and filter the right options", "Fill in details and run it", "Receive and verify the result")
     else ->
-        Triple("识别当前界面与目标", "在手机中自动执行步骤", "接收并验证执行结果")
+        Triple("Recognize the current screen and goal", "Run the steps automatically on the phone", "Receive and verify the result")
 }
 
 private fun buildStructuredPhases(
@@ -2165,14 +2164,14 @@ private fun buildStructuredPhases(
         val isLastActive = active && idx == tailSteps.lastIndex
         Pair(!isLastActive, line)
     }.ifEmpty {
-        if (active) listOf(false to "正在准备下一步操作") else emptyList()
+        if (active) listOf(false to "Preparing the next step") else emptyList()
     }
 
     return listOf(
-        StructuredPhase("理解任务并规划步骤", p1State, t0),
+        StructuredPhase("Understand the task and plan the steps", p1State, t0),
         StructuredPhase(p2Title, p2State, if (p2State != StepPhaseState.PENDING) t1 else ""),
         StructuredPhase(
-            title = if (p3State == StepPhaseState.ACTIVE && active) "$p3BaseTitle（执行中）" else p3BaseTitle,
+            title = if (p3State == StepPhaseState.ACTIVE && active) "$p3BaseTitle (running)" else p3BaseTitle,
             state = p3State,
             timeLabel = if (p3State != StepPhaseState.PENDING) t2 else "",
             subSteps = subSteps,
@@ -2198,13 +2197,13 @@ private fun buildTimelineEntries(
     if (intent.isBlank()) return emptyList()
     val t0 = formatClock(createdAtMs)
     val tEnd = formatClock(endMs)
-    val out = mutableListOf(TimelineEntry(t0, "任务创建：${intent.take(26)}"))
+    val out = mutableListOf(TimelineEntry(t0, "Task created: ${intent.take(26)}"))
     humanSteps
         .distinct()
         .takeLast(3)
         .forEach { out += TimelineEntry(tEnd, it) }
     when {
-        stopped -> out += TimelineEntry(tEnd, "已手动停止执行")
+        stopped -> out += TimelineEntry(tEnd, "Stopped manually")
         !active && reply.isNotBlank() && errorMsg.isNullOrBlank() -> {
             val cleanReply = reply.lineSequence()
                 .firstOrNull { it.isNotBlank() }
@@ -2212,9 +2211,9 @@ private fun buildTimelineEntries(
                 .replace(Regex("""[*#`>]"""), "")
                 .trim()
                 .take(30)
-            out += TimelineEntry(tEnd, "任务完成：$cleanReply")
+            out += TimelineEntry(tEnd, "Task done: $cleanReply")
         }
-        !errorMsg.isNullOrBlank() -> out += TimelineEntry(tEnd, "等待进一步处理")
+        !errorMsg.isNullOrBlank() -> out += TimelineEntry(tEnd, "Waiting for further action")
     }
     return out.take(5)
 }

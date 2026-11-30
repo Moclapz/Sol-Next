@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.voice
 
@@ -288,18 +289,18 @@ object SolVoiceTiers {
 
     /** Android `SpeechRecognizer.ERROR_*` codes -> clear Chinese copy (literal ints keep this JVM-testable). */
     fun describeRecognizerError(code: Int): String = when (code) {
-        1, 2 -> "系统语音识别网络超时或不可用" // NETWORK_TIMEOUT / NETWORK
-        3 -> "麦克风录音失败，可能被其他应用占用" // AUDIO
-        4 -> "系统语音识别服务端出错" // SERVER
-        5 -> "系统语音识别客户端出错" // CLIENT
-        6 -> "没有听到声音" // SPEECH_TIMEOUT
-        7 -> "没听清，请再说一次" // NO_MATCH
-        8 -> "系统语音识别正忙，请稍后重试" // RECOGNIZER_BUSY
-        9 -> "缺少麦克风录音权限" // INSUFFICIENT_PERMISSIONS
-        10 -> "系统语音识别请求过于频繁" // TOO_MANY_REQUESTS
-        11 -> "系统语音识别服务已断开" // SERVER_DISCONNECTED
-        12, 13 -> "系统语音识别不支持中文，请安装中文语音包" // LANGUAGE_NOT_SUPPORTED / UNAVAILABLE
-        else -> "系统语音识别出错（$code）"
+        1, 2 -> "System speech recognition timed out or is unavailable" // NETWORK_TIMEOUT / NETWORK
+        3 -> "Microphone recording failed — it may be in use by another app" // AUDIO
+        4 -> "System speech recognition server error" // SERVER
+        5 -> "System speech recognition client error" // CLIENT
+        6 -> "No speech heard" // SPEECH_TIMEOUT
+        7 -> "Didn't catch that — please say it again" // NO_MATCH
+        8 -> "System speech recognition is busy — please try again later" // RECOGNIZER_BUSY
+        9 -> "Microphone recording permission missing" // INSUFFICIENT_PERMISSIONS
+        10 -> "System speech recognition requests too frequent" // TOO_MANY_REQUESTS
+        11 -> "System speech recognition service disconnected" // SERVER_DISCONNECTED
+        12, 13 -> "System speech recognition does not support Chinese — please install a Chinese voice pack" // LANGUAGE_NOT_SUPPORTED / UNAVAILABLE
+        else -> "System speech recognition error ($code)"
     }
 
     /** NO_MATCH / SPEECH_TIMEOUT are benign "didn't hear you" outcomes, not hard failures. */
@@ -321,47 +322,47 @@ object SolVoiceTiers {
         Failure.NO_RECOGNIZER -> if (!hasCloudApiKey) {
             ErrorCopy(NO_RECOGNIZER_PROMPT, NO_RECOGNIZER_MESSAGE, needsApiKeyConfig = true)
         } else {
-            val who = providerHost.ifBlank { "当前模型" }
+            val who = providerHost.ifBlank { "Current model" }
             ErrorCopy(
-                "当前模型只支持文字 · 添加语音识别 Key 即可语音对话",
-                "$who 不提供语音识别接口，且这台手机没有系统语音识别服务。在「设置」添加一个语音识别 Key（如 SiliconFlow 的免费 SenseVoice、OpenAI 或 Groq），或安装系统语音服务（讯飞 / 搜狗 / 小爱 / Google），即可直接语音对话。",
+                "Current model only supports text · add a speech recognition key to talk by voice",
+                "$who does not provide a speech recognition API, and this phone has no system speech recognition service. In Settings, add a speech recognition key (e.g. SiliconFlow's free SenseVoice, OpenAI or Groq), or install a system speech service (iFlytek / Sogou / Xiao Ai / Google), to talk by voice directly.",
                 needsApiKeyConfig = true,
             )
         }
         Failure.ASR_AUTH -> ErrorCopy(
-            "语音识别 API Key 无效 · 请检查设置",
-            "云端语音识别返回鉴权失败（${detail.ifBlank { "401/403" }}）。请在「设置」检查 API Key 和接口地址是否正确、是否有余额。",
+            "Speech recognition API key invalid · please check Settings",
+            "Cloud speech recognition returned an auth failure (${detail.ifBlank { "401/403" }}). In Settings, check that the API key and endpoint are correct and that you have balance.",
             needsApiKeyConfig = true,
         )
         Failure.ASR_RATE_LIMITED -> ErrorCopy(
-            "请求过于频繁 · 请稍后重试",
-            "云端语音识别触发限流（429），请稍等几秒后轻点重试。",
+            "Too many requests · please try again later",
+            "Cloud speech recognition hit the rate limit (429) — please wait a few seconds and tap to retry.",
             needsApiKeyConfig = false,
         )
         Failure.NETWORK -> ErrorCopy(
-            "网络连接失败 · 检查网络后重试",
-            "无法连接语音服务${if (detail.isNotBlank()) "（$detail）" else ""}，请检查网络或代理设置后轻点重试。" +
-                if (!hasCloudApiKey) " 也可以在「设置」配置云端 API Key 使用云端语音识别。" else "",
+            "Network connection failed · check the network and retry",
+            "Could not connect to the speech service${if (detail.isNotBlank()) \" ($detail)\" else \"\"}. Please check the network or proxy settings and tap to retry." +
+                if (!hasCloudApiKey) " You can also configure a cloud API key in Settings to use cloud speech recognition." else "",
             needsApiKeyConfig = !hasCloudApiKey,
         )
         Failure.MIC_UNAVAILABLE -> ErrorCopy(
-            "麦克风无法使用 · 可能被其他应用占用",
-            "无法启动麦克风录音${if (detail.isNotBlank()) "（$detail）" else ""}。请关闭正在通话、录音或使用麦克风的应用后轻点重试。",
+            "Microphone unavailable · it may be in use by another app",
+            "Could not start microphone recording${if (detail.isNotBlank()) \" ($detail)\" else \"\"}. Please close any app that is calling, recording, or using the microphone, then tap to retry.",
             needsApiKeyConfig = false,
         )
         Failure.RECOGNIZER_ERROR -> ErrorCopy(
-            "语音识别出错 · 轻点重试",
-            detail.ifBlank { "系统语音识别暂时不可用。" } + if (!hasCloudApiKey) " 配置任意云端 API Key 可获得更稳定的云端语音识别。" else "",
+            "Speech recognition error · tap to retry",
+            detail.ifBlank { "System speech recognition is temporarily unavailable." } + if (!hasCloudApiKey) " Configure any cloud API key for more stable cloud speech recognition." else "",
             needsApiKeyConfig = !hasCloudApiKey,
         )
     }
 
-    const val ZERO_KEY_PROMPT = "请先配置模型 API Key"
+    const val ZERO_KEY_PROMPT = "Please configure a model API key first"
     const val ZERO_KEY_MESSAGE =
-        "还没有配置云端模型 API Key，暂时无法开始语音对话。轻点下方「去配置 API」填入任意云端 Key（如 DeepSeek、SiliconFlow、OpenAI 或 Gemini）即可立即使用。"
-    const val NO_RECOGNIZER_PROMPT = "这台手机没有系统语音识别 · 配置 API Key 即可语音对话"
+        "No cloud model API key is configured yet, so voice chat can't start. Tap "Go to configure API" below and enter any cloud key (e.g. DeepSeek, SiliconFlow, OpenAI or Gemini) to use it right away."
+    const val NO_RECOGNIZER_PROMPT = "This phone has no system speech recognition · configure an API key to talk by voice"
     const val NO_RECOGNIZER_MESSAGE =
-        "未检测到可用的语音识别服务。请在「设置」填入任意支持语音的云端 API Key（推荐 SiliconFlow、OpenAI、Groq 或 Gemini），即可在所有手机上直接语音对话。"
+        "No usable speech recognition service detected. In Settings, enter any cloud API key that supports speech (SiliconFlow, OpenAI, Groq or Gemini recommended) to talk by voice on any phone."
 }
 
 /** Result of a cloud speech-to-text attempt. */

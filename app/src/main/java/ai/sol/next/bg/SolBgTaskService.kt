@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.bg
 
@@ -58,8 +59,8 @@ class SolBgTaskService : Service() {
             return START_NOT_STICKY
         }
         val token = intent?.getStringExtra(EXTRA_TOKEN)
-        val title = intent?.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Sol Next 任务执行中" }
-        val status = intent?.getStringExtra(EXTRA_STATUS).orEmpty().ifBlank { "正在稳定保活运行，可自由切换应用" }
+        val title = intent?.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Sol Next task running" }
+        val status = intent?.getStringExtra(EXTRA_STATUS).orEmpty().ifBlank { "Running stably in the background — switch apps freely" }
         synchronized(tokenLock) { activeInstance = this }
 
         // Android requires promotion even when the task finishes before this start is delivered.
@@ -155,8 +156,8 @@ class SolBgTaskService : Service() {
     private fun ensureChannel() {
         val nm = getSystemService(NotificationManager::class.java) ?: return
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
-        val ch = NotificationChannel(CHANNEL_ID, "后台任务防中断保活", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "保障 Sol Next 任务在切后台、锁屏或网络波动时持续运行不被系统冻结"
+        val ch = NotificationChannel(CHANNEL_ID, "Background task keep-alive", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "Keeps Sol Next tasks running when the app goes to the background, the screen locks, or the network fluctuates, so the system doesn't freeze them"
             setShowBadge(false)
         }
         nm.createNotificationChannel(ch)
@@ -189,12 +190,12 @@ class SolBgTaskService : Service() {
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_sol_next)
             .setContentTitle(title)
-            .setContentText("步骤 $step · $status")
+            .setContentText("Step $step · $status")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pi)
             .addAction(
-                Notification.Action.Builder(null, "停止任务", stopPi).build(),
+                Notification.Action.Builder(null, "Stop task", stopPi).build(),
             )
 
         // Android 16 (API 36+) native Live Updates ProgressStyle & status-bar promoted chip
@@ -211,7 +212,7 @@ class SolBgTaskService : Service() {
                 runCatching {
                     val bCls = builder.javaClass
                     bCls.getMethod("setShortCriticalText", CharSequence::class.java)
-                        .invoke(builder, "Sol·步$step")
+                        .invoke(builder, "Sol · step $step")
                 }
                 true
             }.getOrDefault(false)
@@ -254,10 +255,10 @@ class SolBgTaskService : Service() {
                 if (nm.getNotificationChannel(REPORT_CHANNEL_ID) == null) {
                     val ch = NotificationChannel(
                         REPORT_CHANNEL_ID,
-                        "任务完成与结果报告",
+                        "Task completion and result report",
                         NotificationManager.IMPORTANCE_HIGH,
                     ).apply {
-                        description = "任务执行完毕后立即展示结果摘要，点击直达完整任务报告"
+                        description = "Shows a result summary as soon as the task finishes — tap to open the full task report"
                         enableVibration(true)
                     }
                     nm.createNotificationChannel(ch)
@@ -276,8 +277,8 @@ class SolBgTaskService : Service() {
                     .replace(Regex("""[*#`_>]+"""), "")
                     .replace(Regex("""\s+"""), " ")
                     .trim()
-                    .ifBlank { "任务已执行完成，点击查看完整报告。" }
-                val header = if (verified) "✓ 任务报告：${taskTitle.take(36)}" else "任务已完成：${taskTitle.take(36)}"
+                    .ifBlank { "Task finished — tap to see the full report." }
+                val header = if (verified) "✓ Task report: ${taskTitle.take(36)}" else "Task finished: ${taskTitle.take(36)}"
                 val notif = Notification.Builder(context, REPORT_CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_sol_next)
                     .setContentTitle(header)
@@ -308,10 +309,10 @@ class SolBgTaskService : Service() {
                 if (nm.getNotificationChannel(CONFIRM_CHANNEL_ID) == null) {
                     val ch = NotificationChannel(
                         CONFIRM_CHANNEL_ID,
-                        "高风险操作安全确认提醒",
+                        "High-risk action safety confirmation",
                         NotificationManager.IMPORTANCE_HIGH,
                     ).apply {
-                        description = "后台任务遇到敏感操作等待确认时立即弹窗提醒，避免任务无声卡住"
+                        description = "Pops up immediately when a background task hits a sensitive action waiting for confirmation, so the task never stalls silently"
                         enableVibration(true)
                     }
                     nm.createNotificationChannel(ch)
@@ -326,10 +327,10 @@ class SolBgTaskService : Service() {
                     openIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
-                val body = detail.ifBlank { "点击打开 Sol Next 确认或拒绝本次敏感操作" }
+                val body = detail.ifBlank { "Tap to open Sol Next and confirm or refuse this sensitive action" }
                 val notif = Notification.Builder(context, CONFIRM_CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_sol_next)
-                    .setContentTitle("⚠ 需要确认：${title.take(44)}")
+                    .setContentTitle("⚠ Confirmation needed: ${title.take(44)}")
                     .setContentText(body.take(120))
                     .setStyle(Notification.BigTextStyle().bigText(body.take(360)))
                     .setCategory(Notification.CATEGORY_ALARM)
@@ -357,8 +358,8 @@ class SolBgTaskService : Service() {
 
         /** Starts (or takes over) foreground keep-alive for [token]. Call synchronously when a task starts. */
         fun start(context: Context, token: String, title: String, status: String) {
-            val safeTitle = title.take(48).ifBlank { "Sol Next 任务执行中" }
-            val safeStatus = status.take(96).ifBlank { "正在稳定保活运行…" }
+            val safeTitle = title.take(48).ifBlank { "Sol Next task running" }
+            val safeStatus = status.take(96).ifBlank { "Running stably in the background…" }
             val running = synchronized(tokenLock) {
                 activeToken = token
                 activeInstance
@@ -385,7 +386,7 @@ class SolBgTaskService : Service() {
                 if (activeToken != token) return
                 activeInstance
             }
-            val safeTitle = title.take(48).ifBlank { "Sol Next 任务执行中" }
+            val safeTitle = title.take(48).ifBlank { "Sol Next task running" }
             val safeStatus = status.take(96)
             if (running != null) {
                 running.updateLiveNotification(safeTitle, safeStatus)

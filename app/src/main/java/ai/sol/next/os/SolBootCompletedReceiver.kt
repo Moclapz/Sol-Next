@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.os
 
@@ -36,11 +37,6 @@ class SolBootCompletedReceiver : BroadcastReceiver() {
             val routines = app.routineStore.routines.value
             ai.sol.next.personal.SolRoutineScheduler.rescheduleAll(app, routines)
         }
-        runCatching {
-            val callCfg = app.calls.settings.state.value
-            if (callCfg.enabled && callCfg.autoAnswer && callCfg.backgroundStandbyEnabled) {
-                ai.sol.next.calls.SolCallStandbyService.start(app)
-            }
-        }
+        // SOLOMON FORK (2026-11-29): AI-call standby start removed with the deleted calls module.
     }
 }

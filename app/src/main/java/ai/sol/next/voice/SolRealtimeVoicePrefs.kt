@@ -1,13 +1,10 @@
 /*
  * Copyright (c) 2026 重阳 (Chongyang) — Sol Next Project (v9.5.0)
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.voice
 
-import ai.sol.next.calls.CallVoiceProtocol
-import ai.sol.next.calls.OpenAiCallProtocol
-import ai.sol.next.calls.VolcRealtimeConfig
-import ai.sol.next.calls.VolcRealtimeProtocol
 import ai.sol.next.personal.SolLocalCipher
 import android.content.Context
 import android.os.Looper
@@ -22,6 +19,15 @@ import kotlinx.coroutines.launch
 import java.net.URI
 import java.util.Locale
 
+// SOLOMON FORK (2026-11-29): minimal local replacement for the deleted
+// the deleted calls-module voice protocol type. The realtime S2S feature it served is removed;
+// this enum only keeps the persisted settings shape compiling. Custom realtime is always
+// reported as not configured (see SolRealtimeVoiceConfig.customRealtimeConfigured).
+enum class SolRealtimeVoiceProtocol {
+    OPENAI_REALTIME,
+    VOLC_DUPLEX,
+}
+
 /**
  * User-selectable Realtime Voice Engine operating mode:
  * - [AUTO]: Intelligent cascade (Custom Realtime API -> BYOK Cloud SOTA ASR -> Android Native SpeechRecognizer + System TTS).
@@ -29,9 +35,9 @@ import java.util.Locale
  * - [CUSTOM_REALTIME_API]: Connects directly to user's custom Realtime WebSocket API (OpenAI Realtime, Qwen-Omni-Realtime, Volcengine Duplex, or any compatible relay).
  */
 enum class SolVoiceEngineMode(val id: String, val labelZh: String, val subtitleZh: String) {
-    AUTO("auto", "智能极速优选", "优先使用已配云端 SOTA 语音 / 实时 API，无密钥时自动回退系统原生语音"),
-    LOCAL_ONLY("local_only", "免配系统语音", "使用系统内置语音识别与合成 + 零依赖声学 VAD，0 云端语音费、零模型体积"),
-    CUSTOM_REALTIME_API("custom_realtime", "自定义实时语音 API", "直连 OpenAI Realtime / 通义千问 Omni / 豆包全双工或任意中转"),
+    AUTO("auto", "Smart fast pick", "Prefers configured cloud SOTA voice / realtime API, falls back to system voice without a key"),
+    LOCAL_ONLY("local_only", "System voice, no setup", "Built-in speech recognition and synthesis + zero-dependency acoustic VAD, no cloud voice cost, no model download"),
+    CUSTOM_REALTIME_API("custom_realtime", "Custom realtime voice API", "Direct OpenAI Realtime / Qwen-Omni / Doubao duplex or any relay (removed in this fork)"),
     ;
 
     companion object {
@@ -47,9 +53,9 @@ enum class SolVoiceEngineMode(val id: String, val labelZh: String, val subtitleZ
  * - [DOUBAO_TTS]: Optional BYOK ByteDance / Doubao Cloud TTS, with seamless fallback to system TTS.
  */
 enum class SolTtsProvider(val id: String, val labelZh: String, val subtitleZh: String) {
-    SYSTEM_BUILTIN("system_builtin", "系统内置语音合成（默认推荐）", "零体积、免 API Key、按句流式播报，首句延迟 < 200ms"),
-    OPENAI_COMPAT_TTS("openai_compat_tts", "OpenAI 兼容云端 TTS", "支持 OpenAI / SiliconFlow CosyVoice / 自建 /v1/audio/speech，失败自动回退系统语音"),
-    DOUBAO_TTS("doubao_tts", "豆包 / 火山云端 TTS", "支持豆包云端高自然度语音合成，断网自动回退系统语音"),
+    SYSTEM_BUILTIN("system_builtin", "System built-in speech (recommended)", "Zero size, no API key, sentence-streamed playback, first sentence under 200ms"),
+    OPENAI_COMPAT_TTS("openai_compat_tts", "OpenAI-compatible cloud TTS", "OpenAI / SiliconFlow CosyVoice / self-hosted /v1/audio/speech, falls back to system voice on failure"),
+    DOUBAO_TTS("doubao_tts", "Doubao / Volcengine cloud TTS", "Doubao cloud natural speech synthesis, falls back to system voice offline"),
     ;
 
     companion object {
@@ -63,12 +69,12 @@ enum class SolTtsProvider(val id: String, val labelZh: String, val subtitleZh: S
 
 data class SolRealtimeVoiceConfig(
     val engineMode: SolVoiceEngineMode = SolVoiceEngineMode.AUTO,
-    val protocol: CallVoiceProtocol = CallVoiceProtocol.OPENAI_REALTIME,
-    val wsEndpoint: String = OpenAiCallProtocol.ENDPOINT,
+    val protocol: SolRealtimeVoiceProtocol = SolRealtimeVoiceProtocol.OPENAI_REALTIME,
+    val wsEndpoint: String = "",
     val apiKey: String = "",
     val volcAppId: String = "",
-    val model: String = OpenAiCallProtocol.MODEL,
-    val voice: String = OpenAiCallProtocol.VOICE,
+    val model: String = "",
+    val voice: String = "",
     val wakeWordEnabled: Boolean = false,
     val wakePhrase: String = DEFAULT_WAKE_PHRASE,
     val wakeOneShotEnabled: Boolean = true,
@@ -90,13 +96,10 @@ data class SolRealtimeVoiceConfig(
     val ttsSpeechRate: Float = DEFAULT_TTS_SPEECH_RATE,
     val ttsPitch: Float = DEFAULT_TTS_PITCH,
 ) {
+    // SOLOMON FORK (2026-11-29): realtime S2S removed with the deleted calls module.
+    // Always false: no custom realtime voice endpoint is ever used.
     val customRealtimeConfigured: Boolean
-        get() = when (protocol) {
-            CallVoiceProtocol.OPENAI_REALTIME ->
-                isAllowedRealtimeWsUrl(wsEndpoint) && apiKey.trim().length >= 8
-            CallVoiceProtocol.VOLC_DUPLEX ->
-                isAllowedRealtimeWsUrl(wsEndpoint) && volcAppId.trim().isNotEmpty() && apiKey.trim().length >= 8
-        }
+        get() = false
 
     val hasCloudAsrConfigured: Boolean
         get() = when (asrProvider) {
@@ -123,7 +126,7 @@ data class SolRealtimeVoiceConfig(
         "SolRealtimeVoiceConfig(mode=$engineMode, proto=$protocol, endpoint=$wsEndpoint, model=$model, voice=$voice, key=${if (apiKey.isBlank()) "none" else "***"}, asr=$asrProvider/${if (asrApiKey.isBlank()) "none" else "***"}, cloudTts=$cloudTtsEnabled/$cloudTtsProvider/${if (cloudTtsApiKey.isBlank()) "none" else "***"}, wake=$wakeWordEnabled/$wakePhrase, btMic=$wakeBluetoothMicEnabled, sens=$wakeSensitivity)"
 
     companion object {
-        const val DEFAULT_WAKE_PHRASE = "Hi, 阿比比"
+        const val DEFAULT_WAKE_PHRASE = "Hi, Sol"
         const val DEFAULT_WAKE_SENSITIVITY = 0.25f
         const val WAKE_SENSITIVITY_HIGH = 0.15f
         const val WAKE_SENSITIVITY_BALANCED = 0.25f
@@ -138,36 +141,23 @@ data class SolRealtimeVoiceConfig(
         data class RealtimePreset(
             val id: String,
             val label: String,
-            val protocol: CallVoiceProtocol,
+            val protocol: SolRealtimeVoiceProtocol,
             val endpoint: String,
             val model: String,
             val voice: String,
         )
 
+        // SOLOMON FORK (2026-11-29): OpenAI Realtime and Volcengine Duplex presets removed —
+        // their endpoint/model/voice came from constants in the deleted calls module and cannot
+        // be reproduced here. Only the Qwen preset survives; all values below are literal.
         val PRESETS: List<RealtimePreset> = listOf(
             RealtimePreset(
-                id = "openai",
-                label = "OpenAI Realtime",
-                protocol = CallVoiceProtocol.OPENAI_REALTIME,
-                endpoint = OpenAiCallProtocol.ENDPOINT,
-                model = OpenAiCallProtocol.MODEL,
-                voice = OpenAiCallProtocol.VOICE,
-            ),
-            RealtimePreset(
                 id = "qwen_omni",
-                label = "通义千问 Omni",
-                protocol = CallVoiceProtocol.OPENAI_REALTIME,
+                label = "Qwen Omni",
+                protocol = SolRealtimeVoiceProtocol.OPENAI_REALTIME,
                 endpoint = "wss://dashscope.aliyuncs.com/api-ws/v1/realtime",
                 model = "qwen-omni-turbo-realtime",
                 voice = "Chelsie",
-            ),
-            RealtimePreset(
-                id = "volc_duplex",
-                label = "豆包全双工",
-                protocol = CallVoiceProtocol.VOLC_DUPLEX,
-                endpoint = VolcRealtimeProtocol.ENDPOINT,
-                model = VolcRealtimeConfig.MODEL,
-                voice = VolcRealtimeConfig.DEFAULT_SPEAKER,
             ),
         )
 
@@ -294,56 +284,20 @@ class SolRealtimeVoicePrefs(context: Context) {
         _configVersion.value = _configVersion.value + 1L
     }
 
+    // SOLOMON FORK (2026-11-29): no-op stub. The realtime S2S voice feature was removed
+    // with the deleted calls module, so a custom realtime API can never be saved or used.
+    // Signature kept (protocol type is now the local SolRealtimeVoiceProtocol) because
+    // SolOrbitSettingsScreen calls it; it always returns false.
+    @Suppress("UNUSED_PARAMETER")
     fun saveCustomRealtimeApi(
-        protocol: CallVoiceProtocol,
+        protocol: SolRealtimeVoiceProtocol,
         wsEndpoint: String,
         apiKey: String,
         model: String,
         voice: String,
         volcAppId: String = "",
         activateCustomMode: Boolean = true,
-    ): Boolean {
-        val normEndpoint = SolRealtimeVoiceConfig.normalizeEndpoint(wsEndpoint)
-        val cleanKey = apiKey.trim()
-        val cleanAppId = volcAppId.trim()
-        val cleanModel = model.trim().ifBlank {
-            if (protocol == CallVoiceProtocol.OPENAI_REALTIME) OpenAiCallProtocol.MODEL else VolcRealtimeConfig.MODEL
-        }
-        val cleanVoice = voice.trim().ifBlank {
-            if (protocol == CallVoiceProtocol.OPENAI_REALTIME) OpenAiCallProtocol.VOICE else VolcRealtimeConfig.DEFAULT_SPEAKER
-        }
-        if (!SolRealtimeVoiceConfig.isAllowedRealtimeWsUrl(normEndpoint)) return false
-        if (cleanKey.length < 8) return false
-        if (protocol == CallVoiceProtocol.VOLC_DUPLEX && cleanAppId.isEmpty()) return false
-
-        val encKey = encryptQuietly(cleanKey) ?: return false
-
-        val nextMode = if (activateCustomMode) SolVoiceEngineMode.CUSTOM_REALTIME_API else _state.value.engineMode
-        prefs.edit()
-            .putString(K_MODE, nextMode.id)
-            .putString(K_PROTO, protocol.name)
-            .putString(K_ENDPOINT, normEndpoint)
-            .putString(K_KEY_ENC, encKey)
-            .putString(K_APP_ID, cleanAppId)
-            .putString(K_MODEL, cleanModel)
-            .putString(K_VOICE, cleanVoice)
-            .apply()
-        synchronized(keyLock) {
-            pendingEncryptedKey = encKey
-            keyHydrated = true
-            _state.value = _state.value.copy(
-                engineMode = nextMode,
-                protocol = protocol,
-                wsEndpoint = normEndpoint,
-                apiKey = cleanKey,
-                volcAppId = cleanAppId,
-                model = cleanModel,
-                voice = cleanVoice,
-            )
-        }
-        _configVersion.value = _configVersion.value + 1L
-        return true
-    }
+    ): Boolean = false
 
     fun clearCustomRealtimeApi() {
         prefs.edit()
@@ -575,10 +529,9 @@ class SolRealtimeVoicePrefs(context: Context) {
 
     private fun loadInitial(): SolRealtimeVoiceConfig {
         val mode = SolVoiceEngineMode.fromId(prefs.getString(K_MODE, SolVoiceEngineMode.AUTO.id))
-        val protoName = prefs.getString(K_PROTO, CallVoiceProtocol.OPENAI_REALTIME.name).orEmpty()
-        val proto = runCatching { CallVoiceProtocol.valueOf(protoName) }.getOrDefault(CallVoiceProtocol.OPENAI_REALTIME)
-        val endpoint = prefs.getString(K_ENDPOINT, OpenAiCallProtocol.ENDPOINT).orEmpty()
-            .ifBlank { OpenAiCallProtocol.ENDPOINT }
+        val protoName = prefs.getString(K_PROTO, SolRealtimeVoiceProtocol.OPENAI_REALTIME.name).orEmpty()
+        val proto = runCatching { SolRealtimeVoiceProtocol.valueOf(protoName) }.getOrDefault(SolRealtimeVoiceProtocol.OPENAI_REALTIME)
+        val endpoint = prefs.getString(K_ENDPOINT, "").orEmpty()
 
         val encRt = prefs.getString(K_KEY_ENC, "").orEmpty()
         val encAsr = prefs.getString(K_ASR_KEY_ENC, "").orEmpty()
@@ -612,8 +565,8 @@ class SolRealtimeVoicePrefs(context: Context) {
         }
 
         val appId = prefs.getString(K_APP_ID, "").orEmpty()
-        val model = prefs.getString(K_MODEL, OpenAiCallProtocol.MODEL).orEmpty().ifBlank { OpenAiCallProtocol.MODEL }
-        val voice = prefs.getString(K_VOICE, OpenAiCallProtocol.VOICE).orEmpty().ifBlank { OpenAiCallProtocol.VOICE }
+        val model = prefs.getString(K_MODEL, "").orEmpty()
+        val voice = prefs.getString(K_VOICE, "").orEmpty()
         val wakeEnabled = prefs.getBoolean(K_WAKE_ENABLED, false)
         val wakePhrase = prefs.getString(K_WAKE_PHRASE, SolRealtimeVoiceConfig.DEFAULT_WAKE_PHRASE).orEmpty()
             .ifBlank { SolRealtimeVoiceConfig.DEFAULT_WAKE_PHRASE }

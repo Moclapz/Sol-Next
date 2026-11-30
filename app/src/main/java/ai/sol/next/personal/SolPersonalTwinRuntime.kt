@@ -5,11 +5,11 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.personal
 
 import ai.sol.next.SolNextApp
-import ai.sol.next.calls.CallDirection
 import ai.sol.next.core.personal.PersonalFact
 import ai.sol.next.core.personal.SolPersonalTwinAgent
 import ai.sol.next.core.personal.SolPersonalTwinPort
@@ -93,17 +93,17 @@ class SolPersonalTwinRuntime(private val app: SolNextApp) {
                 }
             }
             val bgMode = when {
-                wasBusy -> "当前已有任务正在执行，已将代办加入顺序队列（绝不打断当前任务），完成后我将主动通知你"
+                wasBusy -> "A task is already running — I've queued this to-do in order (never interrupting the current task) and will notify you proactively when it's done"
                 app.bgHelper.connected.value && app.settings.backgroundVirtualDisplay.value ->
-                    "后台虚拟手机已接管执行，完成后我将主动发消息并通知你"
-                else -> "已派发给手机执行中枢，完成后我将主动发消息并通知你"
+                    "The background virtual phone has taken over — I'll message and notify you proactively when it's done"
+                else -> "Dispatched to the phone's execution hub — I'll message and notify you proactively when it's done"
             }
             return "$bgMode：$title"
         }
 
         override suspend fun pushNotification(title: String, body: String, urgent: Boolean): String {
             val ok = proactive.pushSystemNotification(title = title, body = body, urgent = urgent)
-            return if (ok) "已向手机通知栏推送通知：「$title」" else "已记录提醒（请先允许 Sol Next 的系统通知权限以显示通知栏弹窗）"
+            return if (ok) "Pushed a notification to the phone's notification bar: "$title"" else "Reminder recorded (please allow Sol Next's system notification permission first so the notification bar popup can show)"
         }
 
         override fun onFactSaved(fact: PersonalFact) {
@@ -207,15 +207,7 @@ class SolPersonalTwinRuntime(private val app: SolNextApp) {
         proactive.onUrgentNotificationCaptured(appLabel, detail)
     }
 
-    fun onAiCallFinished(
-        number: String,
-        direction: CallDirection,
-        result: String,
-        summary: String?,
-        transcriptCount: Int,
-    ) {
-        proactive.onAiCallFinished(number, direction, result, summary, transcriptCount)
-    }
+    // SOLOMON FORK (2026-11-29): onAiCallFinished removed with the deleted calls module.
 
     fun markProactiveRead() {
         agent.markProactiveRead()
@@ -234,7 +226,7 @@ class SolPersonalTwinRuntime(private val app: SolNextApp) {
     fun addUserFact(category: String, key: String, value: String): PersonalFact {
         val normCat = SolPersonalFactsStore.normalizeCategory(category)
         val formatted = SolPersonalFactsStore.formatAndRedactUserFact(key, value)
-        require(formatted.isNotEmpty()) { "记忆内容不能为空" }
+        require(formatted.isNotEmpty()) { "Memory content must not be empty" }
         return agent.addFact(formatted, normCat)
     }
 

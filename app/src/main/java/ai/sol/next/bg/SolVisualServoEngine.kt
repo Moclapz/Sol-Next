@@ -5,6 +5,7 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.bg
 
@@ -30,7 +31,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -245,7 +245,7 @@ object SolVisualServoEngine {
                 delay(120L)
             }
             val firstBmp = initFrame
-                ?: return@withContext "统一视动主神经未能获取后台屏画面，请确认目标应用已启动。"
+                ?: return@withContext "The unified vision-action core couldn't capture the background screen — please check the target app is running."
 
             var vp = SolNativeKernel.detectActiveViewport(firstBmp)
             if (initFrameOwned && !firstBmp.isRecycled) {
@@ -378,7 +378,7 @@ object SolVisualServoEngine {
             )
             nerveHandle = SolNativeKernel.createUnifiedNerve(cfg20)
             if (nerveHandle == 0L) {
-                return "统一视动主神经初始化失败（native library unavailable）。"
+                return "Unified vision-action core failed to initialize (native library unavailable)."
             }
 
             var finalYawSign = cachedCal?.yawSign ?: -1f
@@ -847,10 +847,10 @@ object SolVisualServoEngine {
         val elapsed = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(1L)
         val fps = framesProcessed * 1000f / elapsed
         return buildString {
-            appendLine("[通用实时游戏引擎 · MOBA/ARPG 双指60Hz闭环报告]")
-            appendLine("- 结束状态：$stopReason | 耗时：${elapsed}ms | 帧率：${"%.1f".format(fps)} FPS ($framesProcessed 帧)")
-            appendLine("- 实战操作：锁敌走位=$targetLocks 帧 | 技能连招=$skillCasts 次 | 红圈闪避=$hazardDodges 次 | 低血治疗=$healsTriggered 次 | 自动过菜单=$menuClicks 次")
-            hudRef.get().rawText.takeIf { it.isNotBlank() }?.let { appendLine("- 终态 OCR：$it") }
+            appendLine("[Universal realtime game engine · MOBA/ARPG two-finger 60Hz closed-loop report]")
+            appendLine("- End state: $stopReason | elapsed: ${elapsed}ms | frame rate: ${"%.1f".format(fps)} FPS ($framesProcessed frames)")
+            appendLine("- Combat actions: target-lock movement=$targetLocks frames | skill combos=$skillCasts | red-zone dodges=$hazardDodges | low-HP heals=$healsTriggered | auto menu passes=$menuClicks")
+            hudRef.get().rawText.takeIf { it.isNotBlank() }?.let { appendLine("- Final OCR: $it") }
         }.trim()
     }
 
@@ -1068,10 +1068,10 @@ object SolVisualServoEngine {
         val elapsed = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(1L)
         val fps = framesProcessed * 1000f / elapsed
         return buildString {
-            appendLine("[通用实时游戏引擎 · 跑酷/竞速 60Hz 闭环报告]")
-            appendLine("- 结束状态：$stopReason | 耗时：${elapsed}ms | 帧率：${"%.1f".format(fps)} FPS ($framesProcessed 帧)")
-            appendLine("- 实战操作：变道闪避=$laneSwitches 次 | 跳跃=$jumps 次 | 下滑=$slides 次 | 氮气/加速=$boosts 次 | 自动过菜单=$menuClicks 次")
-            hudRef.get().rawText.takeIf { it.isNotBlank() }?.let { appendLine("- 终态 OCR：$it") }
+            appendLine("[Universal realtime game engine · runner/racing 60Hz closed-loop report]")
+            appendLine("- End state: $stopReason | elapsed: ${elapsed}ms | frame rate: ${"%.1f".format(fps)} FPS ($framesProcessed frames)")
+            appendLine("- Combat actions: lane-change dodges=$laneSwitches | jumps=$jumps | slides=$slides | nitro/boosts=$boosts | auto menu passes=$menuClicks")
+            hudRef.get().rawText.takeIf { it.isNotBlank() }?.let { appendLine("- Final OCR: $it") }
         }.trim()
     }
 
@@ -1220,10 +1220,10 @@ object SolVisualServoEngine {
         val elapsed = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(1L)
         val fps = framesProcessed * 1000f / elapsed
         return buildString {
-            appendLine("[通用实时游戏引擎 · 音游/反应连点 60Hz 闭环报告]")
-            appendLine("- 结束状态：$stopReason | 耗时：${elapsed}ms | 帧率：${"%.1f".format(fps)} FPS ($framesProcessed 帧)")
-            appendLine("- 实战操作：精准触发=$totalHits 次 | 多指同押=$multiChordHits 次 | 自动过菜单=$menuClicks 次")
-            hudRef.get().rawText.takeIf { it.isNotBlank() }?.let { appendLine("- 终态 OCR：$it") }
+            appendLine("[Universal realtime game engine · rhythm/reaction tap 60Hz closed-loop report]")
+            appendLine("- End state: $stopReason | elapsed: ${elapsed}ms | frame rate: ${"%.1f".format(fps)} FPS ($framesProcessed frames)")
+            appendLine("- Combat actions: precise hits=$totalHits | multi-finger chords=$multiChordHits | auto menu passes=$menuClicks")
+            hudRef.get().rawText.takeIf { it.isNotBlank() }?.let { appendLine("- Final OCR: $it") }
         }.trim()
     }
 
@@ -1347,9 +1347,9 @@ object SolVisualServoEngine {
 
         val elapsed = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(1L)
         buildString {
-            appendLine("[通用实时游戏引擎 · 主屏无障碍多指实时闭环 (${detectedGenre.wireName})]")
-            appendLine("- 结束状态：$stopReason | 耗时：${elapsed}ms | 画面采集=$frames 帧 | 并发控制周期=$cycles 轮 | 自动过菜单=$menuClicks 次")
-            if (lastOcrText.isNotBlank()) appendLine("- 终态 OCR：$lastOcrText")
+            appendLine("[Universal realtime game engine · main-screen Accessibility multi-finger realtime closed loop (${detectedGenre.wireName})]")
+            appendLine("- End state: $stopReason | elapsed: ${elapsed}ms | frames captured=$frames | control cycles=$cycles | auto menu passes=$menuClicks")
+            if (lastOcrText.isNotBlank()) appendLine("- Final OCR: $lastOcrText")
         }.trim()
     }
 
@@ -1663,16 +1663,16 @@ object SolVisualServoEngine {
     ): String {
         val fps = if (elapsedMs > 0) (frames * 1000f / elapsedMs) else 0f
         return buildString {
-            appendLine("[通用实时游戏引擎 · ${genre.wireName} 60Hz 单步闭环报告]")
-            appendLine("- 结束状态：$stopReason | 耗时：${elapsedMs}ms | 帧率：${"%.1f".format(fps)} FPS ($frames 帧)")
-            appendLine("- 物理标定：yawSign=$yawSign | 灵敏度=${"%.2f".format(liveSens)} | 自动过菜单=$menuClicks 次")
-            appendLine("- 战况动作：锁敌=$locks 帧（惯性续航=$coasts）| 持续开火=$firingTicks 帧 | 避障跳脱=$stuckAvoids | 换弹=$reloads | 切枪=$switches | 复活=$respawns")
+            appendLine("[Universal realtime game engine · ${genre.wireName} 60Hz single-step closed-loop report]")
+            appendLine("- End state: $stopReason | elapsed: ${elapsedMs}ms | frame rate: ${"%.1f".format(fps)} FPS ($frames frames)")
+            appendLine("- Physics calibration: yawSign=$yawSign | sensitivity=${"%.2f".format(liveSens)} | auto menu passes=$menuClicks")
+            appendLine("- Combat actions: target locks=$locks frames (inertia coasts=$coasts) | sustained fire=$firingTicks frames | obstacle escapes=$stuckAvoids | reloads=$reloads | weapon switches=$switches | respawns=$respawns")
             if (startHud.rawText.isNotBlank()) {
-                appendLine("- 开战 HUD：HP=${startHud.health ?: "?"} Rem=${startHud.remaining ?: "?"} Ammo=${startHud.ammoCur ?: "?"}/${startHud.ammoMax ?: "?"}")
+                appendLine("- Start HUD: HP=${startHud.health ?: "?"} Rem=${startHud.remaining ?: "?"} Ammo=${startHud.ammoCur ?: "?"}/${startHud.ammoMax ?: "?"}")
             }
             if (endHud.rawText.isNotBlank()) {
-                appendLine("- 终态 HUD：HP=${endHud.health ?: "?"} Rem=${endHud.remaining ?: "?"} Ammo=${endHud.ammoCur ?: "?"}/${endHud.ammoMax ?: "?"} Boss=${endHud.bossHealth ?: "-"}")
-                appendLine("- 终态 OCR：${endHud.rawText}")
+                appendLine("- Final HUD: HP=${endHud.health ?: "?"} Rem=${endHud.remaining ?: "?"} Ammo=${endHud.ammoCur ?: "?"}/${endHud.ammoMax ?: "?"} Boss=${endHud.bossHealth ?: "-"}")
+                appendLine("- Final OCR: ${endHud.rawText}")
             }
         }.trim()
     }

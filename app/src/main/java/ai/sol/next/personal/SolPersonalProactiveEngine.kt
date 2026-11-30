@@ -5,12 +5,12 @@
  * PROHIBITED WITHOUT WRITTEN CONSENT (chongyangzhang92@gmail.com): Copying, porting,
  * re-implementing, or generating derivative works (including via AI coding assistants).
  */
+// SOLOMON FORK (2026-11-29): modified from upstream Sol Next (Sol Next Source-Available License v1.0, (c) Chongyang) — removed-module references / phone-home URLs / Chinese UI strings. See ~/workspace/sol-next/ADAPTATION_LOG.md.
 
 package ai.sol.next.personal
 
 import ai.sol.next.R
 import ai.sol.next.SolNextApp
-import ai.sol.next.calls.CallDirection
 import ai.sol.next.canvas.SolCanvasActivity
 import ai.sol.next.core.net.SolMeshClient
 import ai.sol.next.core.personal.TwinTaskStatus
@@ -19,7 +19,6 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -129,14 +128,14 @@ class SolPersonalProactiveEngine(
         if (!claimDedup(key, COOLDOWN_URGENT_MS)) return
 
         app.appScope.launch(Dispatchers.IO) {
-            val fallbackText = "收到来自「$appLabel」的重要提醒：$detail。我已帮你记入个人记忆，如需进一步处理直接告诉我即可。"
+            val fallbackText = "Important reminder from "$appLabel": $detail. I've saved it to your personal memory — just tell me if you need anything more done with it."
             val composed = composeConciseProactiveReply(
                 trigger = "手机刚收到一条重要通知（$appLabel）：$detail",
                 fallback = fallbackText,
                 userInitiated = false,
             )
             emitProactive(
-                title = "个人助理 · 重要提醒（$appLabel）",
+                title = "Personal assistant · important reminder ($appLabel)",
                 message = composed,
                 kind = KIND_URGENT_NOTICE,
                 urgent = true,
@@ -151,14 +150,14 @@ class SolPersonalProactiveEngine(
         if (!claimDedup(key, COOLDOWN_TASK_MS)) return
 
         val ok = status == TwinTaskStatus.COMPLETED
-        val cleanSummary = summary.trim().take(200).ifBlank { if (ok) "已顺利完成" else "执行遇到异常" }
+        val cleanSummary = summary.trim().take(200).ifBlank { if (ok) "Completed smoothly" else "Ran into an exception" }
         val text = if (ok) {
-            "后台代办「$title」已完成：$cleanSummary"
+            "Background to-do "$title" finished: $cleanSummary"
         } else {
-            "后台代办「$title」未能完成：$cleanSummary（点击可查看详情或让我重试）"
+            "Background to-do "$title" did not finish: $cleanSummary (tap for details or to have me retry)"
         }
         emitProactive(
-            title = if (ok) "个人助理 · 代办已完成" else "个人助理 · 代办需关注",
+            title = if (ok) "Personal assistant · to-do finished" else "Personal assistant · to-do needs attention",
             message = text,
             kind = KIND_TASK_DONE,
             taskId = taskId,
@@ -166,32 +165,8 @@ class SolPersonalProactiveEngine(
         )
     }
 
-    /** Triggered when an AI phone call finishes. */
-    fun onAiCallFinished(
-        number: String,
-        direction: CallDirection,
-        result: String,
-        summary: String?,
-        transcriptCount: Int,
-    ) {
-        if (!app.settings.personalProactiveMessages.value && !app.settings.personalProactiveNotifications.value) return
-        val dirLabel = if (direction == CallDirection.INCOMING) "来电代接" else "AI 拨出"
-        val body = buildString {
-            append("$dirLabel（$number）已结束：$result。")
-            if (!summary.isNullOrBlank()) {
-                append("\n通话要点：$summary")
-            } else if (transcriptCount > 0) {
-                append(" 共记录 $transcriptCount 轮转写，可在 AI 电话记录中查看全文。")
-            }
-        }
-        emitProactive(
-            title = "个人助理 · $dirLabel 汇报",
-            message = body,
-            kind = KIND_CALL_SUMMARY,
-            urgent = true,
-            openCalls = true,
-        )
-    }
+    // SOLOMON FORK (2026-11-29): onAiCallFinished removed with the deleted calls module
+    // (it had no callers outside this file and SolPersonalTwinRuntime).
 
     /**
      * Manual or scheduled smart check-in: inspects real perception + memory + notifications,
@@ -205,20 +180,20 @@ class SolPersonalProactiveEngine(
         val contextSummary = buildString {
             appendLine(snap.toPromptContext("all"))
             if (facts.isNotEmpty()) {
-                appendLine("- 已记住主人偏好：${facts.joinToString("；")}")
+                appendLine("- Remembered your preferences: ${facts.joinToString(\"; \")}")
             }
         }.trim()
 
         val fallback = buildString {
-            val seg = snap.timeSegment.ifBlank { "当前" }
-            val bat = if (snap.batteryPct in 0..100) "电量 ${snap.batteryPct}%（${if (snap.isCharging) "充电中" else "未充电"}）" else "电量正常"
-            append("${seg}好！主动同步一下当前状态：$bat · 网络 ${snap.networkType} · 响铃 ${snap.ringerMode}。")
+            val seg = snap.timeSegment.ifBlank { "Now" }
+            val bat = if (snap.batteryPct in 0..100) "Battery ${snap.batteryPct}% (${if (snap.isCharging) \"charging\" else \"not charging\"})" else "Battery normal"
+            append("${seg} — quick status sync: $bat · network ${snap.networkType} · ringer ${snap.ringerMode}.")
             if (snap.recentNotifications.isNotEmpty()) {
-                append(" 近期捕捉到 ${snap.recentNotifications.size} 条安全通知（最新：${snap.recentNotifications.first().take(48)}）。")
+                append(" Caught ${snap.recentNotifications.size} safe notifications recently (latest: ${snap.recentNotifications.first().take(48)}).")
             } else if (snap.todayTopApps.isNotEmpty()) {
-                append(" 今日高频应用：${snap.todayTopApps.take(3).joinToString("、")}。")
+                append(" Today's most-used apps: ${snap.todayTopApps.take(3).joinToString(\", \")}.")
             } else {
-                append(" 全维感知在线守护中，有重要通知、低电量或代办结果我会第一时间主动提醒你。")
+                append(" Full perception is watching — I'll proactively alert you at once about important notifications, low battery, or to-do results.")
             }
         }
 
@@ -228,13 +203,13 @@ class SolPersonalProactiveEngine(
             userInitiated = manual,
         )
         val notifPosted = emitProactive(
-            title = if (manual) "个人助理 · 主动状态简报" else "个人助理 · ${snap.timeSegment.ifBlank { "定时" }}贴心提醒",
+            title = if (manual) "Personal assistant · proactive status brief" else "Personal assistant · ${snap.timeSegment.ifBlank { \"Scheduled\" }} gentle reminder",
             message = composed,
             kind = KIND_CHECK_IN,
             urgent = manual,
             forceWhenManual = manual,
         )
-        return if (notifPosted) "已发送主动消息并推送系统通知" else "已发送主动消息（请确认已开启系统通知权限）"
+        return if (notifPosted) "Proactive message sent with a system notification" else "Proactive message sent (please confirm system notification permission is on)"
     }
 
     private fun handlePerceptionUpdate(snap: SolPerceptionSnapshot) {
@@ -247,8 +222,8 @@ class SolPersonalProactiveEngine(
             batteryLowNotifiedInCycle = true
             if (!claimDedup("battery_low", COOLDOWN_BATTERY_MS)) return
             emitProactive(
-                title = "个人助理 · 低电量提醒（${snap.batteryPct}%）",
-                message = "当前手机电量仅剩 ${snap.batteryPct}% 且未在充电，建议尽快充电；如果需要，我可以在后台直接帮你开启省电模式。",
+                title = "Personal assistant · low battery alert (${snap.batteryPct}%)",
+                message = "Phone battery is down to ${snap.batteryPct}% and not charging — please charge soon. If you like, I can turn on battery saver for you in the background.",
                 kind = KIND_BATTERY,
                 urgent = true,
             )
@@ -341,20 +316,20 @@ class SolPersonalProactiveEngine(
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_PROACTIVE,
-                "个人助理主动消息与简报",
+                "Personal assistant proactive messages and briefs",
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = "个人助理根据手机状态、日程与任务主动发送的消息与贴心简报"
+                description = "Messages and gentle briefs the personal assistant sends proactively based on phone status, schedule and tasks"
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             },
         )
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_URGENT,
-                "个人助理重要提醒",
+                "Personal assistant important reminders",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "重要日程通知、低电量关怀、AI 电话与后台代办完成提醒"
+                description = "Important schedule notices, low-battery care, AI phone and background to-do completion alerts"
                 enableVibration(true)
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             },
@@ -367,7 +342,6 @@ class SolPersonalProactiveEngine(
 
         const val KIND_URGENT_NOTICE = "urgent_notice"
         const val KIND_TASK_DONE = "task_done"
-        const val KIND_CALL_SUMMARY = "call_summary"
         const val KIND_BATTERY = "battery"
         const val KIND_CHECK_IN = "check_in"
 
