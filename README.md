@@ -290,7 +290,7 @@ Sol Next 依据 [Sol Next Source-Available License v1.0](LICENSE) 公开源代�
 
 <div align="center">
 
-<img src="docs/media/brand/sol-next-logo-mark.svg" alt="" width="40" />
+<img src="docs/media/v020/sol-next-3d-fox-icon-512.png" alt="Sol Next 3D 科研灵狐" width="44" />
 
 <sub>用户至上，隐私至上。</sub>
 

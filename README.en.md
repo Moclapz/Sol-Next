@@ -290,7 +290,7 @@ Sol Next's source is published under the [Sol Next Source-Available License v1.0
 
 <div align="center">
 
-<img src="docs/media/brand/sol-next-logo-mark.svg" alt="" width="40" />
+<img src="docs/media/v020/sol-next-3d-fox-icon-512.png" alt="Sol Next 3D Research Fox" width="44" />
 
 <sub>Users first. Privacy first.</sub>
 
