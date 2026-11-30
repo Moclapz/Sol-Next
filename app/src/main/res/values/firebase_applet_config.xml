@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <resources>
+    <!-- Firebase App Check reCAPTCHA Enterprise site key -->
     <string name="recaptcha_site_key" translatable="false">6LfRNjouAAAAAJbEu0lQoeAntatT-7R4e-juVVjW</string>
 </resources>

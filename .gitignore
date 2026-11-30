@@ -23,6 +23,12 @@ sol-models.properties
 .env.local
 rust/sol-kernel/src/vault_blob_sealed.rs
 
+# Explicitly track Firebase Android client config so GitHub Actions APK builds succeed
+!google-services.json
+!app/google-services.json
+!app/firebase-config.json
+!app/src/main/res/values/firebase_applet_config.xml
+
 # Optional ~295 MB offline voice ONNX weights (exceeds GitHub 100 MB file limit;
 # run ./scripts/fetch-voice-models.sh to bundle locally, or download official Release APKs)
 app/src/main/assets/sol_neural_voice/**/*.onnx

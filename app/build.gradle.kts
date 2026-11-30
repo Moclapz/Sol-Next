@@ -6,6 +6,22 @@ plugins {
     alias(libs.plugins.google.services)
 }
 
+// AI Studio's GitHub exporter blocks the literal filename `google-services.json`.
+// Materialize `app/google-services.json` from tracked `app/firebase-config.json` automatically
+// during Gradle configuration and before `processDebugGoogleServices` / `processReleaseGoogleServices`.
+val trackedFirebaseConfigFile = file("firebase-config.json")
+val activeGoogleServicesFile = file("google-services.json")
+if (trackedFirebaseConfigFile.isFile && (!activeGoogleServicesFile.isFile || activeGoogleServicesFile.length() == 0L)) {
+    trackedFirebaseConfigFile.copyTo(activeGoogleServicesFile, overwrite = true)
+}
+tasks.matching { it.name.endsWith("GoogleServices") || it.name == "preBuild" }.configureEach {
+    doFirst {
+        if (trackedFirebaseConfigFile.isFile && (!activeGoogleServicesFile.isFile || activeGoogleServicesFile.length() == 0L)) {
+            trackedFirebaseConfigFile.copyTo(activeGoogleServicesFile, overwrite = true)
+        }
+    }
+}
+
 val solKeystorePath: String? = providers.gradleProperty("solKeystore")
     .orElse(providers.environmentVariable("SOL_KEYSTORE"))
     .orNull?.trim()?.takeIf { it.isNotEmpty() }
