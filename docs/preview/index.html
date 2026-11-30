@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sol Next — Next-Gen Interactive Preview & Design System</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 512 512%27%3E%3Crect width=%27512%27 height=%27512%27 rx=%27116%27 fill=%27%23FF4B33%27/%3E%3Cpath d=%27M68 247A172 172 0 0 1 412 247Z%27 fill=%27%23FFF8EC%27/%3E%3Cpath d=%27M100 265A172 172 0 0 0 444 265Z%27 fill=%27%2317141F%27/%3E%3C/svg%3E">
 <meta name="description" content="Sol Next Next-Gen Preview: It does the tapping. You just say yes. Live 3D time-of-day rooftop, four tabs, Living Dynamic Island, and full design system.">
 <meta property="og:title" content="Sol Next — Next-Gen Interactive Preview">
 <meta property="og:description" content="It does the tapping. You just say yes. Explore the live interactive prototype, all four screens, Living Dynamic Island, and complete design system.">
@@ -53,7 +54,7 @@ img{max-width:100%}
 .top{position:sticky;top:0;z-index:90;backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);border-bottom:1px solid var(--line)}
 .top .wrap{display:flex;align-items:center;justify-content:space-between;gap:18px;padding-block:12px}
 .logo{display:inline-flex;align-items:center;gap:9px;font:700 21px/1 var(--display);letter-spacing:-.03em;color:inherit;text-decoration:none}
-.logo svg{color:var(--red)}
+.logo svg{color:var(--red);display:block}
 .nav{display:flex;gap:26px}
 .nav a{font-size:14px;font-weight:500;color:var(--ink-2);text-decoration:none;transition:color .2s}
 .nav a:hover{color:var(--ink)}
@@ -985,7 +986,7 @@ function vTools() {
   <div class="vbody"><div class="bento" style="margin-top:14px">
     <div class="bt wide c-blue" style="color:#fff" data-i3host>${ico('bolt', 'bolt', 'background:#fff;color:#17141F')}<div style="margin-top:auto"><b>${L('Workbench', '效率工坊')}</b><span>${L('Docs, sheets and slides, made for you', '文档、表格、演示稿，替你做好')}</span></div></div>
     <div class="bt c-pink" data-i3host>${ico('call', 'call')}<div><b>${L('Call for me', '替我打电话')}</b><span>${L('It dials, it answers', '替你打，也替你接')}</span></div></div>
-    <div class="bt c-sun" data-i3host>${ico('screen', 'screen')}<div><b>${L('Virtual screen', '后台虚拟屏')}</b><span>${L('Works off your screen', '办事不占屏幕')}</span></div></div>
+    <div class="bt c-sun" data-i3host>${ico('screen', 'screen')}<div><b>${L('Background space', '后台执行')}</b><span>${L('Works off your screen', '办事不占屏幕')}</span></div></div>
     <div class="bt c-mint" style="color:#fff" data-i3host>${ico('bell', 'bell', 'background:#fff;color:#17141F')}<div><b>${L('Read aloud', '通知朗读')}</b><span>${L('For when you drive', '开车时读给你听')}</span></div></div>
     <div class="bt c-lilac" data-i3host>${ico('lens', 'search')}<div><b>${L('Deep research', '深度研究')}</b><span>${L('A report with sources', '带出处的报告')}</span></div></div></div>
     <div class="sec-h"><h2>${L('Everyday', '日常')}</h2></div>
@@ -1001,7 +1002,7 @@ function pSettings() {
   return `<div class="pg" data-pg="settings"><div class="pg-h"><button class="rb" data-close="push" aria-label="${L('Back', '返回')}">${I('left')}</button><span>${L('Settings', '设置')}</span></div>
   <div class="vbody" style="padding-top:4px"><div class="cardx acct"><span class="avatar">A</span><div class="grow"><b>Alex Martin</b><span>${L('Memory and skills are synced to this phone', '记忆和技能已同步到这台手机')}</span></div>${I('right', 18)}</div>
     <div class="gl-h">${L('Model and voice', '模型与语音')}</div><div class="cardx">${row('spark', L('Model', '模型'), L('Automatic', '自动选择'))}${row('speaker', L('Voice', '音色'), L('Warm', '温暖'))}${row('user', L('Companion', '伙伴'), petName())}</div>
-    <div class="gl-h">${L('Doing things safely', '执行与安全')}</div><div class="cardx">${row('screen', L('Virtual screen', '后台虚拟屏'), L('On', '已开启'))}${row('shield', L('Payments and deletions', '支付与删除'), L('Always slide', '必须滑动'))}${row('lock', L('Permissions', '系统权限'), L('3 granted', '已授权 3 项'))}</div>
+    <div class="gl-h">${L('Doing things safely', '执行与安全')}</div><div class="cardx">${row('screen', L('Background space', '后台执行'), L('On', '已开启'))}${row('shield', L('Payments and deletions', '支付与删除'), L('Always slide', '必须滑动'))}${row('lock', L('Permissions', '系统权限'), L('3 granted', '已授权 3 项'))}</div>
     <div class="gl-h">${L('Look and feel', '外观')}</div><div class="cardx">${row('palette', L('Appearance', '外观'), L('Follows the hour', '跟随时刻'))}${row('globe', L('Language', '语言'), L('English', '简体中文'))}${row('info', L('About', '关于'), '0.3.0')}</div>
   </div></div>`;
 }
@@ -1010,7 +1011,7 @@ function taskLive() {
   const cur = [[72, 150], [72, 96], [100, 150], [72, 214], [72, 130]][st];
   const li = steps.map(([t, s], i) => { const k = st > i ? 'done' : st === i ? (i === 3 ? 'hold' : 'now') : ''; return `<li class="${k}"><span class="st">${st > i ? I('check', 14) : i + 1}</span><div><b>${t}</b><span>${st > i ? s : st === i ? (i === 3 ? L('Waiting for you', '等你确认') : L('Working…', '进行中…')) : L('Queued', '排队中')}</span></div></li>`; }).join('');
   return `<ol class="stepsv">${li}</ol>
-  <div class="vsm"><div class="vsm-h"><i></i>${L('VIRTUAL SCREEN · LIVE', '虚拟屏 · 实时')}</div>
+  <div class="vsm"><div class="vsm-h"><i></i>${L('BACKGROUND · LIVE', '后台执行 · 实时')}</div>
     <div class="vf ${st === 0 ? 'on' : ''}"><div class="fld"><small>${L('From', '出发')}</small>Paris</div><div class="fld"><small>${L('To', '到达')}</small>Lyon</div><div class="fld"><small>${L('Date', '日期')}</small>${L('Fri 4 Dec', '12月4日')}</div><div class="cta">${L('Search', '搜索')}</div></div>
     <div class="vf ${st === 1 ? 'on' : ''}"><div class="res"><span>06:58</span><span>€62</span></div><div class="res hl"><b>07:42 → 09:40</b><b>€49</b></div><div class="res"><span>08:59</span><span>€55</span></div><div class="res"><span>09:30</span><span>€71</span></div></div>
     <div class="vf ${st === 2 ? 'on' : ''}"><span>${L('Coach 7', '7 号车厢')}</span><div class="seats">${Array.from({ length: 24 }, (_, i) => `<i class="${i === 8 ? 'pick' : [1, 2, 5, 11, 14, 19, 22].includes(i) ? 'x' : ''}"></i>`).join('')}</div><div class="cta">${L('Seat 42 · window', '42 号 · 靠窗')}</div></div>
@@ -1476,7 +1477,7 @@ function renderBoards() {
 function renderChips() {
   $('#skyChips').innerHTML = Object.entries(SCRIPT).map(([k, v]) => `<button class="chip" type="button" data-hour="${v.h}" aria-pressed="${S.sky === k}">${v[S.lang]}</button>`).join('') + `<button class="chip" type="button" data-hour="now">${L('Now', '此刻')}</button><button class="chip go" type="button" data-hour="day">${I('play', 14, true)}${L('Play a whole day', '播放一整天')}</button>`;
   $('#scripts').innerHTML = Object.entries(SCRIPT).map(([k, v]) => `<button class="script" type="button" data-hour="${v.h}" aria-pressed="${S.sky === k}"><b>${v[S.lang]}<small>${v.t}</small></b><div>${['sky1', 'sky2', 'sky3', 'far', 'zinc', 'wall', 'brick', 'pot', 'shutter', 'lit', 'sun', 'line'].map((n) => `<i style="background:${v[n]}"></i>`).join('')}</div></button>`).join('');
-  const names = { bolt: ['Workbench', '效率工坊', '--blue'], call: ['Call', '电话', '--pink'], screen: ['Screen', '虚拟屏', '--sun'], bell: ['Read aloud', '朗读', '--mint'], lens: ['Research', '研究', '--lilac'], heart: ['Memory', '记忆', '--paper'] };
+  const names = { bolt: ['Workbench', '效率工坊', '--blue'], call: ['Call', '电话', '--pink'], screen: ['Background', '后台', '--sun'], bell: ['Read aloud', '朗读', '--mint'], lens: ['Research', '研究', '--lilac'], heart: ['Memory', '记忆', '--paper'] };
   $('#i3row').innerHTML = Icons3D.ok ? Object.entries(names).map(([k, v]) => `<div class="i3card" data-i3host style="background:var(${v[2]})"><canvas data-i3="${k}"></canvas><span>${L(v[0], v[1])}</span></div>`).join('') : `<p style="margin:0;color:var(--ink-2)">${L('3D is not available in this browser, so the drawn icons are used.', '这个浏览器里没有 3D，改用手绘图标。')}</p>`;
   if (Icons3D.ok) Icons3D.attach($('#i3row'));
 }
@@ -1524,7 +1525,8 @@ $('#replay').addEventListener('click', () => { if (S.voice) voiceEnd(true); if (
 $('#time').addEventListener('input', (e) => { tween.on = false; setHour(parseFloat(e.target.value), true); });
 
 /* ── boot ────────────────────────────────────── */
-$('#logoMark').innerHTML = MARK(26);
+const BRAND_MARK = (s = 26) => `<svg width="${s}" height="${s}" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="116" fill="#FF4B33"/><path d="M68 247A172 172 0 0 1 412 247Z" fill="#FFF8EC"/><path d="M100 265A172 172 0 0 0 444 265Z" fill="#17141F"/></svg>`;
+$('#logoMark').innerHTML = BRAND_MARK(26);
 $('#icons').innerHTML = Object.keys(ICON).map((n) => `<span title="${n}">${I(n, 22, n === 'stop' || n === 'play')}</span>`).join('');
 const asked = new URLSearchParams(location.search);
 if (asked.get('lang') === 'zh') S.lang = 'zh';
