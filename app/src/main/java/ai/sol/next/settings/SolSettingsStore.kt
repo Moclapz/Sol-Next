@@ -281,11 +281,280 @@ class SolSettingsStore internal constructor(
     private val _customModelProfiles = MutableStateFlow(loadEncryptedModelProfiles(prefs))
     val customModelProfiles: StateFlow<List<CustomModelProfile>> = _customModelProfiles.asStateFlow()
 
+    /**
+     * Active Gemini model list shown in Settings & the Model Picker:
+     * - Returns the complete unfiltered live list fetched from `GET https://generativelanguage.googleapis.com/v1beta/models`
+     *   once "Refresh models" has run.
+     * - Otherwise falls back to the 7 current Gemini models (`SolProviderGateway.GEMINI_FALLBACK_MODELS`, default `gemini-3.8-flash`).
+     */
+    private val _geminiModels = MutableStateFlow(loadRefreshedGeminiModels(prefs))
+    val geminiModels: StateFlow<List<String>> = _geminiModels.asStateFlow()
+
+    private val _geminiModelsLastRefreshedMs = MutableStateFlow(prefs.getLong(K_GEMINI_MODELS_LAST_REFRESHED_MS, 0L))
+    val geminiModelsLastRefreshedMs: StateFlow<Long> = _geminiModelsLastRefreshedMs.asStateFlow()
+
+    private val _geminiModelsIsLiveRefreshed = MutableStateFlow(
+        prefs.getLong(K_GEMINI_MODELS_LAST_REFRESHED_MS, 0L) > 0L &&
+            !prefs.getString(K_GEMINI_REFRESHED_MODELS_JSON, "").isNullOrBlank(),
+    )
+    val geminiModelsIsLiveRefreshed: StateFlow<Boolean> = _geminiModelsIsLiveRefreshed.asStateFlow()
+
+    /**
+     * When true, the built-in DeepSeek entry is replaced by Google Gemini and hidden/removed from the picker
+     * so DeepSeek is never forced or re-added on restart. Can be restored as a non-default fallback in Settings.
+     */
+    private val _builtinDeepseekRemoved = MutableStateFlow(prefs.getBoolean(K_BUILTIN_DEEPSEEK_REMOVED, false))
+    val builtinDeepseekRemoved: StateFlow<Boolean> = _builtinDeepseekRemoved.asStateFlow()
+
     private val _activeModelProfileId = MutableStateFlow(
         prefs.getString(K_ACTIVE_MODEL_PROFILE_ID, null)?.takeIf { it.isNotBlank() }
-            ?: if (_customApiKey.value.isNotBlank()) "legacy_custom" else BUILTIN_DEEPSEEK_FLASH,
+            ?: DEFAULT_GEMINI_PROFILE_ID,
     )
     val activeModelProfileId: StateFlow<String> = _activeModelProfileId.asStateFlow()
+
+    init {
+        bootstrapGeminiDefaultProvider()
+    }
+
+    private fun loadRefreshedGeminiModels(store: SharedPreferences): List<String> {
+        val raw = store.getString(K_GEMINI_REFRESHED_MODELS_JSON, "").orEmpty().trim()
+        if (raw.isNotEmpty()) {
+            val parsed = runCatching {
+                profilesJson.parseToJsonElement(raw).jsonArray
+                    .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.removePrefix("models/")?.takeIf { s -> s.isNotEmpty() } }
+                    .distinct()
+            }.getOrDefault(emptyList())
+            if (parsed.isNotEmpty()) return parsed
+        }
+        return ai.sol.next.core.net.SolProviderGateway.GEMINI_FALLBACK_MODELS
+    }
+
+    /**
+     * Persists the complete, unfiltered live model list returned by
+     * `GET https://generativelanguage.googleapis.com/v1beta/models` (with `"models/"` already stripped)
+     * and replaces the Gemini picker list with it so retired models disappear automatically.
+     */
+    fun setRefreshedGeminiModels(models: List<String>, refreshedAtMs: Long = System.currentTimeMillis()) {
+        val cleaned = models
+            .map { it.trim().removePrefix("models/").trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        if (cleaned.isEmpty()) return
+        val arr = buildJsonArray {
+            cleaned.forEach { m -> add(JsonPrimitive(m)) }
+        }
+        prefs.edit()
+            .putString(K_GEMINI_REFRESHED_MODELS_JSON, arr.toString())
+            .putLong(K_GEMINI_MODELS_LAST_REFRESHED_MS, refreshedAtMs)
+            .apply()
+        _geminiModels.value = cleaned
+        _geminiModelsLastRefreshedMs.value = refreshedAtMs
+        _geminiModelsIsLiveRefreshed.value = true
+
+        // Replace cachedModels on any Google Gemini profile with the live list so retired models disappear.
+        val existingProfiles = _customModelProfiles.value
+        var changed = false
+        val updatedProfiles = existingProfiles.map { profile ->
+            if (isGeminiProfile(profile)) {
+                changed = true
+                val nextActiveModel = if (profile.modelId in cleaned) {
+                    profile.modelId
+                } else {
+                    cleaned.firstOrNull { it == DEFAULT_BYOK_MODEL } ?: cleaned.first()
+                }
+                profile.copy(modelId = nextActiveModel, cachedModels = cleaned)
+            } else {
+                profile
+            }
+        }
+        if (changed) {
+            persistModelProfiles(updatedProfiles)
+            val active = updatedProfiles.firstOrNull { it.id == _activeModelProfileId.value }
+            if (active != null && isGeminiProfile(active)) {
+                saveCustomModelConfig(active.baseUrl, active.modelId, active.apiKey.ifBlank { effectiveGeminiApiKey() })
+            }
+        }
+    }
+
+    fun isGeminiProfile(profile: CustomModelProfile): Boolean =
+        profile.id == DEFAULT_GEMINI_PROFILE_ID ||
+            profile.baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true) ||
+            profile.displayName.equals("Google Gemini", ignoreCase = true)
+
+    private fun isRetiredGemini2Model(modelId: String): Boolean {
+        val lower = modelId.trim().lowercase().removePrefix("models/")
+        return lower.startsWith("gemini-2.5") || lower.startsWith("gemini-2.0")
+    }
+
+    /**
+     * Returns the effective Gemini API key:
+     * 1. Any explicit key saved on the Google Gemini profile or custom API key when pointed at Gemini;
+     * 2. Otherwise the AI Studio project-configured `GEMINI_API_KEY` secret (`BuildConfig.GEMINI_API_KEY`).
+     */
+    fun effectiveGeminiApiKey(): String {
+        val geminiProfileKey = _customModelProfiles.value
+            .firstOrNull { isGeminiProfile(it) }
+            ?.apiKey
+            ?.trim()
+            .orEmpty()
+        if (geminiProfileKey.isNotBlank()) return geminiProfileKey
+        val activeUrl = _customApiBaseUrl.value
+        if (activeUrl.contains("generativelanguage.googleapis.com", ignoreCase = true) && _customApiKey.value.isNotBlank()) {
+            return _customApiKey.value.trim()
+        }
+        return defaultProjectGeminiApiKey()
+    }
+
+    /** True when the AI Studio project secret `GEMINI_API_KEY` is compiled into `BuildConfig.GEMINI_API_KEY`. */
+    fun hasProjectSecretGeminiKey(): Boolean = defaultProjectGeminiApiKey().isNotBlank()
+
+    /**
+     * Ensures Google Gemini (`gemini-3.8-flash`) is present, upgraded away from any retired `gemini-2.5-*` IDs,
+     * pre-wired with the project's `GEMINI_API_KEY` secret, and selected as the default provider out of the box.
+     */
+    private fun bootstrapGeminiDefaultProvider() {
+        val projectKey = defaultProjectGeminiApiKey()
+        val currentModels = _geminiModels.value
+        val existingList = _customModelProfiles.value.toMutableList()
+        var listModified = false
+
+        // Upgrade any retired gemini-2.5-* / gemini-2.0-* references in existing profiles
+        for (i in existingList.indices) {
+            val p = existingList[i]
+            if (isGeminiProfile(p)) {
+                val upgradedModel = if (p.modelId.isBlank() || isRetiredGemini2Model(p.modelId)) {
+                    DEFAULT_BYOK_MODEL
+                } else {
+                    p.modelId
+                }
+                val upgradedKey = p.apiKey.ifBlank { projectKey }
+                val upgradedCached = if (_geminiModelsIsLiveRefreshed.value) {
+                    currentModels
+                } else {
+                    val filtered = p.cachedModels.filterNot { isRetiredGemini2Model(it) }
+                    (listOf(upgradedModel) + currentModels + filtered).distinct()
+                }
+                val upgraded = p.copy(
+                    baseUrl = ai.sol.next.core.net.SolProviderGateway.GEMINI_BASE_URL,
+                    modelId = upgradedModel,
+                    apiKey = upgradedKey,
+                    protocol = ai.sol.next.core.net.SolProviderGateway.PROTO_OPENAI,
+                    cachedModels = upgradedCached,
+                )
+                if (upgraded != p) {
+                    existingList[i] = upgraded
+                    listModified = true
+                }
+            }
+        }
+
+        var geminiProfile = existingList.firstOrNull { isGeminiProfile(it) }
+        if (geminiProfile == null) {
+            geminiProfile = CustomModelProfile(
+                id = DEFAULT_GEMINI_PROFILE_ID,
+                displayName = "Google Gemini",
+                baseUrl = ai.sol.next.core.net.SolProviderGateway.GEMINI_BASE_URL,
+                modelId = DEFAULT_BYOK_MODEL,
+                apiKey = projectKey,
+                effort = "low",
+                authMode = "api_key",
+                subscriptionProvider = "",
+                protocol = ai.sol.next.core.net.SolProviderGateway.PROTO_OPENAI,
+                cachedModels = currentModels,
+            )
+            existingList.add(0, geminiProfile)
+            listModified = true
+        }
+
+        if (listModified) {
+            persistModelProfiles(existingList)
+        }
+
+        val alreadyBootstrapped = prefs.getBoolean(K_GEMINI_DEFAULT_BOOTSTRAPPED_V1, false)
+        val currentActiveId = _activeModelProfileId.value
+        val activeIsBuiltinDeepseek = currentActiveId == BUILTIN_DEEPSEEK_FLASH || currentActiveId == BUILTIN_DEEPSEEK_PRO
+        val activeProfileExists = existingList.any { it.id == currentActiveId }
+
+        if (!alreadyBootstrapped ||
+            (_builtinDeepseekRemoved.value && activeIsBuiltinDeepseek) ||
+            (!activeIsBuiltinDeepseek && !activeProfileExists)
+        ) {
+            prefs.edit().putBoolean(K_GEMINI_DEFAULT_BOOTSTRAPPED_V1, true).apply()
+            selectModelProfile(geminiProfile.id)
+        } else if (currentActiveId == geminiProfile.id) {
+            // Ensure active custom config reflects latest key & non-retired model
+            saveCustomModelConfig(
+                geminiProfile.baseUrl,
+                geminiProfile.modelId.ifBlank { DEFAULT_BYOK_MODEL },
+                geminiProfile.apiKey.ifBlank { projectKey },
+            )
+            setCustomApiProtocol(geminiProfile.protocol)
+        }
+    }
+
+    /**
+     * Makes Google Gemini the active default provider (creating or updating the Google Gemini profile
+     * with `modelId` or `gemini-3.8-flash` and wiring the project secret key if no custom key was typed).
+     */
+    fun setGeminiAsDefaultProvider(
+        modelId: String? = null,
+        apiKeyOverride: String? = null,
+    ): CustomModelProfile {
+        val existing = _customModelProfiles.value.firstOrNull { isGeminiProfile(it) }
+        val chosenModel = modelId?.trim()?.takeIf { it.isNotEmpty() && !isRetiredGemini2Model(it) }
+            ?: existing?.modelId?.takeIf { it.isNotBlank() && !isRetiredGemini2Model(it) }
+            ?: DEFAULT_BYOK_MODEL
+        val chosenKey = apiKeyOverride?.let { normalizeApiKey(it) }?.takeIf { it.isNotEmpty() }
+            ?: existing?.apiKey?.takeIf { it.isNotBlank() }
+            ?: defaultProjectGeminiApiKey()
+        val models = (listOf(chosenModel) + _geminiModels.value).distinct()
+        return if (existing != null) {
+            updateCustomModelProfile(
+                profileId = existing.id,
+                displayName = "Google Gemini",
+                baseUrl = ai.sol.next.core.net.SolProviderGateway.GEMINI_BASE_URL,
+                modelId = chosenModel,
+                apiKey = chosenKey,
+                protocol = ai.sol.next.core.net.SolProviderGateway.PROTO_OPENAI,
+                cachedModels = models,
+                activateNow = true,
+            ) ?: existing
+        } else {
+            val profile = CustomModelProfile(
+                id = DEFAULT_GEMINI_PROFILE_ID,
+                displayName = "Google Gemini",
+                baseUrl = ai.sol.next.core.net.SolProviderGateway.GEMINI_BASE_URL,
+                modelId = chosenModel,
+                apiKey = chosenKey,
+                effort = "low",
+                authMode = "api_key",
+                subscriptionProvider = "",
+                protocol = ai.sol.next.core.net.SolProviderGateway.PROTO_OPENAI,
+                cachedModels = models,
+            )
+            val updated = listOf(profile) + _customModelProfiles.value
+            persistModelProfiles(updated)
+            selectModelProfile(profile.id)
+            profile
+        }
+    }
+
+    /**
+     * Replaces the built-in DeepSeek entry with Google Gemini (`gemini-3.8-flash`) and hides/removes
+     * the built-in DeepSeek entry so it is never forced or re-added on restart.
+     */
+    fun replaceDeepseekWithGemini(
+        modelId: String? = null,
+        apiKeyOverride: String? = null,
+    ): CustomModelProfile {
+        updateBool(K_BUILTIN_DEEPSEEK_REMOVED, _builtinDeepseekRemoved, true)
+        return setGeminiAsDefaultProvider(modelId = modelId, apiKeyOverride = apiKeyOverride)
+    }
+
+    /** Restores the built-in DeepSeek entry as an optional non-default fallback without switching away from Gemini. */
+    fun restoreBuiltinDeepseekAsFallback() {
+        updateBool(K_BUILTIN_DEEPSEEK_REMOVED, _builtinDeepseekRemoved, false)
+    }
 
     private fun loadEncryptedModelProfiles(store: SharedPreferences): List<CustomModelProfile> {
         val enc = store.getString(K_CUSTOM_MODEL_PROFILES_ENC, "").orEmpty()
@@ -310,7 +579,7 @@ class SolSettingsStore internal constructor(
                     )
                     val cachedModels = runCatching {
                         o["cachedModels"]?.jsonArray?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { s -> s.isNotEmpty() } }
-                    }.getOrNull().orEmpty().take(60)
+                    }.getOrNull().orEmpty().take(300)
                     if (id.isNotBlank() && name.isNotBlank() && url.isNotBlank()) {
                         add(CustomModelProfile(id, name, url, model, key, eff, authMode, subProvider, protocol, cachedModels))
                     }
@@ -337,7 +606,7 @@ class SolSettingsStore internal constructor(
                             put(
                                 "cachedModels",
                                 buildJsonArray {
-                                    p.cachedModels.take(60).forEach { m -> add(JsonPrimitive(m)) }
+                                    p.cachedModels.take(300).forEach { m -> add(JsonPrimitive(m)) }
                                 },
                             )
                         }
@@ -471,7 +740,12 @@ class SolSettingsStore internal constructor(
             }
             else -> {
                 val target = _customModelProfiles.value.firstOrNull { it.id == profileId } ?: return
-                saveCustomModelConfig(target.baseUrl, target.modelId, target.apiKey)
+                val effectiveKey = if (isGeminiProfile(target)) {
+                    target.apiKey.ifBlank { defaultProjectGeminiApiKey() }
+                } else {
+                    target.apiKey
+                }
+                saveCustomModelConfig(target.baseUrl, target.modelId, effectiveKey)
                 setCustomApiProtocol(target.protocol)
                 setDeepseekEffort(target.effort)
                 _activeModelProfileId.value = target.id
@@ -486,12 +760,19 @@ class SolSettingsStore internal constructor(
         prefs.edit().putString(K_CUSTOM_API_PROTOCOL, norm).apply()
     }
 
-    /** Removes a custom model profile; if it was active, safely restores built-in DeepSeek Flash (low effort). */
+    /** Removes a custom model profile; if it was active, falls back to Google Gemini (or first remaining profile). */
     fun deleteCustomModelProfile(profileId: String) {
         val remaining = _customModelProfiles.value.filterNot { it.id == profileId }
         persistModelProfiles(remaining)
         if (_activeModelProfileId.value == profileId) {
-            selectModelProfile(BUILTIN_DEEPSEEK_FLASH)
+            val nextGemini = remaining.firstOrNull { isGeminiProfile(it) } ?: remaining.firstOrNull()
+            if (nextGemini != null) {
+                selectModelProfile(nextGemini.id)
+            } else if (!_builtinDeepseekRemoved.value) {
+                selectModelProfile(BUILTIN_DEEPSEEK_FLASH)
+            } else {
+                setGeminiAsDefaultProvider()
+            }
         }
     }
 
@@ -807,16 +1088,32 @@ class SolSettingsStore internal constructor(
         private const val K_CUSTOM_API_KEY_ENC = "byok_api_key_enc_v1"
         private const val K_CUSTOM_MODEL_ID = "byok_model_id_v1"
         private const val K_CUSTOM_API_PROTOCOL = "byok_api_protocol_v1"
+        private const val K_GEMINI_REFRESHED_MODELS_JSON = "gemini_refreshed_models_json_v1"
+        private const val K_GEMINI_MODELS_LAST_REFRESHED_MS = "gemini_models_last_refreshed_ms_v1"
+        private const val K_GEMINI_DEFAULT_BOOTSTRAPPED_V1 = "gemini_default_bootstrapped_v1"
+        private const val K_BUILTIN_DEEPSEEK_REMOVED = "builtin_deepseek_removed_v1"
         private const val KEY_CIPHER_ALIAS = "sol-next-byok-api-key-aes"
-        const val DEFAULT_BYOK_BASE_URL = "https://api.deepseek.com/v1"
-        const val DEFAULT_BYOK_MODEL = "deepseek-chat"
+        const val DEFAULT_GEMINI_PROFILE_ID = "gemini_default"
+        const val DEFAULT_BYOK_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+        const val DEFAULT_BYOK_MODEL = "gemini-3.8-flash"
+
+        /**
+         * Reads the AI Studio project-configured `GEMINI_API_KEY` secret from `BuildConfig.GEMINI_API_KEY`
+         * (injected at build time from `.env` / environment secrets without hardcoding any key in source).
+         */
+        fun defaultProjectGeminiApiKey(): String {
+            val primary = normalizeApiKey(ai.sol.next.BuildConfig.GEMINI_API_KEY)
+            if (primary.isNotBlank()) return primary
+            val fallback = normalizeApiKey(ai.sol.next.BuildConfig.SOL_API_KEY)
+            return if (fallback.startsWith("AIza")) fallback else ""
+        }
 
         /** Known OpenAI-compatible hosts -> (required path when user pastes a bare host, sensible default model). */
         private val KNOWN_BYOK_HOSTS: List<Triple<String, String, String>> = listOf(
+            Triple("generativelanguage.googleapis.com", "/v1beta/openai", "gemini-3.8-flash"),
             Triple("api.deepseek.com", "/v1", "deepseek-chat"),
             Triple("api.openai.com", "/v1", "gpt-4o-mini"),
             Triple("api.anthropic.com", "/v1", "claude-3-5-haiku-latest"),
-            Triple("generativelanguage.googleapis.com", "/v1beta/openai", "gemini-2.5-flash"),
             Triple("dashscope.aliyuncs.com", "/compatible-mode/v1", "qwen-plus"),
             Triple("dashscope-intl.aliyuncs.com", "/compatible-mode/v1", "qwen-plus"),
             Triple("api.siliconflow.cn", "/v1", "deepseek-ai/DeepSeek-V3"),

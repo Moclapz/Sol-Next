@@ -99,9 +99,10 @@ class SolNextApp : Application() {
         }
     }
 
-    // SOLOMON FORK: BYOK-only. The built-in free DeepSeek account backend (auth-gated vault key) was removed.
+    // SOLOMON FORK: BYOK + project GEMINI_API_KEY secret. The built-in free DeepSeek account backend was removed.
     fun hasConfiguredModelApi(): Boolean {
         if (settings.customApiKey.value.isNotBlank()) return true
+        if (settings.effectiveGeminiApiKey().isNotBlank()) return true
         // A router token only helps when this build actually ships a router URL (Public Edition ships none).
         return BuildConfig.SOL_ROUTER_URL.isNotBlank() &&
             (SolModelCredentials.hasRouterToken() || BuildConfig.SOL_ROUTER_TOKEN.isNotBlank())
@@ -141,24 +142,40 @@ class SolNextApp : Application() {
             defaultReasoningEffortProvider = { settings.deepseekEffort.value },
             quicTransport = quicEngine,
             streamStepExtractor = { partial -> SolNativeKernel.extractStreamedBatchSteps(partial) },
-            // SOLOMON FORK: BYOK providers are evaluated on EVERY request (built-in DeepSeek entitlement removed).
+            // SOLOMON FORK: Gemini is the default provider out of the box (wired to project GEMINI_API_KEY secret).
             primaryBaseUrlProvider = {
-                if (settings.customApiKey.value.isNotBlank()) {
-                    settings.customApiBaseUrl.value
-                } else {
-                    BuildConfig.SOL_DEEPSEEK_URL
+                val activeId = settings.activeModelProfileId.value
+                val isBuiltinDeepseek = activeId == SolSettingsStore.BUILTIN_DEEPSEEK_FLASH ||
+                    activeId == SolSettingsStore.BUILTIN_DEEPSEEK_PRO
+                when {
+                    settings.customApiKey.value.isNotBlank() -> settings.customApiBaseUrl.value
+                    !isBuiltinDeepseek && settings.effectiveGeminiApiKey().isNotBlank() ->
+                        ai.sol.next.core.net.SolProviderGateway.GEMINI_BASE_URL
+                    else -> BuildConfig.SOL_DEEPSEEK_URL
                 }
             },
             primaryApiKeyProvider = {
-                settings.customApiKey.value
+                val customKey = settings.customApiKey.value
+                if (customKey.isNotBlank()) {
+                    customKey
+                } else {
+                    val activeId = settings.activeModelProfileId.value
+                    val isBuiltinDeepseek = activeId == SolSettingsStore.BUILTIN_DEEPSEEK_FLASH ||
+                        activeId == SolSettingsStore.BUILTIN_DEEPSEEK_PRO
+                    if (!isBuiltinDeepseek) settings.effectiveGeminiApiKey() else ""
+                }
             },
             primaryModelProvider = {
                 val customModel = settings.customModelId.value.trim()
+                val activeId = settings.activeModelProfileId.value
+                val isBuiltinDeepseek = activeId == SolSettingsStore.BUILTIN_DEEPSEEK_FLASH ||
+                    activeId == SolSettingsStore.BUILTIN_DEEPSEEK_PRO
                 when {
                     customModel.isNotEmpty() -> customModel
                     // Provider-aware default (never send `deepseek-chat` to OpenAI / Claude / Gemini endpoints!)
                     settings.customApiKey.value.isNotBlank() ->
                         SolSettingsStore.defaultModelForBaseUrl(settings.customApiBaseUrl.value)
+                    !isBuiltinDeepseek -> ai.sol.next.core.net.SolProviderGateway.GEMINI_DEFAULT_MODEL
                     else -> SolMeshClient.DEFAULT_MODEL
                 }
             },

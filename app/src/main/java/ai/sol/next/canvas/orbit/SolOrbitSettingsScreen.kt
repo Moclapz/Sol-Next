@@ -245,12 +245,15 @@ fun SolOrbitSettingsScreen(
     var authorQrOpen by remember { mutableStateOf(false) }
 
     val activeModelName = remember(activeProfileId, customProfiles, deepseekEffort) {
-        customProfiles.firstOrNull { it.id == activeProfileId }?.displayName
-            ?: if (activeProfileId == SolSettingsStore.BUILTIN_DEEPSEEK_PRO || deepseekEffort == "high") {
-                "DeepSeek Pro"
-            } else {
-                "DeepSeek Flash"
-            }
+        val matched = customProfiles.firstOrNull { it.id == activeProfileId }
+        when {
+            matched != null && app.settings.isGeminiProfile(matched) ->
+                "Google Gemini (${matched.modelId.ifBlank { ai.sol.next.core.net.SolProviderGateway.GEMINI_DEFAULT_MODEL }})"
+            matched != null -> matched.displayName
+            activeProfileId == SolSettingsStore.BUILTIN_DEEPSEEK_PRO -> "DeepSeek Pro"
+            activeProfileId == SolSettingsStore.BUILTIN_DEEPSEEK_FLASH -> "DeepSeek Flash"
+            else -> "Google Gemini (${ai.sol.next.core.net.SolProviderGateway.GEMINI_DEFAULT_MODEL})"
+        }
     }
 
     val themeLabel = when (themeMode) {
@@ -1381,29 +1384,46 @@ private fun OrbitSettingsModelSheet(
     val activeId by app.settings.activeModelProfileId.collectAsState()
     val customProfiles by app.settings.customModelProfiles.collectAsState()
     val effort by app.settings.deepseekEffort.collectAsState()
+    val geminiModels by app.settings.geminiModels.collectAsState()
+    val geminiLastRefreshedMs by app.settings.geminiModelsLastRefreshedMs.collectAsState()
+    val geminiIsLiveRefreshed by app.settings.geminiModelsIsLiveRefreshed.collectAsState()
+    val builtinDeepseekRemoved by app.settings.builtinDeepseekRemoved.collectAsState()
     val scope = rememberCoroutineScope()
     var quickSwitchTarget by remember { mutableStateOf<SolSettingsStore.CustomModelProfile?>(null) }
 
     val existingGeminiProfile = remember(customProfiles) {
-        customProfiles.firstOrNull {
-            it.baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true)
-        }
+        customProfiles.firstOrNull { app.settings.isGeminiProfile(it) }
     }
-    val geminiConfigured = existingGeminiProfile != null && existingGeminiProfile.apiKey.isNotBlank()
-    val geminiActive = existingGeminiProfile != null && activeId == existingGeminiProfile.id
+    val hasProjectSecretKey = remember { app.settings.hasProjectSecretGeminiKey() }
+    val effectiveGeminiKey = remember(existingGeminiProfile?.apiKey, customProfiles) {
+        app.settings.effectiveGeminiApiKey()
+    }
+    val geminiConfigured = effectiveGeminiKey.isNotBlank()
+    val geminiActive = (existingGeminiProfile != null && activeId == existingGeminiProfile.id) ||
+        activeId == SolSettingsStore.DEFAULT_GEMINI_PROFILE_ID
     var geminiExpanded by remember(geminiConfigured) { mutableStateOf(!geminiConfigured) }
     var geminiKeyDraft by remember(existingGeminiProfile?.id, existingGeminiProfile?.apiKey) {
         mutableStateOf(existingGeminiProfile?.apiKey.orEmpty())
     }
     var geminiModelDraft by remember(existingGeminiProfile?.id, existingGeminiProfile?.modelId) {
-        mutableStateOf(existingGeminiProfile?.modelId?.ifBlank { "gemini-2.5-flash" } ?: "gemini-2.5-flash")
+        mutableStateOf(
+            existingGeminiProfile?.modelId?.ifBlank { ai.sol.next.core.net.SolProviderGateway.GEMINI_DEFAULT_MODEL }
+                ?: ai.sol.next.core.net.SolProviderGateway.GEMINI_DEFAULT_MODEL,
+        )
     }
     var geminiShowKey by remember { mutableStateOf(false) }
     var geminiTesting by remember { mutableStateOf(false) }
+    var geminiRefreshing by remember { mutableStateOf(false) }
     var geminiFeedback by remember { mutableStateOf<String?>(null) }
     var geminiFeedbackErr by remember { mutableStateOf(false) }
-    val geminiQuickModels = remember {
-        listOf("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite", "gemini-2.0-flash")
+
+    val refreshTimeText = remember(geminiLastRefreshedMs, geminiIsLiveRefreshed, geminiModels.size) {
+        if (geminiIsLiveRefreshed && geminiLastRefreshedMs > 0L) {
+            val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+            "Live list (${geminiModels.size} models) · Last refreshed ${fmt.format(java.util.Date(geminiLastRefreshedMs))}"
+        } else {
+            "Default fallback list (${geminiModels.size} models, default gemini-3.8-flash) · Tap Refresh models for complete live list"
+        }
     }
 
     ModalBottomSheet(
@@ -1423,7 +1443,7 @@ private fun OrbitSettingsModelSheet(
         ) {
             Text("Models & Gemini / BYOK providers", style = SolType.Title.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold), color = palette.ink)
             Text(
-                "Enter your own Google Gemini API key or connect any OpenAI / Anthropic / New API / local Ollama endpoint. Keys are encrypted on-device with AES-256-GCM.",
+                "Google Gemini (gemini-3.8-flash) is the default provider out of the box using your project GEMINI_API_KEY secret. You can also refresh the complete live Gemini model list or connect any OpenAI / Anthropic / New API / local Ollama endpoint.",
                 style = SolType.Micro.copy(fontSize = 12.5.sp, lineHeight = 17.5.sp),
                 color = palette.ink3,
             )
@@ -1436,7 +1456,7 @@ private fun OrbitSettingsModelSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // Google Gemini API (BYOK) Quick-Configure Card (OpenAI-compatible endpoint)
+            // Google Gemini API Default Provider & Live Model Refresh Card
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = if (geminiActive) palette.blueContainer.copy(alpha = 0.60f) else palette.surface,
@@ -1471,13 +1491,14 @@ private fun OrbitSettingsModelSheet(
                             )
                             Text(
                                 text = when {
+                                    geminiRefreshing -> "Refreshing…"
                                     geminiTesting -> "Testing…"
-                                    geminiActive -> "Active ✓"
+                                    geminiActive -> "Default · Active ✓"
                                     geminiConfigured -> "Configured"
-                                    else -> "BYOK"
+                                    else -> "No key"
                                 },
                                 style = SolType.Micro.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
-                                color = if (geminiConfigured) palette.green else palette.onBlueContainer,
+                                color = if (geminiConfigured) palette.green else palette.red,
                                 maxLines = 1,
                                 softWrap = false,
                                 modifier = Modifier
@@ -1491,27 +1512,149 @@ private fun OrbitSettingsModelSheet(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         ) {
                             Text(
-                                text = if (geminiExpanded) "Collapse" else if (geminiConfigured) "Edit key / model" else "Configure",
+                                text = if (geminiExpanded) "Collapse" else "Custom key / model",
                                 fontSize = 12.sp,
                                 color = palette.blue,
                             )
                         }
                     }
                     Text(
-                        text = if (geminiConfigured && existingGeminiProfile != null) {
-                            "Endpoint: generativelanguage.googleapis.com/v1beta/openai · Model: ${existingGeminiProfile.modelId}"
-                        } else {
-                            "Official Google Gemini OpenAI-compatible endpoint (generativelanguage.googleapis.com/v1beta/openai/). Enter your Gemini API key and model name below."
+                        text = when {
+                            geminiConfigured && hasProjectSecretKey ->
+                                "Active model: ${existingGeminiProfile?.modelId?.ifBlank { "gemini-3.8-flash" } ?: "gemini-3.8-flash"} · Using project GEMINI_API_KEY secret automatically"
+                            geminiConfigured ->
+                                "Active model: ${existingGeminiProfile?.modelId?.ifBlank { "gemini-3.8-flash" } ?: "gemini-3.8-flash"} · Using custom Gemini API key"
+                            else ->
+                                "No Gemini API key present at runtime. Set GEMINI_API_KEY in AI Studio Settings > Secrets or get an API key at aistudio.google.com/apikey and paste it below."
                         },
                         style = SolType.Micro.copy(fontSize = 12.sp, lineHeight = 16.5.sp),
-                        color = if (geminiActive) palette.onBlueContainer.copy(alpha = 0.85f) else palette.ink3,
+                        color = if (!geminiConfigured) palette.red else if (geminiActive) palette.onBlueContainer.copy(alpha = 0.85f) else palette.ink3,
                     )
+                    Text(
+                        text = refreshTimeText,
+                        style = SolType.Micro.copy(fontSize = 11.2.sp, lineHeight = 15.5.sp),
+                        color = if (geminiActive) palette.onBlueContainer.copy(alpha = 0.78f) else palette.ink3,
+                    )
+
+                    // Quick model selector chips (shows all models from live refresh, or the 7 current fallback models before refresh)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val currentActiveModel = existingGeminiProfile?.modelId?.ifBlank { "gemini-3.8-flash" } ?: geminiModelDraft.trim()
+                        geminiModels.forEach { modelId ->
+                            val isSelected = currentActiveModel == modelId
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    geminiModelDraft = modelId
+                                    val saved = app.settings.setGeminiAsDefaultProvider(
+                                        modelId = modelId,
+                                        apiKeyOverride = geminiKeyDraft.takeIf { it.isNotBlank() },
+                                    )
+                                    geminiFeedbackErr = false
+                                    geminiFeedback = "✓ Switched Gemini model to ${saved.modelId}"
+                                },
+                                label = {
+                                    Text(
+                                        text = if (modelId == ai.sol.next.core.net.SolProviderGateway.GEMINI_DEFAULT_MODEL) {
+                                            "$modelId (default)"
+                                        } else {
+                                            modelId
+                                        },
+                                        fontSize = 11.5.sp,
+                                    )
+                                },
+                            )
+                        }
+                    }
+
+                    // Live Refresh Models button + Set Gemini as Default / Replace DeepSeek actions
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val keyToUse = SolSettingsStore.normalizeApiKey(geminiKeyDraft)
+                                    .ifBlank { app.settings.effectiveGeminiApiKey() }
+                                if (keyToUse.isBlank()) {
+                                    geminiFeedbackErr = true
+                                    geminiFeedback = "Missing Gemini API key — set GEMINI_API_KEY in AI Studio Settings > Secrets or enter a key at aistudio.google.com/apikey"
+                                    return@OutlinedButton
+                                }
+                                geminiRefreshing = true
+                                geminiFeedback = null
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        ai.sol.next.core.net.SolProviderGateway.fetchGeminiNativeModels(apiKey = keyToUse)
+                                    }
+                                    geminiRefreshing = false
+                                    if (result.ok && result.models.isNotEmpty()) {
+                                        app.settings.setRefreshedGeminiModels(result.models)
+                                        if (! result.models.contains(geminiModelDraft.trim())) {
+                                            geminiModelDraft = result.models.firstOrNull {
+                                                it == ai.sol.next.core.net.SolProviderGateway.GEMINI_DEFAULT_MODEL
+                                            } ?: result.models.first()
+                                        }
+                                        geminiFeedbackErr = false
+                                        geminiFeedback = "✓ Refreshed ${result.models.size} live Gemini models (${result.latencyMs} ms)"
+                                    } else {
+                                        geminiFeedbackErr = true
+                                        geminiFeedback = result.message.ifBlank { "Failed to refresh Gemini models (kept previous model list)" }
+                                    }
+                                }
+                            },
+                            enabled = !geminiRefreshing && !geminiTesting,
+                            shape = SolShapes.Pill,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("orbit-settings-gemini-refresh-models-btn"),
+                        ) {
+                            Text(
+                                text = if (geminiRefreshing) "Refreshing models…" else "Refresh models",
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                        if (!geminiActive) {
+                            Button(
+                                onClick = {
+                                    val saved = app.settings.setGeminiAsDefaultProvider(
+                                        modelId = geminiModelDraft.trim().ifBlank { ai.sol.next.core.net.SolProviderGateway.GEMINI_DEFAULT_MODEL },
+                                        apiKeyOverride = geminiKeyDraft.takeIf { it.isNotBlank() },
+                                    )
+                                    geminiFeedbackErr = false
+                                    geminiFeedback = "✓ Google Gemini (${saved.modelId}) is now the default provider"
+                                },
+                                shape = SolShapes.Pill,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("orbit-settings-set-gemini-default-btn"),
+                            ) {
+                                Text("Set Gemini as default", fontSize = 12.sp, maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+
                     AnimatedVisibility(visible = geminiExpanded) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = geminiKeyDraft,
                                 onValueChange = { geminiKeyDraft = it },
-                                label = { Text("Gemini API key (AIza...)") },
+                                label = {
+                                    Text(
+                                        if (hasProjectSecretKey) {
+                                            "Optional override Gemini API key (leave blank to use project GEMINI_API_KEY secret)"
+                                        } else {
+                                            "Gemini API key (AIza... from aistudio.google.com/apikey)"
+                                        },
+                                    )
+                                },
                                 singleLine = true,
                                 visualTransformation = if (geminiShowKey) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
@@ -1527,7 +1670,7 @@ private fun OrbitSettingsModelSheet(
                             OutlinedTextField(
                                 value = geminiModelDraft,
                                 onValueChange = { geminiModelDraft = it },
-                                label = { Text("Gemini model name (e.g. gemini-2.5-flash)") },
+                                label = { Text("Gemini model name (default: gemini-3.8-flash)") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
@@ -1535,57 +1678,29 @@ private fun OrbitSettingsModelSheet(
                                     .testTag("orbit-settings-gemini-model-input"),
                             )
                             Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                geminiQuickModels.forEach { presetModel ->
-                                    FilterChip(
-                                        selected = geminiModelDraft.trim() == presetModel,
-                                        onClick = { geminiModelDraft = presetModel },
-                                        label = { Text(presetModel, fontSize = 11.5.sp) },
-                                    )
-                                }
-                            }
-                            Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Button(
                                     onClick = {
                                         val cleanKey = SolSettingsStore.normalizeApiKey(geminiKeyDraft)
-                                        val cleanModel = geminiModelDraft.trim().ifBlank { "gemini-2.5-flash" }
+                                            .ifBlank { app.settings.effectiveGeminiApiKey() }
+                                        val cleanModel = geminiModelDraft.trim()
+                                            .ifBlank { ai.sol.next.core.net.SolProviderGateway.GEMINI_DEFAULT_MODEL }
                                         if (cleanKey.isBlank()) {
                                             geminiFeedbackErr = true
-                                            geminiFeedback = "Please enter your Gemini API key first"
+                                            geminiFeedback = "No Gemini API key available — set GEMINI_API_KEY in AI Studio Settings > Secrets or enter one above"
                                             return@Button
                                         }
-                                        val geminiBaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai"
-                                        val saved = if (existingGeminiProfile != null) {
-                                            app.settings.updateCustomModelProfile(
-                                                profileId = existingGeminiProfile.id,
-                                                displayName = "Google Gemini",
-                                                baseUrl = geminiBaseUrl,
-                                                modelId = cleanModel,
-                                                apiKey = cleanKey,
-                                                protocol = ai.sol.next.core.net.SolProviderGateway.PROTO_OPENAI,
-                                                activateNow = true,
-                                            )
-                                        } else {
-                                            app.settings.addCustomModelProfile(
-                                                displayName = "Google Gemini",
-                                                baseUrl = geminiBaseUrl,
-                                                modelId = cleanModel,
-                                                apiKey = cleanKey,
-                                                protocol = ai.sol.next.core.net.SolProviderGateway.PROTO_OPENAI,
-                                                cachedModels = geminiQuickModels,
-                                                activateNow = true,
-                                            )
-                                        }
+                                        val saved = app.settings.setGeminiAsDefaultProvider(
+                                            modelId = cleanModel,
+                                            apiKeyOverride = cleanKey,
+                                        )
                                         geminiFeedbackErr = false
-                                        geminiFeedback = "✓ Google Gemini (${saved?.modelId ?: cleanModel}) saved & activated"
+                                        geminiFeedback = "✓ Google Gemini (${saved.modelId}) saved & activated as default"
                                         geminiExpanded = false
                                     },
-                                    enabled = !geminiTesting,
+                                    enabled = !geminiTesting && !geminiRefreshing,
                                     shape = SolShapes.Pill,
                                     modifier = Modifier
                                         .weight(1f)
@@ -1596,31 +1711,31 @@ private fun OrbitSettingsModelSheet(
                                 OutlinedButton(
                                     onClick = {
                                         val cleanKey = SolSettingsStore.normalizeApiKey(geminiKeyDraft)
+                                            .ifBlank { app.settings.effectiveGeminiApiKey() }
                                         if (cleanKey.isBlank()) {
                                             geminiFeedbackErr = true
-                                            geminiFeedback = "Enter a Gemini API key to test connectivity"
+                                            geminiFeedback = "No Gemini API key found to test connectivity"
                                             return@OutlinedButton
                                         }
                                         geminiTesting = true
                                         geminiFeedback = null
                                         scope.launch {
                                             val result = withContext(Dispatchers.IO) {
-                                                ai.sol.next.core.net.SolProviderGateway.fetchGatewayModels(
-                                                    baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
-                                                    apiKey = cleanKey,
-                                                    protocol = ai.sol.next.core.net.SolProviderGateway.PROTO_OPENAI,
-                                                )
+                                                ai.sol.next.core.net.SolProviderGateway.fetchGeminiNativeModels(apiKey = cleanKey)
                                             }
                                             geminiTesting = false
                                             geminiFeedbackErr = !result.ok
+                                            if (result.ok && result.models.isNotEmpty()) {
+                                                app.settings.setRefreshedGeminiModels(result.models)
+                                            }
                                             geminiFeedback = if (result.ok) {
-                                                "✓ Connected (${result.latencyMs} ms) · ${result.models.size} Gemini models available"
+                                                "✓ Connected (${result.latencyMs} ms) · ${result.models.size} live Gemini models refreshed"
                                             } else {
                                                 result.message
                                             }
                                         }
                                     },
-                                    enabled = !geminiTesting,
+                                    enabled = !geminiTesting && !geminiRefreshing,
                                     shape = SolShapes.Pill,
                                 ) {
                                     Text(if (geminiTesting) "Testing…" else "Test key", fontSize = 12.5.sp)
@@ -1638,17 +1753,73 @@ private fun OrbitSettingsModelSheet(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = activeId == SolSettingsStore.BUILTIN_DEEPSEEK_FLASH,
-                    onClick = { app.settings.selectModelProfile(SolSettingsStore.BUILTIN_DEEPSEEK_FLASH) },
-                    label = { Text("DeepSeek Flash · Free", maxLines = 1, softWrap = false) },
-                )
-                FilterChip(
-                    selected = activeId == SolSettingsStore.BUILTIN_DEEPSEEK_PRO,
-                    onClick = { app.settings.selectModelProfile(SolSettingsStore.BUILTIN_DEEPSEEK_PRO) },
-                    label = { Text("DeepSeek Pro", maxLines = 1, softWrap = false) },
-                )
+            // Built-in DeepSeek fallback row & 1-tap "Replace DeepSeek with Gemini" control
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = palette.surface,
+                border = BorderStroke(0.75.dp, palette.border),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = if (builtinDeepseekRemoved) {
+                                "Built-in DeepSeek removed (Google Gemini is default)"
+                            } else {
+                                "Legacy built-in DeepSeek fallback (optional)"
+                            },
+                            style = SolType.Micro.copy(fontSize = 11.8.sp, fontWeight = FontWeight.SemiBold),
+                            color = palette.ink2,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (!builtinDeepseekRemoved) {
+                            TextButton(
+                                onClick = {
+                                    val saved = app.settings.replaceDeepseekWithGemini(
+                                        modelId = geminiModelDraft.trim().ifBlank { ai.sol.next.core.net.SolProviderGateway.GEMINI_DEFAULT_MODEL },
+                                    )
+                                    geminiFeedbackErr = false
+                                    geminiFeedback = "✓ Replaced built-in DeepSeek with Google Gemini (${saved.modelId})"
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.testTag("orbit-settings-replace-deepseek-btn"),
+                            ) {
+                                Text("Replace DeepSeek with Gemini", fontSize = 11.5.sp, color = palette.blue)
+                            }
+                        } else {
+                            TextButton(
+                                onClick = {
+                                    app.settings.restoreBuiltinDeepseekAsFallback()
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.testTag("orbit-settings-restore-deepseek-btn"),
+                            ) {
+                                Text("Restore as fallback", fontSize = 11.5.sp, color = palette.ink3)
+                            }
+                        }
+                    }
+                    if (!builtinDeepseekRemoved) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = activeId == SolSettingsStore.BUILTIN_DEEPSEEK_FLASH,
+                                onClick = { app.settings.selectModelProfile(SolSettingsStore.BUILTIN_DEEPSEEK_FLASH) },
+                                label = { Text("DeepSeek Flash · Fallback", maxLines = 1, softWrap = false) },
+                            )
+                            FilterChip(
+                                selected = activeId == SolSettingsStore.BUILTIN_DEEPSEEK_PRO,
+                                onClick = { app.settings.selectModelProfile(SolSettingsStore.BUILTIN_DEEPSEEK_PRO) },
+                                label = { Text("DeepSeek Pro · Fallback", maxLines = 1, softWrap = false) },
+                            )
+                        }
+                    }
+                }
             }
 
             if (customProfiles.isNotEmpty()) {

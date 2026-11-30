@@ -688,7 +688,7 @@ class SolCloudAsrClient(
             val host = hostOf(baseUrl)
             val m = userModel.trim()
             return when {
-                host.contains("generativelanguage.googleapis.com") -> m.takeIf { it.contains("gemini", true) } ?: "gemini-2.5-flash"
+                host.contains("generativelanguage.googleapis.com") -> m.takeIf { it.contains("gemini", true) } ?: "gemini-3.8-flash"
                 host == "api.openai.com" -> "gpt-4o-audio-preview"
                 host.contains("dashscope") -> m.takeIf { it.contains("omni", true) } ?: "qwen-omni-turbo"
                 host.contains("siliconflow") || host.contains("groq") -> ""

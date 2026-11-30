@@ -323,12 +323,16 @@ fun SolCanvasRoot(
     val activeModelName = remember(activeModelProfileId, customModelProfiles, customModelId, customApiKey, customBaseUrl, deepseekEffort) {
         val matched = customModelProfiles.firstOrNull { it.id == activeModelProfileId }
         when {
+            matched != null && app.settings.isGeminiProfile(matched) ->
+                matched.modelId.ifBlank { ai.sol.next.core.net.SolProviderGateway.GEMINI_DEFAULT_MODEL }.take(22)
             matched != null -> matched.displayName.take(20)
+            activeModelProfileId == ai.sol.next.settings.SolSettingsStore.DEFAULT_GEMINI_PROFILE_ID ->
+                customModelId.ifBlank { ai.sol.next.core.net.SolProviderGateway.GEMINI_DEFAULT_MODEL }.take(22)
             activeModelProfileId == ai.sol.next.settings.SolSettingsStore.BUILTIN_DEEPSEEK_PRO -> "DeepSeek Pro"
             activeModelProfileId == ai.sol.next.settings.SolSettingsStore.BUILTIN_DEEPSEEK_FLASH -> "DeepSeek Flash"
             customModelId.isNotBlank() -> customModelId.take(20)
             customApiKey.isNotBlank() -> ai.sol.next.settings.SolSettingsStore.defaultModelForBaseUrl(customBaseUrl).take(20)
-            // SOLOMON FORK: no built-in model without a key; show the unconfigured state instead of a DeepSeek default.
+            app.settings.effectiveGeminiApiKey().isNotBlank() -> ai.sol.next.core.net.SolProviderGateway.GEMINI_DEFAULT_MODEL
             else -> "No model configured"
         }
     }

@@ -388,8 +388,8 @@ class SolLiveVoiceEngineTest {
 
         val gemini = "https://generativelanguage.googleapis.com/v1beta/openai"
         assertTrue(SolCloudAsrClient.transcriptionModelsFor(gemini).isEmpty())
-        assertEquals("gemini-2.5-flash", SolCloudAsrClient.audioChatModelFor(gemini, "deepseek-chat"))
-        assertEquals("gemini-2.0-flash", SolCloudAsrClient.audioChatModelFor(gemini, "gemini-2.0-flash"))
+        assertEquals("gemini-3.8-flash", SolCloudAsrClient.audioChatModelFor(gemini, "deepseek-chat"))
+        assertEquals("gemini-3.6-flash", SolCloudAsrClient.audioChatModelFor(gemini, "gemini-3.6-flash"))
         assertTrue(SolCloudAsrClient.supportsCloudAsr(gemini, ""))
         assertTrue(SolCloudAsrClient.supportsCloudAsr("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-max"))
         assertEquals("qwen-omni-turbo", SolCloudAsrClient.audioChatModelFor("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-max"))

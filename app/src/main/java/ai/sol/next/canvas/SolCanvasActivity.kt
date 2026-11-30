@@ -172,6 +172,7 @@ class SolCanvasActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ai.sol.next.net.configureAppCheck(this, intent)
         enableMaxRefreshRateAndGpuWindow()
         consumeIntent(intent)
         val app = application as SolNextApp

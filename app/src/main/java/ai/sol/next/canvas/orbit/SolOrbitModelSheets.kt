@@ -121,12 +121,55 @@ internal fun OrbitModelDropdownMenu(
         customProfiles.firstOrNull { it.id == activeProfileId }
     }
     val app = LocalContext.current.applicationContext as? ai.sol.next.SolNextApp
+    val scope = rememberCoroutineScope()
     val tokenSnapshot = if (app != null) {
         val snap by app.tokenCostLedger.snapshotFlow.collectAsState()
         snap
     } else {
         remember { ai.sol.next.core.net.SolTokenCostLedger.Snapshot() }
     }
+    val geminiModels = if (app != null) {
+        val list by app.settings.geminiModels.collectAsState()
+        list
+    } else {
+        SolProviderGateway.GEMINI_FALLBACK_MODELS
+    }
+    val geminiLastRefreshedMs = if (app != null) {
+        val ts by app.settings.geminiModelsLastRefreshedMs.collectAsState()
+        ts
+    } else {
+        0L
+    }
+    val geminiIsLiveRefreshed = if (app != null) {
+        val live by app.settings.geminiModelsIsLiveRefreshed.collectAsState()
+        live
+    } else {
+        false
+    }
+    val builtinDeepseekRemoved = if (app != null) {
+        val removed by app.settings.builtinDeepseekRemoved.collectAsState()
+        removed
+    } else {
+        false
+    }
+    val geminiProfile = remember(customProfiles) {
+        customProfiles.firstOrNull {
+            it.id == SolSettingsStore.DEFAULT_GEMINI_PROFILE_ID ||
+                it.baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true) ||
+                it.displayName.equals("Google Gemini", ignoreCase = true)
+        }
+    }
+    val otherCustomProfiles = remember(customProfiles, geminiProfile?.id) {
+        customProfiles.filterNot { it.id == geminiProfile?.id }
+    }
+    val geminiSelected = (geminiProfile != null && activeProfileId == geminiProfile.id) ||
+        activeProfileId == SolSettingsStore.DEFAULT_GEMINI_PROFILE_ID
+    val currentGeminiModelId = geminiProfile?.modelId?.ifBlank { SolProviderGateway.GEMINI_DEFAULT_MODEL }
+        ?: SolProviderGateway.GEMINI_DEFAULT_MODEL
+
+    var pickerRefreshing by remember { mutableStateOf(false) }
+    var pickerRefreshMsg by remember { mutableStateOf<String?>(null) }
+    var pickerRefreshErr by remember { mutableStateOf(false) }
 
     DropdownMenu(
         expanded = expanded,
@@ -144,91 +187,178 @@ internal fun OrbitModelDropdownMenu(
                 .fillMaxWidth()
                 .padding(vertical = 6.dp),
         ) {
-            // Featured Free Built-In DeepSeek V4.1 Flash Hero Card
-            val flashSelected = activeProfileId == SolSettingsStore.BUILTIN_DEEPSEEK_FLASH
+            // Featured Default Google Gemini Hero Card (default model: gemini-3.8-flash)
             Sol3DSpatialCard(
                 onClick = {
-                    onSelectProfile(SolSettingsStore.BUILTIN_DEEPSEEK_FLASH)
+                    val targetId = geminiProfile?.id ?: app?.settings?.setGeminiAsDefaultProvider()?.id
+                        ?: SolSettingsStore.DEFAULT_GEMINI_PROFILE_ID
+                    onSelectProfile(targetId)
                     onDismiss()
                 },
                 shape = RoundedCornerShape(20.dp),
-                containerColor = if (flashSelected) palette.blueContainer.copy(alpha = 0.56f) else palette.surface.copy(alpha = 0.84f),
-                borderColor = if (flashSelected) palette.blue else palette.border,
+                containerColor = if (geminiSelected) palette.blueContainer.copy(alpha = 0.56f) else palette.surface.copy(alpha = 0.84f),
+                borderColor = if (geminiSelected) palette.blue else palette.border,
                 isDark = palette.isDark,
-                accentTint = if (flashSelected) palette.blue else Color.Unspecified,
-                elevation = if (flashSelected) 6.dp else 4.dp,
+                accentTint = if (geminiSelected) palette.blue else Color.Unspecified,
+                elevation = if (geminiSelected) 6.dp else 4.dp,
                 interactiveTilt = true,
                 maxTiltDeg = 4.5f,
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .testTag("orbit-picker-gemini-hero-card"),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(modifier = Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-                        if (flashSelected) {
-                            OrbitIcon(OrbitIconKind.CHECK, palette.blue, 17.dp)
-                        } else {
-                            OrbitSparkleMark(size = 15.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(modifier = Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+                            if (geminiSelected) {
+                                OrbitIcon(OrbitIconKind.CHECK, palette.blue, 17.dp)
+                            } else {
+                                OrbitSparkleMark(size = 15.dp)
+                            }
                         }
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                Text(
+                                    text = "Google Gemini",
+                                    style = SolType.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                                    color = palette.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "Default",
+                                    style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
+                                    color = palette.green,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier
+                                        .clip(SolShapes.Pill)
+                                        .background(palette.greenSoft)
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
                             Text(
-                                text = "DeepSeek V4.1 Flash",
-                                style = SolType.Body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-                                color = palette.ink,
+                                text = buildString {
+                                    append(currentGeminiModelId)
+                                    if (geminiIsLiveRefreshed && geminiLastRefreshedMs > 0L) {
+                                        val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+                                        append(" · ${geminiModels.size} live (${fmt.format(java.util.Date(geminiLastRefreshedMs))})")
+                                    } else {
+                                        append(" · ${geminiModels.size} models")
+                                    }
+                                },
+                                style = SolType.Micro.copy(fontSize = 12.sp),
+                                color = palette.ink3,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                        TextButton(
+                            onClick = {
+                                if (pickerRefreshing || app == null) return@TextButton
+                                val keyToUse = app.settings.effectiveGeminiApiKey()
+                                if (keyToUse.isBlank()) {
+                                    pickerRefreshErr = true
+                                    pickerRefreshMsg = "Missing Gemini API key — check Settings"
+                                    return@TextButton
+                                }
+                                pickerRefreshing = true
+                                pickerRefreshMsg = null
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        SolProviderGateway.fetchGeminiNativeModels(apiKey = keyToUse)
+                                    }
+                                    pickerRefreshing = false
+                                    if (result.ok && result.models.isNotEmpty()) {
+                                        app.settings.setRefreshedGeminiModels(result.models)
+                                        pickerRefreshErr = false
+                                        pickerRefreshMsg = "✓ ${result.models.size} live models refreshed"
+                                    } else {
+                                        pickerRefreshErr = true
+                                        pickerRefreshMsg = result.message.ifBlank { "Refresh failed (kept previous list)" }
+                                    }
+                                }
+                            },
+                            enabled = !pickerRefreshing,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("orbit-picker-gemini-refresh-btn"),
+                        ) {
                             Text(
-                                text = "Free built-in",
-                                style = SolType.Micro.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                                color = palette.green,
+                                text = if (pickerRefreshing) "Refreshing…" else "Refresh models",
+                                fontSize = 11.5.sp,
+                                color = palette.blue,
                                 maxLines = 1,
                                 softWrap = false,
-                                modifier = Modifier
-                                    .clip(SolShapes.Pill)
-                                    .background(palette.greenSoft)
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
                             )
                         }
+                    }
+
+                    // Horizontal rail of Gemini models (all live models after refresh, or the 7 current fallback models)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        geminiModels.forEach { mdl ->
+                            val isActiveModel = geminiSelected && currentGeminiModelId == mdl
+                            Surface(
+                                onClick = {
+                                    val saved = app?.settings?.setGeminiAsDefaultProvider(modelId = mdl)
+                                    val targetId = saved?.id ?: geminiProfile?.id ?: SolSettingsStore.DEFAULT_GEMINI_PROFILE_ID
+                                    onQuickSwitchModelId(targetId, mdl)
+                                    onSelectProfile(targetId)
+                                    onDismiss()
+                                },
+                                shape = SolShapes.Pill,
+                                color = if (isActiveModel) palette.blue else palette.surfaceHigh.copy(alpha = 0.78f),
+                                border = BorderStroke(
+                                    0.75.dp,
+                                    if (isActiveModel) palette.blue else palette.border,
+                                ),
+                            ) {
+                                Text(
+                                    text = mdl,
+                                    style = SolType.Micro.copy(
+                                        fontSize = 11.2.sp,
+                                        fontWeight = if (isActiveModel) FontWeight.SemiBold else FontWeight.Medium,
+                                    ),
+                                    color = if (isActiveModel) palette.onBlue else palette.ink,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    if (pickerRefreshMsg != null) {
                         Text(
-                            text = "No API key needed \u00b7 fast chat & tasks",
-                            style = SolType.Micro.copy(fontSize = 12.sp),
-                            color = palette.ink3,
-                            maxLines = 1,
+                            text = pickerRefreshMsg!!,
+                            style = SolType.Micro.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                            color = if (pickerRefreshErr) palette.red else palette.green,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
 
-            OrbitDropdownModelRow(
-                palette = palette,
-                title = "DeepSeek Pro",
-                subtitle = "Free built-in \u00b7 complex analysis & long-chain deep reasoning",
-                badge = "Deep",
-                selected = activeProfileId == SolSettingsStore.BUILTIN_DEEPSEEK_PRO,
-                onClick = {
-                    onSelectProfile(SolSettingsStore.BUILTIN_DEEPSEEK_PRO)
-                    onDismiss()
-                },
-            )
-
-            if (customProfiles.isNotEmpty()) {
+            if (otherCustomProfiles.isNotEmpty()) {
                 HorizontalDivider(
                     thickness = 0.5.dp,
                     modifier = Modifier.padding(vertical = 5.dp),
                     color = palette.hairline,
                 )
-                customProfiles.forEach { profile ->
+                otherCustomProfiles.forEach { profile ->
                     OrbitDropdownModelRow(
                         palette = palette,
                         title = profile.displayName,
@@ -248,6 +378,57 @@ internal fun OrbitModelDropdownMenu(
                             onSelectProfile(profile.id)
                             onDismiss()
                         },
+                    )
+                }
+            }
+
+            // Optional Built-in DeepSeek fallback rows (hidden once replaced/removed by the user)
+            if (!builtinDeepseekRemoved) {
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    modifier = Modifier.padding(vertical = 5.dp),
+                    color = palette.hairline,
+                )
+                OrbitDropdownModelRow(
+                    palette = palette,
+                    title = "DeepSeek V4.1 Flash",
+                    subtitle = "Built-in fallback · fast chat & tasks",
+                    badge = "Fallback",
+                    selected = activeProfileId == SolSettingsStore.BUILTIN_DEEPSEEK_FLASH,
+                    onClick = {
+                        onSelectProfile(SolSettingsStore.BUILTIN_DEEPSEEK_FLASH)
+                        onDismiss()
+                    },
+                )
+                OrbitDropdownModelRow(
+                    palette = palette,
+                    title = "DeepSeek Pro",
+                    subtitle = "Built-in fallback · deep reasoning",
+                    badge = "Fallback",
+                    selected = activeProfileId == SolSettingsStore.BUILTIN_DEEPSEEK_PRO,
+                    onClick = {
+                        onSelectProfile(SolSettingsStore.BUILTIN_DEEPSEEK_PRO)
+                        onDismiss()
+                    },
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            val saved = app?.settings?.replaceDeepseekWithGemini()
+                            if (saved != null) {
+                                onSelectProfile(saved.id)
+                            }
+                        }
+                        .padding(horizontal = 18.dp, vertical = 6.dp)
+                        .testTag("orbit-picker-replace-deepseek-btn"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Replace DeepSeek with Gemini (hide built-in DeepSeek)",
+                        style = SolType.Micro.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+                        color = palette.blue,
                     )
                 }
             }
@@ -750,14 +931,23 @@ internal fun OrbitQuickModelIdDialog(
     onDismiss: () -> Unit,
     onConfirmModelId: (String) -> Unit,
 ) {
+    val app = LocalContext.current.applicationContext as? ai.sol.next.SolNextApp
+    val isGemini = remember(profile.id, profile.baseUrl) {
+        profile.id == SolSettingsStore.DEFAULT_GEMINI_PROFILE_ID ||
+            profile.baseUrl.contains("generativelanguage.googleapis.com", ignoreCase = true)
+    }
     val scope = rememberCoroutineScope()
     var modelInput by remember(profile.id) { mutableStateOf(profile.modelId) }
     var fetchedModels by remember(profile.id) {
-        val presetModels = SolProviderGateway.PRESETS
-            .firstOrNull { it.protocol == profile.protocol }
-            ?.quickModels
-            .orEmpty()
-        mutableStateOf((profile.cachedModels + presetModels).distinct())
+        if (isGemini && app != null) {
+            mutableStateOf(app.settings.geminiModels.value)
+        } else {
+            val presetModels = SolProviderGateway.PRESETS
+                .firstOrNull { it.protocol == profile.protocol }
+                ?.quickModels
+                .orEmpty()
+            mutableStateOf((profile.cachedModels + presetModels).distinct())
+        }
     }
     var fetching by remember { mutableStateOf(false) }
     var fetchMsg by remember { mutableStateOf<String?>(null) }
@@ -769,7 +959,7 @@ internal fun OrbitQuickModelIdDialog(
         } else {
             fetchedModels.filter { it.contains(q, ignoreCase = true) }
         }
-        list.take(16)
+        list.take(200)
     }
 
     AlertDialog(
@@ -804,7 +994,7 @@ internal fun OrbitQuickModelIdDialog(
                     value = modelInput,
                     onValueChange = { modelInput = it },
                     label = { Text("Type or pick a Model ID") },
-                    placeholder = { Text("e.g. claude-sonnet-4-6 / gpt-5.4 / deepseek-chat") },
+                    placeholder = { Text("e.g. gemini-3.8-flash / claude-sonnet-4-6 / gpt-5.4") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -818,7 +1008,7 @@ internal fun OrbitQuickModelIdDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = fetchMsg ?: "Tap a model below or fetch live from the gateway",
+                        text = fetchMsg ?: "Tap a model below or refresh live from the gateway",
                         style = SolType.Micro.copy(fontSize = 12.sp),
                         color = if (fetchMsg?.startsWith("✓") == true) palette.green else palette.ink3,
                         modifier = Modifier.weight(1f),
@@ -827,19 +1017,34 @@ internal fun OrbitQuickModelIdDialog(
                         onClick = {
                             if (fetching) return@OutlinedButton
                             fetching = true
-                            fetchMsg = "Fetching /v1/models\u2026"
+                            fetchMsg = "Refreshing models\u2026"
                             scope.launch {
+                                val effectiveKey = if (isGemini && app != null) {
+                                    profile.apiKey.ifBlank { app.settings.effectiveGeminiApiKey() }
+                                } else {
+                                    profile.apiKey
+                                }
                                 val res = withContext(Dispatchers.IO) {
-                                    SolProviderGateway.fetchGatewayModels(
-                                        baseUrl = profile.baseUrl,
-                                        apiKey = profile.apiKey,
-                                        protocol = profile.protocol,
-                                    )
+                                    if (isGemini) {
+                                        SolProviderGateway.fetchGeminiNativeModels(apiKey = effectiveKey)
+                                    } else {
+                                        SolProviderGateway.fetchGatewayModels(
+                                            baseUrl = profile.baseUrl,
+                                            apiKey = effectiveKey,
+                                            protocol = profile.protocol,
+                                        )
+                                    }
                                 }
                                 fetching = false
                                 fetchMsg = res.message
                                 if (res.ok && res.models.isNotEmpty()) {
-                                    fetchedModels = (res.models + fetchedModels).distinct()
+                                    if (isGemini) {
+                                        app?.settings?.setRefreshedGeminiModels(res.models)
+                                        // Replace the list with the complete live list so retired models disappear
+                                        fetchedModels = res.models
+                                    } else {
+                                        fetchedModels = (res.models + fetchedModels).distinct()
+                                    }
                                 }
                             }
                         },
@@ -848,7 +1053,7 @@ internal fun OrbitQuickModelIdDialog(
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier.testTag("orbit-quick-model-fetch-btn"),
                     ) {
-                        Text(if (fetching) "Fetching\u2026" else "Fetch models", fontSize = 12.sp, maxLines = 1, softWrap = false)
+                        Text(if (fetching) "Refreshing\u2026" else "Refresh models", fontSize = 12.sp, maxLines = 1, softWrap = false)
                     }
                 }
 
@@ -945,12 +1150,12 @@ internal fun OrbitAddCustomModelDialog(
         mutableStateOf("api_key")
     } // "api_key" | "import"
 
-    var displayName by remember(editingProfile?.id) { mutableStateOf(editingProfile?.displayName.orEmpty()) }
+    var displayName by remember(editingProfile?.id) { mutableStateOf(editingProfile?.displayName ?: "Google Gemini") }
     var baseUrl by remember(editingProfile?.id) {
-        mutableStateOf(editingProfile?.baseUrl?.ifBlank { "https://api.deepseek.com/v1" } ?: "https://api.deepseek.com/v1")
+        mutableStateOf(editingProfile?.baseUrl?.ifBlank { SolProviderGateway.GEMINI_BASE_URL } ?: SolProviderGateway.GEMINI_BASE_URL)
     }
     var modelId by remember(editingProfile?.id) {
-        mutableStateOf(editingProfile?.modelId?.ifBlank { "deepseek-chat" } ?: "deepseek-chat")
+        mutableStateOf(editingProfile?.modelId?.ifBlank { SolProviderGateway.GEMINI_DEFAULT_MODEL } ?: SolProviderGateway.GEMINI_DEFAULT_MODEL)
     }
     var apiKey by remember(editingProfile?.id) { mutableStateOf(editingProfile?.apiKey.orEmpty()) }
     var protocol by remember(editingProfile?.id) {
@@ -972,13 +1177,17 @@ internal fun OrbitAddCustomModelDialog(
     var testResultMsg by remember { mutableStateOf<String?>(null) }
 
     val activePreset = remember(protocol, baseUrl) {
-        SolProviderGateway.PRESETS.firstOrNull { it.protocol == protocol && protocol != SolProviderGateway.PROTO_AUTO }
-            ?: SolProviderGateway.PRESETS.firstOrNull { baseUrl.contains(it.id, ignoreCase = true) }
+        SolProviderGateway.PRESETS.firstOrNull { baseUrl.contains(it.defaultBaseUrl, ignoreCase = true) || baseUrl.contains(it.id, ignoreCase = true) }
+            ?: SolProviderGateway.PRESETS.firstOrNull { it.protocol == protocol && protocol != SolProviderGateway.PROTO_AUTO }
     }
     val candidateModels = remember(discoveredModels, activePreset, modelSearch) {
-        val merged = (discoveredModels + activePreset?.quickModels.orEmpty()).distinct()
+        val baseList = if (discoveredModels.isNotEmpty()) {
+            discoveredModels
+        } else {
+            activePreset?.quickModels.orEmpty()
+        }
         val q = modelSearch.trim()
-        if (q.isEmpty()) merged.take(30) else merged.filter { it.contains(q, ignoreCase = true) }.take(30)
+        if (q.isEmpty()) baseList.take(200) else baseList.filter { it.contains(q, ignoreCase = true) }.take(200)
     }
 
     ModalBottomSheet(
@@ -1310,8 +1519,15 @@ internal fun OrbitAddCustomModelDialog(
                                 OutlinedButton(
                                     onClick = {
                                         if (fetchingModels) return@OutlinedButton
+                                        val app = context.applicationContext as? ai.sol.next.SolNextApp
                                         val cleanUrl = SolProviderGateway.normalizeGatewayBaseUrl(baseUrl)
-                                        val cleanKey = SolSettingsStore.normalizeApiKey(apiKey)
+                                        val cleanKey = SolSettingsStore.normalizeApiKey(apiKey).ifBlank {
+                                            if (cleanUrl.contains("generativelanguage.googleapis.com", ignoreCase = true)) {
+                                                app?.settings?.effectiveGeminiApiKey().orEmpty()
+                                            } else {
+                                                ""
+                                            }
+                                        }
                                         if (cleanUrl.isBlank()) {
                                             fetchModelsMsg = "Enter the Base URL first"
                                             return@OutlinedButton
@@ -1326,7 +1542,13 @@ internal fun OrbitAddCustomModelDialog(
                                             fetchModelsMsg = res.message
                                             if (res.ok && res.models.isNotEmpty()) {
                                                 discoveredModels = res.models
-                                                if (modelId.isBlank()) modelId = res.models.first()
+                                                if (cleanUrl.contains("generativelanguage.googleapis.com", ignoreCase = true)) {
+                                                    app?.settings?.setRefreshedGeminiModels(res.models)
+                                                }
+                                                if (modelId.isBlank() || !res.models.contains(modelId)) {
+                                                    modelId = res.models.firstOrNull { it == SolProviderGateway.GEMINI_DEFAULT_MODEL }
+                                                        ?: res.models.first()
+                                                }
                                             }
                                         }
                                     },

@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.google.services)
 }
 
 val solKeystorePath: String? = providers.gradleProperty("solKeystore")
@@ -41,8 +42,46 @@ android {
         // SOLOMON FORK: author direct mirror removed.
         val publicDirectMirror = ""
 
+        val dotEnvMap: Map<String, String> = run {
+            val envFile = rootProject.file(".env")
+            if (!envFile.isFile) {
+                emptyMap()
+            } else {
+                runCatching {
+                    buildMap {
+                        envFile.readLines().forEach { line ->
+                            val trimmed = line.trim()
+                            if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
+                                val eq = trimmed.indexOf('=')
+                                if (eq > 0) {
+                                    val k = trimmed.substring(0, eq).trim()
+                                    val v = trimmed.substring(eq + 1).trim().trim('"', '\'')
+                                    if (k.isNotEmpty()) put(k, v)
+                                }
+                            }
+                        }
+                    }
+                }.getOrDefault(emptyMap())
+            }
+        }
+        fun resolveSecret(name: String): String {
+            val fromDotEnv = dotEnvMap[name]?.trim().orEmpty()
+            if (fromDotEnv.isNotEmpty()) return fromDotEnv
+            val fromEnv = providers.environmentVariable(name).orNull?.trim().orEmpty()
+            if (fromEnv.isNotEmpty()) return fromEnv
+            val fromProp = providers.gradleProperty(name).orNull?.trim().orEmpty()
+            return fromProp
+        }
+        fun escapeForBuildConfig(raw: String): String =
+            raw.replace("\\", "\\\\").replace("\"", "\\\"")
+
+        val geminiApiKey = resolveSecret("GEMINI_API_KEY")
+        val solEnvApiKey = resolveSecret("SOL_API_KEY")
+
         buildConfigField("boolean", "SOL_PUBLIC_EDITION", solPublicEdition.toString())
         buildConfigField("String", "SOL_EDITION", "\"android\"")
+        buildConfigField("String", "GEMINI_API_KEY", "\"${escapeForBuildConfig(geminiApiKey)}\"")
+        buildConfigField("String", "SOL_API_KEY", "\"${escapeForBuildConfig(solEnvApiKey)}\"")
         buildConfigField("String", "SOL_DEEPSEEK_URL", "\"$deepseekUrl\"")
         buildConfigField("String", "SOL_WORLD_DIRECT_URL", "\"$worldDirectUrl\"")
         buildConfigField("String", "SOL_WORLD_PUBLIC_URL", "\"$worldPublicUrl\"")
@@ -184,6 +223,10 @@ dependencies {
     implementation(libs.mlkit.text.recognition)
     implementation(libs.mlkit.text.recognition.chinese)
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.ai)
+    implementation(libs.firebase.appcheck.recaptcha)
+    implementation(libs.firebase.appcheck.debug)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

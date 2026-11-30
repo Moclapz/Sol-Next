@@ -81,11 +81,38 @@ object SolProviderGateway {
         val summary: String = "",
     )
 
+    const val GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+    const val GEMINI_NATIVE_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+    const val GEMINI_DEFAULT_MODEL = "gemini-3.8-flash"
+
+    /**
+     * Exact 7-model fallback list used ONLY when a live refresh (`GET /v1beta/models`) has not run yet.
+     */
+    val GEMINI_FALLBACK_MODELS: List<String> = listOf(
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-pro-preview",
+        "gemini-3-flash-preview",
+        "gemini-3.1-flash-lite",
+        "gemini-3.1-flash-lite-preview",
+    )
+
     val PRESETS: List<ProviderPreset> = listOf(
+        ProviderPreset(
+            id = "gemini",
+            label = "Google Gemini",
+            badge = "Default · Official API",
+            defaultBaseUrl = GEMINI_BASE_URL,
+            defaultModel = GEMINI_DEFAULT_MODEL,
+            protocol = PROTO_OPENAI,
+            quickModels = GEMINI_FALLBACK_MODELS,
+            hint = "Official Google Gemini API (default model: gemini-3.8-flash · live refresh via GET /v1beta/models)",
+        ),
         ProviderPreset(
             id = "sub2api",
             label = "Sub2API",
-            badge = "订阅网关",
+            badge = "Subscription gateway",
             defaultBaseUrl = "https://your-sub2api.example.com/v1",
             defaultModel = "claude-sonnet-4-6",
             protocol = PROTO_SUB2API,
@@ -94,15 +121,15 @@ object SolProviderGateway {
                 "claude-opus-4-6",
                 "gpt-5.4",
                 "gpt-5.3-codex",
-                "gemini-2.5-pro",
+                "gemini-3.1-pro-preview",
                 "deepseek-chat",
             ),
-            hint = "支持 Sub2API 聚合订阅（Chat / Responses / Claude Messages 与 /v1/models 自动发现）",
+            hint = "Supports Sub2API subscription relays (Chat / Responses / Claude Messages & /v1/models discovery)",
         ),
         ProviderPreset(
             id = "newapi",
             label = "New API",
-            badge = "聚合中转",
+            badge = "Relay gateway",
             defaultBaseUrl = "https://your-newapi.example.com/v1",
             defaultModel = "deepseek-chat",
             protocol = PROTO_NEWAPI,
@@ -112,44 +139,29 @@ object SolProviderGateway {
                 "claude-sonnet-4-6",
                 "gpt-4o",
                 "gpt-5.4",
-                "gemini-2.5-flash",
+                "gemini-3.8-flash",
             ),
-            hint = "深度兼容 New API / One API（一键拉取 /v1/models、余额查询、随时只改模型名）",
+            hint = "Compatible with New API / One API (one-tap /v1/models fetch, quota check, model-name-only swap)",
         ),
         ProviderPreset(
             id = "deepseek",
             label = "DeepSeek",
-            badge = "官方直连",
+            badge = "Direct API",
             defaultBaseUrl = "https://api.deepseek.com/v1",
             defaultModel = "deepseek-chat",
             protocol = PROTO_OPENAI,
             quickModels = listOf("deepseek-chat", "deepseek-reasoner"),
-            hint = "DeepSeek 官方高速直连，低延迟高性价比",
-        ),
-        ProviderPreset(
-            id = "gemini",
-            label = "Google Gemini",
-            badge = "Official API",
-            defaultBaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
-            defaultModel = "gemini-2.5-flash",
-            protocol = PROTO_OPENAI,
-            quickModels = listOf(
-                "gemini-2.5-flash",
-                "gemini-2.5-pro",
-                "gemini-2.5-flash-lite",
-                "gemini-2.0-flash",
-            ),
-            hint = "Official Google Gemini OpenAI-compatible endpoint (generativelanguage.googleapis.com/v1beta/openai)",
+            hint = "DeepSeek official direct API",
         ),
         ProviderPreset(
             id = "openai",
             label = "OpenAI",
-            badge = "官方直连",
+            badge = "Direct API",
             defaultBaseUrl = "https://api.openai.com/v1",
             defaultModel = "gpt-4o-mini",
             protocol = PROTO_OPENAI,
             quickModels = listOf("gpt-4o-mini", "gpt-4o", "gpt-5.4", "o4-mini"),
-            hint = "支持 OpenAI Chat Completions 与 Responses API",
+            hint = "Supports OpenAI Chat Completions & Responses API",
         ),
         ProviderPreset(
             id = "claude",
@@ -159,17 +171,17 @@ object SolProviderGateway {
             defaultModel = "claude-sonnet-4-6",
             protocol = PROTO_ANTHROPIC,
             quickModels = listOf("claude-sonnet-4-6", "claude-opus-4-6", "claude-3-7-sonnet-latest"),
-            hint = "原生 Anthropic /v1/messages 协议（支持 x-api-key 与 Bearer 双鉴权）",
+            hint = "Native Anthropic /v1/messages protocol (supports both x-api-key and Bearer auth)",
         ),
         ProviderPreset(
             id = "openrouter",
             label = "OpenRouter",
-            badge = "全球聚合",
+            badge = "Global relay",
             defaultBaseUrl = "https://openrouter.ai/api/v1",
             defaultModel = "deepseek/deepseek-chat",
             protocol = PROTO_OPENAI,
-            quickModels = listOf("deepseek/deepseek-chat", "anthropic/claude-sonnet-4", "openai/gpt-4o-mini", "google/gemini-2.5-flash"),
-            hint = "支持 PKCE 一键网页授权与数百款全球旗舰模型",
+            quickModels = listOf("deepseek/deepseek-chat", "anthropic/claude-sonnet-4", "openai/gpt-4o-mini", "google/gemini-3.8-flash"),
+            hint = "Supports hundreds of global flagship models via OpenRouter",
         ),
         ProviderPreset(
             id = "siliconflow",
@@ -421,8 +433,109 @@ object SolProviderGateway {
         runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
 
     /**
-     * Fetches the live model catalog from `GET {baseUrl}/models` (compatible with New API, Sub2API,
-     * OpenAI, OpenRouter, DeepSeek, SiliconFlow, Anthropic, and Ollama).
+     * Fetches the COMPLETE live model catalog from `GET https://generativelanguage.googleapis.com/v1beta/models`
+     * using the configured Gemini API key.
+     *
+     * Important:
+     * - Does NOT filter by `supportedGenerationMethods` or `generateContent` — the live response is the source
+     *   of truth and returns every model the key can access.
+     * - Strips the `"models/"` prefix from each model `name`.
+     */
+    fun fetchGeminiNativeModels(apiKey: String): ModelsFetchResult {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isBlank()) {
+            return ModelsFetchResult(
+                ok = false,
+                message = "No Gemini API key configured — set GEMINI_API_KEY in AI Studio Secrets or enter your key in Settings",
+            )
+        }
+        val client = SolSharedHttp.newBuilder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .build()
+        val t0 = System.nanoTime()
+        return runCatching {
+            val allModels = mutableListOf<String>()
+            var pageToken: String? = null
+            var pagesFetched = 0
+            while (pagesFetched < 5) {
+                pagesFetched++
+                val url = if (pageToken.isNullOrBlank()) {
+                    "$GEMINI_NATIVE_MODELS_URL?pageSize=1000"
+                } else {
+                    "$GEMINI_NATIVE_MODELS_URL?pageSize=1000&pageToken=${java.net.URLEncoder.encode(pageToken, "UTF-8")}"
+                }
+                val req = Request.Builder()
+                    .url(url)
+                    .get()
+                    .header("Accept", "application/json")
+                    .header("x-goog-api-key", cleanKey)
+                    .build()
+                var nextToken: String? = null
+                client.newCall(req).execute().use { resp ->
+                    val ms = ((System.nanoTime() - t0) / 1_000_000L).coerceAtLeast(1L)
+                    val body = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        val errDetail = runCatching {
+                            val errObj = lenientJson.parseToJsonElement(body).jsonObject["error"]?.jsonObject
+                            (errObj?.get("message") as? JsonPrimitive)?.contentOrNull
+                        }.getOrNull()?.take(90)
+                        val msg = if (!errDetail.isNullOrBlank()) {
+                            "Failed to refresh Gemini models (HTTP ${resp.code}): $errDetail"
+                        } else {
+                            "Failed to refresh Gemini models (HTTP ${resp.code} · ${ms} ms)"
+                        }
+                        return ModelsFetchResult(ok = false, latencyMs = ms, message = msg)
+                    }
+                    val root = runCatching { lenientJson.parseToJsonElement(body) }.getOrNull()
+                    val arr: JsonArray? = when (root) {
+                        is JsonObject -> (root["models"] as? JsonArray) ?: (root["data"] as? JsonArray)
+                        is JsonArray -> root
+                        else -> null
+                    }
+                    arr?.forEach { elem ->
+                        val rawName = when (elem) {
+                            is JsonPrimitive -> elem.contentOrNull
+                            is JsonObject -> (elem["name"] as? JsonPrimitive)?.contentOrNull
+                                ?: (elem["id"] as? JsonPrimitive)?.contentOrNull
+                            else -> null
+                        }?.trim()?.removePrefix("models/")?.trim().orEmpty()
+                        if (rawName.isNotEmpty()) {
+                            allModels.add(rawName)
+                        }
+                    }
+                    nextToken = (root as? JsonObject)?.get("nextPageToken")?.let { (it as? JsonPrimitive)?.contentOrNull }?.trim()
+                }
+                if (nextToken.isNullOrBlank()) break
+                pageToken = nextToken
+            }
+            val ms = ((System.nanoTime() - t0) / 1_000_000L).coerceAtLeast(1L)
+            val distinctModels = allModels.distinct()
+            if (distinctModels.isEmpty()) {
+                ModelsFetchResult(
+                    ok = false,
+                    latencyMs = ms,
+                    message = "Connected (${ms} ms), but the endpoint returned 0 models",
+                )
+            } else {
+                ModelsFetchResult(
+                    ok = true,
+                    models = distinctModels,
+                    latencyMs = ms,
+                    message = "✓ Refreshed ${distinctModels.size} live Gemini models · ${ms} ms",
+                )
+            }
+        }.getOrElse { err ->
+            val safe = SolMeshClient.sanitizeErrorText(err.message.orEmpty(), listOf(cleanKey))
+                .ifBlank { err.javaClass.simpleName }
+                .take(80)
+            ModelsFetchResult(false, message = "Network error refreshing Gemini models: $safe")
+        }
+    }
+
+    /**
+     * Fetches the live model catalog from `GET {baseUrl}/models` (compatible with Google Gemini,
+     * New API, Sub2API, OpenAI, OpenRouter, DeepSeek, SiliconFlow, Anthropic, and Ollama).
      */
     fun fetchGatewayModels(
         baseUrl: String,
@@ -430,7 +543,10 @@ object SolProviderGateway {
         protocol: String = PROTO_AUTO,
     ): ModelsFetchResult {
         val cleanBase = normalizeGatewayBaseUrl(baseUrl)
-        if (cleanBase.isBlank()) return ModelsFetchResult(false, message = "请先填写 API Base URL")
+        if (cleanBase.isBlank()) return ModelsFetchResult(false, message = "Please enter an API Base URL first")
+        if (cleanBase.contains("generativelanguage.googleapis.com", ignoreCase = true)) {
+            return fetchGeminiNativeModels(apiKey)
+        }
         val endpoint = "${cleanBase.trimEnd('/')}/models"
         val client = SolSharedHttp.newBuilder()
             .connectTimeout(8, TimeUnit.SECONDS)
@@ -457,18 +573,18 @@ object SolProviderGateway {
                     return@use ModelsFetchResult(
                         ok = false,
                         latencyMs = ms,
-                        message = "拉取模型列表失败 (HTTP ${resp.code} · ${ms} ms)",
+                        message = "Failed to fetch model list (HTTP ${resp.code} · ${ms} ms)",
                     )
                 }
                 val models = parseModelsResponse(body)
                 if (models.isEmpty()) {
-                    ModelsFetchResult(false, latencyMs = ms, message = "接口已连通 (${ms} ms)，但未返回可用模型列表")
+                    ModelsFetchResult(false, latencyMs = ms, message = "Connected (${ms} ms), but no model list was returned")
                 } else {
                     ModelsFetchResult(
                         ok = true,
                         models = models,
                         latencyMs = ms,
-                        message = "✓ 已拉取 ${models.size} 个可用模型 · ${ms} ms",
+                        message = "✓ Fetched ${models.size} available models · ${ms} ms",
                     )
                 }
             }
@@ -476,7 +592,7 @@ object SolProviderGateway {
             val safe = SolMeshClient.sanitizeErrorText(err.message.orEmpty(), listOf(cleanKey))
                 .ifBlank { err.javaClass.simpleName }
                 .take(80)
-            ModelsFetchResult(false, message = "拉取模型列表异常：$safe")
+            ModelsFetchResult(false, message = "Error fetching model list: $safe")
         }
     }
 
@@ -506,8 +622,8 @@ object SolProviderGateway {
                     val m = it.lowercase(Locale.ROOT)
                     when {
                         m.contains("claude-sonnet-4") || m.contains("claude-opus-4") -> 5
-                        m.contains("gpt-5") || m.contains("deepseek-v") || m == "deepseek-chat" -> 4
-                        m.contains("gemini-2.5") || m.contains("gpt-4o") -> 3
+                        m.contains("gemini-3") || m.contains("gpt-5") || m.contains("deepseek-v") || m == "deepseek-chat" -> 4
+                        m.contains("gpt-4o") -> 3
                         m.contains("deepseek") || m.contains("claude") || m.contains("qwen") -> 2
                         else -> 1
                     }
