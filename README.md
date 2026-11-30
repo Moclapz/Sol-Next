@@ -25,7 +25,8 @@
 > **当前正式可用下载版仍为 [`v0.2.0`](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0)。**  
 > 我们正在全面重构下一代 **Sol Next**（保留 `v0.2.0` 全部核心执行力，升级模型无关极速引擎 + 全套透明 Markdown 记忆 + 确定性安全审批门 + 完整原生中英双语体验）。现在即可在浏览器里**亲手体验完整下一代界面、实时 3D 昼夜天台、4 大核心界面、活体灵动岛与完整设计系统**：
 >
-> 👉 **[在线打开完整可交互预告页](https://chongyangzhang92-hub.github.io/Sol-Next/preview/)** · **[全部界面总览 (`#all`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/#all)** · **[活体灵动岛 (`#out`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/#out)** · **[完整设计系统 (`#system`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/#system)**
+> 👉 **[🇨🇳 在线体验中文版完整预告](https://chongyangzhang92-hub.github.io/Sol-Next/preview/?lang=zh)** · **[🇺🇸 Launch English Preview](https://chongyangzhang92-hub.github.io/Sol-Next/preview/?lang=en)** · **[⚡ 国内高速直连预告（中文）](https://webui.67-230-181-51.sslip.io/assets/sol-public/preview/?lang=zh)**  
+> 直达分区：**[全部界面总览 (`#all`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/?lang=zh#all)** · **[活体灵动岛 (`#out`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/?lang=zh#out)** · **[完整设计系统 (`#system`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/?lang=zh#system)**
 
 | ☀️ 日光首页与「等你点头」安全审批 | 🌙 夜间伴侣模式（随时间实时打光） |
 | :---: | :---: |

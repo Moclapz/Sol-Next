@@ -25,7 +25,8 @@
 > **Current stable release remains [`v0.2.0`](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0).**  
 > We are building the next generation of **Sol Next**—keeping 100% of `v0.2.0`'s real Android background execution core while introducing a model-agnostic ultra-fast engine, transparent Markdown memory, deterministic human-in-the-loop safety approvals, and complete native English & Chinese localization. Explore the **full interactive next-gen UI, live 3D time-of-day rooftop, all four screens, Living Dynamic Island, and complete design system** right in your browser:
 >
-> 👉 **[Launch Full Interactive Preview](https://chongyangzhang92-hub.github.io/Sol-Next/preview/)** · **[All Screens Board (`#all`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/#all)** · **[Living Dynamic Island (`#out`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/#out)** · **[Full Design System (`#system`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/#system)**
+> 👉 **[🇺🇸 Launch English Interactive Preview](https://chongyangzhang92-hub.github.io/Sol-Next/preview/?lang=en)** · **[🇨🇳 中文完整交互预告](https://chongyangzhang92-hub.github.io/Sol-Next/preview/?lang=zh)** · **[⚡ Fast Mirror (Global / China)](https://webui.67-230-181-51.sslip.io/assets/sol-public/preview/?lang=en)**  
+> Jump straight to: **[All Screens Board (`#all`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/?lang=en#all)** · **[Living Dynamic Island (`#out`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/?lang=en#out)** · **[Full Design System (`#system`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/?lang=en#system)**
 
 | ☀️ Daylight Home & "Needs You" Approval Deck | 🌙 Night Companion Mode (Lit by the Hour) |
 | :---: | :---: |

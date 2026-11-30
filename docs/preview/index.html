@@ -722,7 +722,16 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const f = (n) => Math.round(n * 10) / 10;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const World = window.World || { ok: false }, Icons3D = window.Icons3D || { ok: false }, PET_DATA = window.PET_DATA || {};
-const S = { lang: 'en', sky: 'day', hour: 12, pet: 'shuo', tab: 'today', push: null, sheet: null, voice: false };
+const INIT_LANG = (() => {
+  try {
+    const q = (new URLSearchParams(location.search).get('lang') || '').toLowerCase();
+    if (q === 'zh' || q === 'zh-cn' || q === 'zh-hans') return 'zh';
+    if (q === 'en') return 'en';
+    if ((navigator.language || '').toLowerCase().startsWith('zh')) return 'zh';
+  } catch (_) {}
+  return 'en';
+})();
+const S = { lang: INIT_LANG, sky: 'day', hour: 12, pet: 'shuo', tab: 'today', push: null, sheet: null, voice: false };
 const Task = { stage: 3, timer: 0, doneFlash: false };
 const L = (en, zh) => (S.lang === 'zh' ? zh : en);
 let LIVE = false;
@@ -1504,7 +1513,7 @@ function jump(id) {
 document.addEventListener('click', (e) => {
   const hr = e.target.closest('[data-hour]');
   if (hr) { const v = hr.dataset.hour; if (v === 'day') return tweenTo(S.hour + 24, 18); if (v === 'now') { const d = new Date(); return tweenTo(d.getHours() + d.getMinutes() / 60); } return tweenTo(parseFloat(v)); }
-  const lang = e.target.closest('[data-lang]'); if (lang) { S.lang = lang.dataset.lang; return rerenderAll(); }
+  const lang = e.target.closest('[data-lang]'); if (lang) { S.lang = lang.dataset.lang; try { const u = new URL(location.href); u.searchParams.set('lang', S.lang); history.replaceState(null, '', u.toString()); } catch (_) {} return rerenderAll(); }
   const j = e.target.closest('[data-jump]'); if (j) return jump(j.dataset.jump);
   const demo = e.target.closest('.isl.demo'); if (demo) return demo.classList.toggle('open');
   const shot = e.target.closest('[data-shot]');
