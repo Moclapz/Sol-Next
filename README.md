@@ -15,7 +15,33 @@
 [![License](https://img.shields.io/badge/license-Source--Available%20v1.0%20(Consent%20Required)-d97706?style=flat-square)](LICENSE)
 [![Glama MCP Server](https://glama.ai/mcp/servers/chongyangzhang92-hub/Sol-Next/badges/score.svg)](https://glama.ai/mcp/servers/chongyangzhang92-hub/Sol-Next)
 
-[English](README.en.md) · [项目官网](https://chongyangzhang92-hub.github.io/Sol-Next/) · [实机演示页](https://chongyangzhang92-hub.github.io/Sol-Next/demo.html) · [🔒 论文加密阅览室（须联系作者获取密码）](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html) · [安全、隐私与合规](docs/security-and-privacy.html) · [配置指南](docs/guides/BYOK_SETUP.md) · [版本记录](CHANGELOG.md)
+[English](README.en.md) · [✨ 下一代版本预告（可交互）](https://chongyangzhang92-hub.github.io/Sol-Next/preview/) · [项目官网](https://chongyangzhang92-hub.github.io/Sol-Next/) · [实机演示页](https://chongyangzhang92-hub.github.io/Sol-Next/demo.html) · [🔒 论文加密阅览室（须联系作者获取密码）](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html) · [安全、隐私与合规](docs/security-and-privacy.html) · [配置指南](docs/guides/BYOK_SETUP.md) · [版本记录](CHANGELOG.md)
+
+---
+
+## ✨ 下一代版本预告（全交互设计原型 · Coming Next）
+
+> [!TIP]
+> **当前正式可用下载版仍为 [`v0.2.0`](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0)。**  
+> 我们正在全面重构下一代 **Sol Next**（保留 `v0.2.0` 全部核心执行力，升级模型无关极速引擎 + 全套透明 Markdown 记忆 + 确定性安全审批门 + 完整原生中英双语体验）。现在即可在浏览器里**亲手体验完整下一代界面、实时 3D 昼夜天台、4 大核心界面、活体灵动岛与完整设计系统**：
+>
+> 👉 **[在线打开完整可交互预告页](https://chongyangzhang92-hub.github.io/Sol-Next/preview/)** · **[全部界面总览 (`#all`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/#all)** · **[活体灵动岛 (`#out`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/#out)** · **[完整设计系统 (`#system`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/#system)**
+
+| ☀️ 日光首页与「等你点头」安全审批 | 🌙 夜间伴侣模式（随时间实时打光） |
+| :---: | :---: |
+| <a href="https://chongyangzhang92-hub.github.io/Sol-Next/preview/"><img src="docs/media/preview/nextgen-day.png" alt="Sol Next Next-Gen Daylight Home & Needs You" width="100%" /></a> | <a href="https://chongyangzhang92-hub.github.io/Sol-Next/preview/"><img src="docs/media/preview/nextgen-night.png" alt="Sol Next Next-Gen Night Mode & Living Companion" width="100%" /></a> |
+| **🚄 后台虚拟屏实时过程与滑块确认付款** | **🎙️ 红色大按钮按住直说 + 极简 4 Tab 工具箱** |
+| <a href="https://chongyangzhang92-hub.github.io/Sol-Next/preview/#all"><img src="docs/media/preview/nextgen-run.png" alt="Sol Next Next-Gen Live Background Virtual Screen Execution" width="100%" /></a> | <a href="https://chongyangzhang92-hub.github.io/Sol-Next/preview/#system"><img src="docs/media/preview/nextgen-voice.png" alt="Sol Next Next-Gen Hold-to-Talk Voice & Tools" width="100%" /></a> |
+
+<details>
+<summary>▶ 展开查看更多预览画面（晨光工具中心 · 极简四大分区）</summary>
+<br/>
+<div align="center">
+  <a href="https://chongyangzhang92-hub.github.io/Sol-Next/preview/#system">
+    <img src="docs/media/preview/nextgen-tools.png" alt="Sol Next Next-Gen Tools & Design System" width="88%" />
+  </a>
+</div>
+</details>
 
 ---
 

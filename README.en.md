@@ -15,7 +15,33 @@
 [![License](https://img.shields.io/badge/license-Source--Available%20v1.0%20(Consent%20Required)-d97706?style=flat-square)](LICENSE)
 [![Glama MCP Server](https://glama.ai/mcp/servers/chongyangzhang92-hub/Sol-Next/badges/score.svg)](https://glama.ai/mcp/servers/chongyangzhang92-hub/Sol-Next)
 
-[简体中文](README.md) · [Homepage](https://chongyangzhang92-hub.github.io/Sol-Next/) · [Live Demo Page](https://chongyangzhang92-hub.github.io/Sol-Next/demo.html) · [🔒 Encrypted Paper Portal (Password From Author)](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html) · [Security, Privacy & Compliance](docs/security-and-privacy.html) · [BYOK Guide](docs/guides/BYOK_SETUP.md) · [Changelog](CHANGELOG.md)
+[简体中文](README.md) · [✨ Next-Gen Interactive Preview](https://chongyangzhang92-hub.github.io/Sol-Next/preview/) · [Homepage](https://chongyangzhang92-hub.github.io/Sol-Next/) · [Live Demo Page](https://chongyangzhang92-hub.github.io/Sol-Next/demo.html) · [🔒 Encrypted Paper Portal (Password From Author)](https://chongyangzhang92-hub.github.io/Sol-Next/paper.html) · [Security, Privacy & Compliance](docs/security-and-privacy.html) · [BYOK Guide](docs/guides/BYOK_SETUP.md) · [Changelog](CHANGELOG.md)
+
+---
+
+## ✨ Next-Gen Version Preview (Full Interactive Prototype · Coming Next)
+
+> [!TIP]
+> **Current stable release remains [`v0.2.0`](https://github.com/chongyangzhang92-hub/Sol-Next/releases/tag/v0.2.0).**  
+> We are building the next generation of **Sol Next**—keeping 100% of `v0.2.0`'s real Android background execution core while introducing a model-agnostic ultra-fast engine, transparent Markdown memory, deterministic human-in-the-loop safety approvals, and complete native English & Chinese localization. Explore the **full interactive next-gen UI, live 3D time-of-day rooftop, all four screens, Living Dynamic Island, and complete design system** right in your browser:
+>
+> 👉 **[Launch Full Interactive Preview](https://chongyangzhang92-hub.github.io/Sol-Next/preview/)** · **[All Screens Board (`#all`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/#all)** · **[Living Dynamic Island (`#out`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/#out)** · **[Full Design System (`#system`)](https://chongyangzhang92-hub.github.io/Sol-Next/preview/#system)**
+
+| ☀️ Daylight Home & "Needs You" Approval Deck | 🌙 Night Companion Mode (Lit by the Hour) |
+| :---: | :---: |
+| <a href="https://chongyangzhang92-hub.github.io/Sol-Next/preview/"><img src="docs/media/preview/nextgen-day.png" alt="Sol Next Next-Gen Daylight Home & Needs You" width="100%" /></a> | <a href="https://chongyangzhang92-hub.github.io/Sol-Next/preview/"><img src="docs/media/preview/nextgen-night.png" alt="Sol Next Next-Gen Night Mode & Living Companion" width="100%" /></a> |
+| **🚄 Live Background Virtual Screen & Slide-to-Pay** | **🎙️ Hold Red Button to Talk & Four-Tab Craft** |
+| <a href="https://chongyangzhang92-hub.github.io/Sol-Next/preview/#all"><img src="docs/media/preview/nextgen-run.png" alt="Sol Next Next-Gen Live Background Virtual Screen Execution" width="100%" /></a> | <a href="https://chongyangzhang92-hub.github.io/Sol-Next/preview/#system"><img src="docs/media/preview/nextgen-voice.png" alt="Sol Next Next-Gen Hold-to-Talk Voice" width="100%" /></a> |
+
+<details>
+<summary>▶ Expand more preview screens (Dawn Tools Hub & Design System)</summary>
+<br/>
+<div align="center">
+  <a href="https://chongyangzhang92-hub.github.io/Sol-Next/preview/#system">
+    <img src="docs/media/preview/nextgen-tools.png" alt="Sol Next Next-Gen Tools & Design System" width="88%" />
+  </a>
+</div>
+</details>
 
 ---
 
